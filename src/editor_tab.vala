@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 using WebKit;
 using Singularity;
@@ -38,7 +38,7 @@ namespace Singularity.Apps {
         }
 
         private GtkSource.Map   minimap;
-        private Gtk.CssProvider font_provider;
+        private Sit.CssProvider font_provider;
         private GLib.Settings?  settings;
         private uint            autosave_id = 0;
 
@@ -53,7 +53,7 @@ namespace Singularity.Apps {
 
         // Dialogs stored as fields to avoid closure capture of GObject locals
         private FileChooserNative? save_dialog;
-        private Gtk.InfoBar?       _close_confirm_bar = null;
+        private Sit.InfoBar?       _close_confirm_bar = null;
 
         // Signals that pass `this` so EditWindow can use method handlers
         public signal void state_changed  (EditorTab tab);
@@ -132,9 +132,9 @@ namespace Singularity.Apps {
             append (find_bar);
 
             //  font CSS provider
-            font_provider = new Gtk.CssProvider ();
+            font_provider = new Sit.CssProvider ();
             view.get_style_context ().add_provider (
-                font_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+                font_provider, Sit.STYLE_PROVIDER_PRIORITY_APPLICATION);
 
             //  apply settings
             if (settings != null)
@@ -158,15 +158,15 @@ namespace Singularity.Apps {
 
         public void show_close_confirmation () {
             if (_close_confirm_bar != null) return;
-            _close_confirm_bar = new Gtk.InfoBar ();
-            _close_confirm_bar.message_type = Gtk.MessageType.WARNING;
+            _close_confirm_bar = new Sit.InfoBar ();
+            _close_confirm_bar.message_type = Sit.MessageType.WARNING;
             _close_confirm_bar.show_close_button = false;
             var lbl = new Label (_("Save changes to \"%s\"?").printf (title.replace ("• ", "")));
             lbl.xalign = 0f;
             _close_confirm_bar.add_child (lbl);
-            _close_confirm_bar.add_button ("Save",    Gtk.ResponseType.YES);
-            _close_confirm_bar.add_button ("Discard", Gtk.ResponseType.NO);
-            _close_confirm_bar.add_button ("Cancel",  Gtk.ResponseType.CANCEL);
+            _close_confirm_bar.add_button ("Save",    Sit.ResponseType.YES);
+            _close_confirm_bar.add_button ("Discard", Sit.ResponseType.NO);
+            _close_confirm_bar.add_button ("Cancel",  Sit.ResponseType.CANCEL);
             _close_confirm_bar.response.connect (on_close_confirm_response);
             prepend (_close_confirm_bar);
         }
@@ -180,8 +180,8 @@ namespace Singularity.Apps {
         private void on_close_confirm_response (int id) {
             hide_close_confirmation ();
             switch (id) {
-                case Gtk.ResponseType.YES:    close_save    (this); break;
-                case Gtk.ResponseType.NO:     close_discard (this); break;
+                case Sit.ResponseType.YES:    close_save    (this); break;
+                case Sit.ResponseType.NO:     close_discard (this); break;
                 default:                      close_cancel  (this); break;
             }
         }
@@ -344,7 +344,7 @@ namespace Singularity.Apps {
 
         //  Signal handlers
 
-        private void on_mark_set (Gtk.TextIter _loc, Gtk.TextMark mark) {
+        private void on_mark_set (Sit.TextIter _loc, Sit.TextMark mark) {
             if (mark == buffer.get_insert ())
                 cursor_changed (this);
         }
@@ -544,7 +544,7 @@ namespace Singularity.Apps {
         private void update_md_preview () {
             if (_md_preview == null || !is_markdown) return;
             if (_md_parser == null) _md_parser = new Markdown.Parser ();
-            Gtk.TextIter start, end;
+            Sit.TextIter start, end;
             buffer.get_bounds (out start, out end);
             string text = buffer.get_text (start, end, false);
             string html;
@@ -575,7 +575,7 @@ namespace Singularity.Apps {
 
         private void write_to_disk () {
             if (file == null) return;
-            Gtk.TextIter ts, te;
+            Sit.TextIter ts, te;
             buffer.get_bounds (out ts, out te);
             string text = buffer.get_text (ts, te, false);
             try {
@@ -597,7 +597,7 @@ namespace Singularity.Apps {
         // save_as uses a field-stored dialog to avoid closure capture
 
         public void save_as () {
-            var win = get_root () as Gtk.Window;
+            var win = get_root () as Sit.Window;
             save_dialog = new FileChooserNative (
                 "Save As", win, FileChooserAction.SAVE, "Save", "Cancel");
             if (file != null) {
@@ -633,17 +633,17 @@ namespace Singularity.Apps {
         }
 
         public void select_all () {
-            Gtk.TextIter ts, te;
+            Sit.TextIter ts, te;
             buffer.get_bounds (out ts, out te);
             buffer.select_range (ts, te);
         }
 
         public void duplicate_line () {
-            Gtk.TextIter it;
+            Sit.TextIter it;
             buffer.get_iter_at_mark (out it, buffer.get_insert ());
 
-            Gtk.TextIter ls = it; ls.set_line_offset (0);
-            Gtk.TextIter le = it; le.forward_to_line_end ();
+            Sit.TextIter ls = it; ls.set_line_offset (0);
+            Sit.TextIter le = it; le.forward_to_line_end ();
             string line_text = buffer.get_text (ls, le, false);
 
             buffer.begin_user_action ();
@@ -652,11 +652,11 @@ namespace Singularity.Apps {
         }
 
         public void delete_line () {
-            Gtk.TextIter it;
+            Sit.TextIter it;
             buffer.get_iter_at_mark (out it, buffer.get_insert ());
 
-            Gtk.TextIter ls = it; ls.set_line_offset (0);
-            Gtk.TextIter le = ls;
+            Sit.TextIter ls = it; ls.set_line_offset (0);
+            Sit.TextIter le = ls;
             if (le.forward_line ()) {
                 // consumed the newline; delete start..le
                 buffer.begin_user_action ();
@@ -664,8 +664,8 @@ namespace Singularity.Apps {
                 buffer.end_user_action ();
             } else {
                 // last line - delete from previous newline if possible
-                Gtk.TextIter end2 = it; end2.forward_to_line_end ();
-                Gtk.TextIter start2 = ls;
+                Sit.TextIter end2 = it; end2.forward_to_line_end ();
+                Sit.TextIter start2 = ls;
                 if (start2.backward_char ()) {
                     buffer.begin_user_action ();
                     buffer.delete (ref start2, ref end2);
@@ -675,29 +675,29 @@ namespace Singularity.Apps {
         }
 
         public void move_line_up () {
-            Gtk.TextIter it;
+            Sit.TextIter it;
             buffer.get_iter_at_mark (out it, buffer.get_insert ());
             int line = it.get_line ();
             if (line == 0) return;
             swap_lines (line - 1, line);
-            Gtk.TextIter np;
+            Sit.TextIter np;
             buffer.get_iter_at_line_offset (out np, line - 1, it.get_line_offset ());
             buffer.place_cursor (np);
         }
 
         public void move_line_down () {
-            Gtk.TextIter it;
+            Sit.TextIter it;
             buffer.get_iter_at_mark (out it, buffer.get_insert ());
             int line = it.get_line ();
             if (line >= buffer.get_line_count () - 1) return;
             swap_lines (line, line + 1);
-            Gtk.TextIter np;
+            Sit.TextIter np;
             buffer.get_iter_at_line_offset (out np, line + 1, it.get_line_offset ());
             buffer.place_cursor (np);
         }
 
         private void swap_lines (int line_a, int line_b) {
-            Gtk.TextIter a_s, a_e, b_s, b_e;
+            Sit.TextIter a_s, a_e, b_s, b_e;
             buffer.get_iter_at_line (out a_s, line_a);
             a_e = a_s; a_e.forward_to_line_end ();
             buffer.get_iter_at_line (out b_s, line_b);
@@ -725,7 +725,7 @@ namespace Singularity.Apps {
             string? prefix = comment_prefix ();
             if (prefix == null) return;
 
-            Gtk.TextIter ss, se;
+            Sit.TextIter ss, se;
             bool has_sel = buffer.get_selection_bounds (out ss, out se);
             if (!has_sel) {
                 buffer.get_iter_at_mark (out ss, buffer.get_insert ());
@@ -739,7 +739,7 @@ namespace Singularity.Apps {
             // determine if all lines are already commented
             bool all_commented = true;
             for (int l = first_line; l <= last_line; l++) {
-                Gtk.TextIter li, le;
+                Sit.TextIter li, le;
                 buffer.get_iter_at_line (out li, l);
                 le = li; le.forward_to_line_end ();
                 if (!buffer.get_text (li, le, false).strip ().has_prefix (prefix.strip ())) {
@@ -750,15 +750,15 @@ namespace Singularity.Apps {
 
             buffer.begin_user_action ();
             for (int l = first_line; l <= last_line; l++) {
-                Gtk.TextIter li;
+                Sit.TextIter li;
                 buffer.get_iter_at_line (out li, l);
                 if (all_commented) {
-                    Gtk.TextIter le = li; le.forward_to_line_end ();
+                    Sit.TextIter le = li; le.forward_to_line_end ();
                     string lt = buffer.get_text (li, le, false);
                     int idx = lt.index_of (prefix);
                     if (idx >= 0) {
-                        Gtk.TextIter cs = li; cs.forward_chars (idx);
-                        Gtk.TextIter ce = cs; ce.forward_chars (prefix.length);
+                        Sit.TextIter cs = li; cs.forward_chars (idx);
+                        Sit.TextIter ce = cs; ce.forward_chars (prefix.length);
                         buffer.delete (ref cs, ref ce);
                     }
                 } else {
@@ -797,10 +797,10 @@ namespace Singularity.Apps {
                 return;
             }
             int n = int.min (int.max (0, line), buffer.get_line_count () - 1);
-            Gtk.TextIter it;
+            Sit.TextIter it;
             buffer.get_iter_at_line (out it, n);
             if (column > 0) {
-                Gtk.TextIter end = it;
+                Sit.TextIter end = it;
                 if (!end.ends_line ()) end.forward_to_line_end ();
                 it.set_line_offset (int.min (column, end.get_line_offset ()));
             }
@@ -812,7 +812,7 @@ namespace Singularity.Apps {
         public void goto_line (int line_num) {
             int n = int.max (0, line_num - 1);
             n = int.min (n, buffer.get_line_count () - 1);
-            Gtk.TextIter it;
+            Sit.TextIter it;
             buffer.get_iter_at_line (out it, n);
             buffer.place_cursor (it);
             view.scroll_to_mark (buffer.get_insert (), 0.1, true, 0.0, 0.5);
@@ -857,7 +857,7 @@ namespace Singularity.Apps {
             if (result.length > 10)
                 result = result[0:10];
             settings.set_strv ("recent-files", result);
-            Gtk.RecentManager.get_default ().add_item (uri);
+            Sit.RecentManager.get_default ().add_item (uri);
         }
 
         ~EditorTab () {
@@ -874,30 +874,30 @@ namespace Singularity.Apps {
             if (_fold_shortcuts_installed) return;
             _fold_shortcuts_installed = true;
 
-            var sc = new Gtk.ShortcutController ();
-            sc.scope = Gtk.ShortcutScope.LOCAL;
+            var sc = new Sit.ShortcutController ();
+            sc.scope = Sit.ShortcutScope.LOCAL;
             view.add_controller (sc);
 
-            var fold_action = new Gtk.CallbackAction ((w, args) => {
+            var fold_action = new Sit.CallbackAction ((w, args) => {
                 fold_at_cursor ();
                 return true;
             });
-            sc.add_shortcut (new Gtk.Shortcut (
-                Gtk.ShortcutTrigger.parse_string ("<Control>minus"),
+            sc.add_shortcut (new Sit.Shortcut (
+                Sit.ShortcutTrigger.parse_string ("<Control>minus"),
                 fold_action));
 
-            var unfold_all_action = new Gtk.CallbackAction ((w, args) => {
+            var unfold_all_action = new Sit.CallbackAction ((w, args) => {
                 if (_ts_folding != null) _ts_folding.unfold_all ();
                 return true;
             });
-            sc.add_shortcut (new Gtk.Shortcut (
-                Gtk.ShortcutTrigger.parse_string ("<Control>equal"),
+            sc.add_shortcut (new Sit.Shortcut (
+                Sit.ShortcutTrigger.parse_string ("<Control>equal"),
                 unfold_all_action));
         }
 
         private void fold_at_cursor () {
             if (_ts_folding == null) return;
-            Gtk.TextIter it;
+            Sit.TextIter it;
             buffer.get_iter_at_mark (out it, buffer.get_insert ());
             _ts_folding.toggle_at_line (it.get_line (), _ts_folds);
         }
@@ -912,7 +912,7 @@ namespace Singularity.Apps {
             unowned TS.Tree? tree = _ts_highlighter.tree;
             if (tree == null) return;
 
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             buffer.get_bounds (out s, out e);
             var text = buffer.get_text (s, e, true);
             _outline_entries = TsOutline.extract (_ts_highlighter.def, tree, text);
@@ -925,7 +925,7 @@ namespace Singularity.Apps {
         }
 
         public void jump_to_outline_entry (OutlineEntry entry) {
-            Gtk.TextIter target;
+            Sit.TextIter target;
             buffer.get_iter_at_line (out target, entry.line);
             buffer.place_cursor (target);
             view.scroll_to_iter (target, 0.2, true, 0.0, 0.3);

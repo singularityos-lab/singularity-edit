@@ -1,5 +1,5 @@
 using GLib;
-using Gtk;
+using Sit;
 
 namespace Singularity.Apps {
 
@@ -109,7 +109,7 @@ namespace Singularity.Apps {
         }
 
         private string buffer_text () {
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             tab.buffer.get_bounds (out s, out e);
             return tab.buffer.get_text (s, e, true);
         }
@@ -160,8 +160,8 @@ namespace Singularity.Apps {
             }
         }
 
-        public int column_to_lsp (Gtk.TextIter it) {
-            Gtk.TextIter start = it;
+        public int column_to_lsp (Sit.TextIter it) {
+            Sit.TextIter start = it;
             start.set_line_offset (0);
             var text = tab.buffer.get_text (start, it, true);
             if (client != null && client.utf8_positions) return text.length;
@@ -172,11 +172,11 @@ namespace Singularity.Apps {
             return units;
         }
 
-        public Gtk.TextIter iter_from_lsp (int line, int col) {
+        public Sit.TextIter iter_from_lsp (int line, int col) {
             return LspEdits.iter_at (tab.buffer, line, col, client != null && client.utf8_positions);
         }
 
-        public Json.Object position_params (Gtk.TextIter it) {
+        public Json.Object position_params (Sit.TextIter it) {
             var pos = new Json.Object ();
             pos.set_int_member ("line", it.get_line ());
             pos.set_int_member ("character", column_to_lsp (it));
@@ -201,7 +201,7 @@ namespace Singularity.Apps {
         }
 
         private string? tooltip_for_line (GtkSource.Mark mark) {
-            Gtk.TextIter it;
+            Sit.TextIter it;
             tab.buffer.get_iter_at_mark (out it, mark);
             var sb = new StringBuilder ();
             foreach (var d in diagnostics.data) {
@@ -212,7 +212,7 @@ namespace Singularity.Apps {
             return sb.len > 0 ? sb.str : null;
         }
 
-        private Gtk.TextTag tag_for (int severity) {
+        private Sit.TextTag tag_for (int severity) {
             string name = severity == 1 ? "lsp-error" : (severity == 2 ? "lsp-warning" : "lsp-info");
             var t = tab.buffer.tag_table.lookup (name);
             if (t != null) return t;
@@ -230,7 +230,7 @@ namespace Singularity.Apps {
         }
 
         private void clear_decorations () {
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             tab.buffer.get_bounds (out s, out e);
             foreach (var name in new string[] { "lsp-error", "lsp-warning", "lsp-info" }) {
                 var t = tab.buffer.tag_table.lookup (name);
@@ -271,7 +271,7 @@ namespace Singularity.Apps {
                 }
                 tab.buffer.apply_tag (tag_for (d.severity), start, end);
                 string category = d.severity == 1 ? "lsp-error" : (d.severity == 2 ? "lsp-warning" : "lsp-info");
-                Gtk.TextIter line_start = start;
+                Sit.TextIter line_start = start;
                 line_start.set_line_offset (0);
                 tab.buffer.create_source_mark (null, category, line_start);
             }
@@ -280,7 +280,7 @@ namespace Singularity.Apps {
 
         public async bool goto_definition () {
             if (client == null || !client.supports ("definitionProvider")) return false;
-            Gtk.TextIter it;
+            Sit.TextIter it;
             tab.buffer.get_iter_at_mark (out it, tab.buffer.get_insert ());
             flush_change ();
             Json.Node? result;
@@ -335,7 +335,7 @@ namespace Singularity.Apps {
         }
 
         public string word_at_cursor () {
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             tab.buffer.get_iter_at_mark (out s, tab.buffer.get_insert ());
             e = s;
             while (!s.starts_line ()) {
@@ -355,7 +355,7 @@ namespace Singularity.Apps {
 
         public async Json.Object? rename (string new_name) {
             if (client == null || !client.supports ("renameProvider")) return null;
-            Gtk.TextIter it;
+            Sit.TextIter it;
             tab.buffer.get_iter_at_mark (out it, tab.buffer.get_insert ());
             flush_change ();
             var prm = position_params (it);
@@ -377,7 +377,7 @@ namespace Singularity.Apps {
 
         public async Json.Array? code_actions () {
             if (client == null || !client.supports ("codeActionProvider")) return null;
-            Gtk.TextIter it;
+            Sit.TextIter it;
             tab.buffer.get_iter_at_mark (out it, tab.buffer.get_insert ());
             flush_change ();
             int line = it.get_line ();
@@ -452,14 +452,14 @@ namespace Singularity.Apps {
             return doc.client != null ? doc.client.language : null;
         }
 
-        public bool is_trigger (Gtk.TextIter iter, unichar ch) {
+        public bool is_trigger (Sit.TextIter iter, unichar ch) {
             return ch == '.' || ch == ':' || ch == '>' || ch == '(';
         }
 
         public async ListModel populate_async (GtkSource.CompletionContext context, Cancellable? cancellable) throws Error {
             var store = new GLib.ListStore (typeof (LspProposal));
             if (doc.client == null) return store;
-            Gtk.TextIter begin, end;
+            Sit.TextIter begin, end;
             context.get_bounds (out begin, out end);
             doc.flush_change ();
             var result = yield doc.client.request ("textDocument/completion", LspDocument.obj_node (doc.position_params (end)));
@@ -522,7 +522,7 @@ namespace Singularity.Apps {
 
         public void activate (GtkSource.CompletionContext context, GtkSource.CompletionProposal proposal) {
             var p = (LspProposal) proposal;
-            Gtk.TextIter begin, end;
+            Sit.TextIter begin, end;
             context.get_bounds (out begin, out end);
             var buffer = context.get_buffer ();
             buffer.begin_user_action ();
@@ -558,7 +558,7 @@ namespace Singularity.Apps {
         }
 
         public async bool populate_async (GtkSource.HoverContext context, GtkSource.HoverDisplay display, Cancellable? cancellable) throws Error {
-            Gtk.TextIter it;
+            Sit.TextIter it;
             if (!context.get_iter (out it)) return false;
             var box = new Box (Orientation.VERTICAL, 6);
             box.margin_start = 8;

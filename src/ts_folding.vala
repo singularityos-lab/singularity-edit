@@ -1,5 +1,5 @@
 using GLib;
-using Gtk;
+using Sit;
 
 namespace Singularity.Apps {
 
@@ -20,7 +20,7 @@ namespace Singularity.Apps {
         public unowned GtkSource.Buffer buffer { get; private set; }
         public TsLanguageDef def { get; private set; }
 
-        private Gtk.TextTag fold_tag;
+        private Sit.TextTag fold_tag;
         // Track folded ranges by (start_line, end_line) so we can rebuild them
         // after a reparse moves them.
         private GenericArray<FoldRegion?> folded;
@@ -64,7 +64,7 @@ namespace Singularity.Apps {
         //  apply / remove tag
 
         private void hide_range (int start_line, int end_line) {
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             buffer.get_iter_at_line (out s, start_line);
             // Hide from end of start_line through end of end_line. This keeps
             // the opening line visible.
@@ -77,7 +77,7 @@ namespace Singularity.Apps {
         }
 
         private void show_range (int start_line, int end_line) {
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             buffer.get_iter_at_line (out s, start_line);
             s.forward_to_line_end ();
             buffer.get_iter_at_line (out e, end_line);
@@ -86,7 +86,7 @@ namespace Singularity.Apps {
         }
 
         public void unfold_all () {
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             buffer.get_bounds (out s, out e);
             buffer.remove_tag (fold_tag, s, e);
             folded.remove_range (0, folded.length);

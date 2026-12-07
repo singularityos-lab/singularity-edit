@@ -20,13 +20,13 @@ namespace Singularity.Edit {
         public signal void active_document_changed ();
 
         public abstract Workbench get_workbench ();
-        public abstract Gtk.Window get_toplevel ();
+        public abstract Sit.Window get_toplevel ();
         public abstract Document? get_active_document ();
         public abstract File? get_project_root ();
         public abstract Document[] documents ();
         public abstract Document? open_file (File file, int line = -1, int column = -1);
         public abstract void notify_user (string message);
-        public abstract void set_overlay_strip (Gtk.Widget? widget);
+        public abstract void set_overlay_strip (Sit.Widget? widget);
     }
 
     public interface Host : Object {
@@ -34,7 +34,7 @@ namespace Singularity.Edit {
         public signal void workspace_removed (Workspace workspace);
 
         public abstract Workspace[] workspaces ();
-        public abstract Gtk.Application get_host_application ();
+        public abstract Sit.Application get_host_application ();
     }
 
     public interface Plugin : Object {

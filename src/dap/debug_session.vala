@@ -52,7 +52,7 @@ namespace Singularity.Apps {
             for (int i = 0; i < list.length; i++) {
                 int l = list[i];
                 if (l >= tab.buffer.get_line_count ()) continue;
-                Gtk.TextIter it;
+                Sit.TextIter it;
                 tab.buffer.get_iter_at_line (out it, l);
                 tab.buffer.create_source_mark (null, BREAKPOINT, it);
             }
@@ -60,11 +60,11 @@ namespace Singularity.Apps {
 
         public void toggle (EditorTab tab, int line) {
             if (tab.file == null || tab.file.get_path () == null) return;
-            Gtk.TextIter it;
+            Sit.TextIter it;
             tab.buffer.get_iter_at_line (out it, line);
             var marks = tab.buffer.get_source_marks_at_line (line, BREAKPOINT);
             if (marks != null && marks.length () > 0) {
-                Gtk.TextIter s = it, e = it;
+                Sit.TextIter s = it, e = it;
                 if (!e.ends_line ()) e.forward_to_line_end ();
                 tab.buffer.remove_source_marks (s, e, BREAKPOINT);
             } else {
@@ -78,7 +78,7 @@ namespace Singularity.Apps {
         public void capture (EditorTab tab) {
             if (tab.file == null || tab.file.get_path () == null) return;
             var list = new GenericArray<int> ();
-            Gtk.TextIter it;
+            Sit.TextIter it;
             tab.buffer.get_start_iter (out it);
             while (tab.buffer.forward_iter_to_source_mark (ref it, BREAKPOINT)) {
                 int l = it.get_line ();

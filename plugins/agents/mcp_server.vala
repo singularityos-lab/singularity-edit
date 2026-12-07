@@ -200,7 +200,7 @@ namespace EditAgents {
                     var doc = workspace.get_active_document ();
                     if (doc == null || doc.get_file () == null) return text_result ("No file is active");
                     var buffer = doc.get_buffer ();
-                    Gtk.TextIter s, e;
+                    Sit.TextIter s, e;
                     buffer.get_iter_at_mark (out s, buffer.get_insert ());
                     sb.append ("%s line %d column %d\n".printf (doc.get_file ().get_path (), s.get_line () + 1, s.get_line_offset () + 1));
                     if (buffer.get_selection_bounds (out s, out e)) sb.append (buffer.get_text (s, e, false));

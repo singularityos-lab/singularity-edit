@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 
 namespace Singularity.Apps {
@@ -83,7 +83,7 @@ namespace Singularity.Apps {
         }
 
         private string buffer_text () {
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             tab.buffer.get_bounds (out s, out e);
             return tab.buffer.get_text (s, e, false);
         }
@@ -95,7 +95,7 @@ namespace Singularity.Apps {
             string inserted;
             Singularity.Collab.TextBinding.diff (before, value, out start, out removed, out inserted);
             applying = true;
-            Gtk.TextIter a, b;
+            Sit.TextIter a, b;
             tab.buffer.get_iter_at_offset (out a, start);
             tab.buffer.get_iter_at_offset (out b, start + removed);
             tab.buffer.begin_irreversible_action ();
@@ -115,7 +115,7 @@ namespace Singularity.Apps {
         }
 
         public void send_presence () {
-            Gtk.TextIter it;
+            Sit.TextIter it;
             tab.buffer.get_iter_at_mark (out it, tab.buffer.get_insert ());
             var state = new Json.Object ();
             state.set_string_member ("name", Environment.get_real_name () != "Unknown" ? Environment.get_real_name () : Environment.get_user_name ());
@@ -137,7 +137,7 @@ namespace Singularity.Apps {
             p.column = (int) state.get_int_member ("column");
             place_flag (p);
             if (following == name) {
-                Gtk.TextIter it;
+                Sit.TextIter it;
                 tab.buffer.get_iter_at_line (out it, int.min (p.line, tab.buffer.get_line_count () - 1));
                 tab.view.scroll_to_iter (it, 0.25, false, 0, 0);
             }
@@ -150,9 +150,9 @@ namespace Singularity.Apps {
 
         private void place_flag (CollabPeer p) {
             var view = tab.view;
-            Gtk.TextIter it;
+            Sit.TextIter it;
             tab.buffer.get_iter_at_line (out it, int.min (int.max (0, p.line), tab.buffer.get_line_count () - 1));
-            Gtk.TextIter col = it;
+            Sit.TextIter col = it;
             if (!col.ends_line ()) col.forward_chars (int.min (p.column, col.get_chars_in_line ()));
             Gdk.Rectangle r;
             view.get_iter_location (col, out r);
@@ -232,7 +232,7 @@ namespace Singularity.Apps {
         public CollabDocument? bind_tab (EditorTab tab) {
             var existing = for_tab (tab);
             if (existing != null) return existing;
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             tab.buffer.get_bounds (out s, out e);
             string title = tab.file != null ? tab.file.get_basename () : tab.title;
             return bind (tab, new Singularity.Collab.Text (tab.buffer.get_text (s, e, false)), title);

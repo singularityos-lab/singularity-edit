@@ -480,7 +480,7 @@ namespace EditAgents {
         }
 
         private static string text_of (Document d) {
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             d.get_buffer ().get_bounds (out s, out e);
             return d.get_buffer ().get_text (s, e, false);
         }
@@ -551,7 +551,7 @@ namespace EditAgents {
             if (doc != null) {
                 var buffer = doc.get_buffer ();
                 if (text_of (doc) != content) {
-                    Gtk.TextIter s, e;
+                    Sit.TextIter s, e;
                     buffer.get_bounds (out s, out e);
                     buffer.begin_user_action ();
                     buffer.delete (ref s, ref e);
@@ -607,7 +607,7 @@ namespace EditAgents {
                     FileUtils.set_contents (path, c.original);
                     if (doc != null) {
                         var buffer = doc.get_buffer ();
-                        Gtk.TextIter s, e;
+                        Sit.TextIter s, e;
                         buffer.get_bounds (out s, out e);
                         buffer.begin_user_action ();
                         buffer.delete (ref s, ref e);
@@ -642,7 +642,7 @@ namespace EditAgents {
                     string text;
                     if (FileUtils.get_contents (f.get_path (), out text) && text != text_of (d)) {
                         var buffer = d.get_buffer ();
-                        Gtk.TextIter s, e;
+                        Sit.TextIter s, e;
                         buffer.get_bounds (out s, out e);
                         buffer.delete (ref s, ref e);
                         buffer.insert (ref s, text, -1);

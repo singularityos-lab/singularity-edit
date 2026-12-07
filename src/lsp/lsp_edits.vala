@@ -4,14 +4,14 @@ namespace Singularity.Apps {
 
     public class LspEdits : Object {
 
-        public static Gtk.TextIter iter_at (Gtk.TextBuffer buffer, int line, int col, bool utf8) {
-            Gtk.TextIter it;
+        public static Sit.TextIter iter_at (Sit.TextBuffer buffer, int line, int col, bool utf8) {
+            Sit.TextIter it;
             if (line >= buffer.get_line_count ()) {
                 buffer.get_end_iter (out it);
                 return it;
             }
             buffer.get_iter_at_line (out it, line);
-            Gtk.TextIter end = it;
+            Sit.TextIter end = it;
             if (!end.ends_line ()) end.forward_to_line_end ();
             var text = buffer.get_text (it, end, true);
             int chars = 0;
@@ -26,8 +26,8 @@ namespace Singularity.Apps {
             return it;
         }
 
-        public static void apply (Gtk.TextBuffer buffer, Json.Array edits, bool utf8) {
-            var marks = new GenericArray<Gtk.TextMark> ();
+        public static void apply (Sit.TextBuffer buffer, Json.Array edits, bool utf8) {
+            var marks = new GenericArray<Sit.TextMark> ();
             var texts = new GenericArray<string> ();
             for (uint i = 0; i < edits.get_length (); i++) {
                 var e = edits.get_object_element (i);
@@ -42,7 +42,7 @@ namespace Singularity.Apps {
             }
             buffer.begin_user_action ();
             for (uint i = 0; i < texts.length; i++) {
-                Gtk.TextIter s, t;
+                Sit.TextIter s, t;
                 buffer.get_iter_at_mark (out s, marks[i * 2]);
                 buffer.get_iter_at_mark (out t, marks[i * 2 + 1]);
                 buffer.delete (ref s, ref t);

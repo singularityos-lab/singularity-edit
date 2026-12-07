@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 using Singularity.Edit;
 using Singularity.Widgets;
@@ -383,7 +383,7 @@ namespace EditAgents {
         }
 
         public void send () {
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             input.buffer.get_bounds (out s, out e);
             string text = input.buffer.get_text (s, e, false).strip ();
             if (text == "" || agent == null) return;
@@ -875,7 +875,7 @@ namespace EditAgents {
             }
             var view = doc.get_view ();
             var buffer = doc.get_buffer ();
-            Gtk.TextIter it;
+            Sit.TextIter it;
             buffer.get_iter_at_line (out it, int.min (int.max (0, line), buffer.get_line_count () - 1));
             if (!it.ends_line ()) it.forward_to_line_end ();
             Gdk.Rectangle r;

@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 
 namespace Singularity.Apps {
@@ -252,7 +252,7 @@ namespace Singularity.Apps {
         }
 
         public void append_text (string t, string? tag) {
-            Gtk.TextIter end;
+            Sit.TextIter end;
             text.buffer.get_end_iter (out end);
             if (tag != null) text.buffer.insert_with_tags_by_name (ref end, t, -1, tag);
             else text.buffer.insert (ref end, t, -1);

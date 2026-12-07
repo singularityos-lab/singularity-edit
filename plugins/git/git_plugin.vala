@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 using Singularity.Edit;
 using Singularity.Git;
@@ -321,14 +321,14 @@ namespace EditGit {
 
     public class GitGutter : GtkSource.GutterRenderer {
         public HashTable<uint, int> kinds = new HashTable<uint, int> (direct_hash, direct_equal);
-        public signal void hunk_activated (int line, Gtk.TextIter iter);
+        public signal void hunk_activated (int line, Sit.TextIter iter);
 
         construct {
             width_request = 6;
             add_css_class ("edit-git-gutter");
         }
 
-        public override void snapshot_line (Gtk.Snapshot snapshot, GtkSource.GutterLines lines, uint line) {
+        public override void snapshot_line (Sit.Snapshot snapshot, GtkSource.GutterLines lines, uint line) {
             if (!kinds.contains (line)) return;
             int kind = kinds.lookup (line);
             int y, h;
@@ -343,11 +343,11 @@ namespace EditGit {
             snapshot.append_color (c, rect);
         }
 
-        public override bool query_activatable (Gtk.TextIter iter, Gdk.Rectangle area) {
+        public override bool query_activatable (Sit.TextIter iter, Gdk.Rectangle area) {
             return kinds.contains ((uint) iter.get_line ());
         }
 
-        public override void activate (Gtk.TextIter iter, Gdk.Rectangle area, uint button, Gdk.ModifierType state, int n_presses) {
+        public override void activate (Sit.TextIter iter, Gdk.Rectangle area, uint button, Gdk.ModifierType state, int n_presses) {
             if (button == 1) hunk_activated (iter.get_line (), iter);
         }
     }
@@ -369,7 +369,7 @@ namespace EditGit {
             this.owner = owner;
             var view = doc.get_view ();
             gutter = new GitGutter ();
-            view.get_gutter (Gtk.TextWindowType.LEFT).insert (gutter, 10);
+            view.get_gutter (Sit.TextWindowType.LEFT).insert (gutter, 10);
             gutter.hunk_activated.connect ((line, iter) => {
                 var c = change_at (line);
                 if (c != null) show_hunk (c, iter);
@@ -383,7 +383,7 @@ namespace EditGit {
             if (timer != 0) Source.remove (timer);
             doc.get_buffer ().disconnect (changed_id);
             doc.disconnect (loaded_id);
-            doc.get_view ().get_gutter (Gtk.TextWindowType.LEFT).remove (gutter);
+            doc.get_view ().get_gutter (Sit.TextWindowType.LEFT).remove (gutter);
         }
 
         public async void reload () {
@@ -422,7 +422,7 @@ namespace EditGit {
         private void update () {
             if (head == null) return;
             var buffer = doc.get_buffer ();
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             buffer.get_bounds (out s, out e);
             changes = LineDiff.compare (head, buffer.get_text (s, e, false));
             gutter.kinds.remove_all ();
@@ -444,12 +444,12 @@ namespace EditGit {
             return null;
         }
 
-        private void show_hunk (LineChange c, Gtk.TextIter at) {
+        private void show_hunk (LineChange c, Sit.TextIter at) {
             var view = doc.get_view ();
             Gdk.Rectangle r;
             view.get_iter_location (at, out r);
             int wx, wy;
-            view.buffer_to_window_coords (Gtk.TextWindowType.WIDGET, r.x, r.y, out wx, out wy);
+            view.buffer_to_window_coords (Sit.TextWindowType.WIDGET, r.x, r.y, out wx, out wy);
             r.x = wx;
             r.y = wy;
             var pop = new Popover ();
@@ -471,7 +471,7 @@ namespace EditGit {
             foreach (var l in c.old_lines) text.append ("-" + l + "\n");
             var buffer = doc.get_buffer ();
             for (int l = c.start; l < c.start + c.count; l++) {
-                Gtk.TextIter ls, le;
+                Sit.TextIter ls, le;
                 buffer.get_iter_at_line (out ls, l);
                 le = ls;
                 if (!le.ends_line ()) le.forward_to_line_end ();
@@ -493,7 +493,7 @@ namespace EditGit {
 
         private void revert_change (LineChange c) {
             var buffer = doc.get_buffer ();
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             if (c.start >= buffer.get_line_count ()) buffer.get_end_iter (out s);
             else buffer.get_iter_at_line (out s, c.start);
             if (c.count > 0) {

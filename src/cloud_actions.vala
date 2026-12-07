@@ -11,7 +11,7 @@ namespace Singularity.Apps {
             return { "text/plain" };
         }
 
-        public static async void open (Gtk.Window window, owned CloudFileFunc open_file) {
+        public static async void open (Sit.Window window, owned CloudFileFunc open_file) {
             var file = yield CloudFileDialog.open (window, mime_types ());
             if (file != null) open_file (file.local);
         }
@@ -41,7 +41,7 @@ namespace Singularity.Apps {
             if (tab == null) return;
             string name = tab.file != null ? tab.file.get_basename () : "Untitled.txt";
             save.begin (window, name, (f) => {
-                Gtk.TextIter ts, te;
+                Sit.TextIter ts, te;
                 tab.buffer.get_bounds (out ts, out te);
                 try {
                     f.replace_contents (tab.buffer.get_text (ts, te, false).data, null, false, FileCreateFlags.NONE, null);

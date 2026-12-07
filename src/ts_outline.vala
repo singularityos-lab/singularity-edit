@@ -1,5 +1,5 @@
 using GLib;
-using Gtk;
+using Sit;
 
 namespace Singularity.Apps {
 
@@ -172,7 +172,7 @@ namespace Singularity.Apps {
             Object (orientation: Orientation.VERTICAL, spacing: 0);
             add_css_class ("edit-outline-panel");
             // Note: NO height_request on the panel itself, since that would leak
-            // through Gtk.Revealer's measurement when collapsed on some GTK
+            // through Sit.Revealer's measurement when collapsed on some GTK
             // builds. The minimum is set on the inner Stack instead.
 
             // Header bar: title + close button.
@@ -190,7 +190,7 @@ namespace Singularity.Apps {
             header_lbl.add_css_class ("dim-label");
             header.append (header_lbl);
 
-            var close_btn = new Gtk.Button.from_icon_name ("window-close-symbolic");
+            var close_btn = new Sit.Button.from_icon_name ("window-close-symbolic");
             close_btn.add_css_class ("flat");
             close_btn.tooltip_text = _("Close panel");
             close_btn.clicked.connect (() => close_requested ());
@@ -236,7 +236,7 @@ namespace Singularity.Apps {
 
         public void set_entries (OutlineEntry[] entries) {
             // Clear list
-            Gtk.ListBoxRow? row = list.get_first_child () as ListBoxRow;
+            Sit.ListBoxRow? row = list.get_first_child () as ListBoxRow;
             while (row != null) {
                 var next = row.get_next_sibling () as ListBoxRow;
                 list.remove (row);

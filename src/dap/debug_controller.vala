@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 using Singularity.Widgets;
 using Singularity.Edit;
@@ -138,7 +138,7 @@ namespace Singularity.Apps {
             var doc = win.open_file (file, int.max (0, frame.line - 1), int.max (0, frame.column - 1)) as EditorTab;
             if (doc == null) return;
             marked_tab = doc;
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             doc.buffer.get_iter_at_line (out s, int.max (0, frame.line - 1));
             e = s;
             e.forward_line ();
@@ -148,7 +148,7 @@ namespace Singularity.Apps {
                 win.get_workbench ().show_view ("debug-variables");
         }
 
-        private Gtk.TextTag current_tag (EditorTab tab) {
+        private Sit.TextTag current_tag (EditorTab tab) {
             var t = tab.buffer.tag_table.lookup ("edit-debug-line");
             if (t != null) return t;
             t = tab.buffer.create_tag ("edit-debug-line");
@@ -160,7 +160,7 @@ namespace Singularity.Apps {
 
         private void clear_marker () {
             if (marked_tab == null) return;
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             marked_tab.buffer.get_bounds (out s, out e);
             var t = marked_tab.buffer.tag_table.lookup ("edit-debug-line");
             if (t != null) marked_tab.buffer.remove_tag (t, s, e);
@@ -196,7 +196,7 @@ namespace Singularity.Apps {
         public void toggle_breakpoint () {
             var tab = win.get_current_tab ();
             if (tab == null) return;
-            Gtk.TextIter it;
+            Sit.TextIter it;
             tab.buffer.get_iter_at_mark (out it, tab.buffer.get_insert ());
             DebugManager.get_default ().toggle (tab, it.get_line ());
         }

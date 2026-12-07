@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 using Singularity.Edit;
 using Singularity;
@@ -30,7 +30,7 @@ namespace Singularity.Apps {
             base.dbus_unregister (connection, object_path);
         }
 
-        public Gtk.Application get_host_application () { return this; }
+        public Sit.Application get_host_application () { return this; }
 
         public Singularity.Edit.Workspace[] workspaces () {
             Singularity.Edit.Workspace[] out_ = {};
@@ -515,11 +515,11 @@ namespace Singularity.Apps {
         public async void restore_model (Variant model) throws Error {
         }
 
-        public string window_kind (Gtk.Window window) {
+        public string window_kind (Sit.Window window) {
             return (window is EditWindow) ? "editor" : "";
         }
 
-        public Variant save_window (Gtk.Window window) {
+        public Variant save_window (Sit.Window window) {
             return ((EditWindow) window).save_migration ();
         }
 
@@ -533,7 +533,7 @@ namespace Singularity.Apps {
             return all;
         }
 
-        public async Gtk.Window? rebuild_window (string kind, Variant data) throws Error {
+        public async Sit.Window? rebuild_window (string kind, Variant data) throws Error {
             if (kind != "editor") return null;
             var window = new EditWindow.migrated (this, settings, edit_win == null);
             if (edit_win == null) edit_win = window;
@@ -616,16 +616,16 @@ namespace Singularity.Apps {
         private void on_quick_fix () { active_edit_window ()?.quick_fix (); }
 
         private void setup_styles () {
-            var provider = new Gtk.CssProvider ();
+            var provider = new Sit.CssProvider ();
             provider.load_from_data (EDIT_CSS.data);
-            Gtk.StyleContext.add_provider_for_display (
+            Sit.StyleContext.add_provider_for_display (
                 Gdk.Display.get_default (), provider,
-                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
-            var overlays = new Gtk.CssProvider ();
+                Sit.STYLE_PROVIDER_PRIORITY_APPLICATION);
+            var overlays = new Sit.CssProvider ();
             overlays.load_from_data (OVERLAY_CSS.data);
-            Gtk.StyleContext.add_provider_for_display (
+            Sit.StyleContext.add_provider_for_display (
                 Gdk.Display.get_default (), overlays,
-                Gtk.STYLE_PROVIDER_PRIORITY_USER + 3);
+                Sit.STYLE_PROVIDER_PRIORITY_USER + 3);
         }
 
         private const string OVERLAY_CSS = """

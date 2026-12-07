@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 
 namespace Singularity.Apps {
@@ -233,7 +233,7 @@ namespace Singularity.Apps {
         }
 
         private void append_line (string line, string? tag) {
-            Gtk.TextIter end;
+            Sit.TextIter end;
             text.buffer.get_end_iter (out end);
             int start_offset = end.get_offset ();
             if (tag != null) text.buffer.insert_with_tags_by_name (ref end, line + "\n", -1, tag);
@@ -243,7 +243,7 @@ namespace Singularity.Apps {
                 do {
                     int s, e;
                     info.fetch_pos (0, out s, out e);
-                    Gtk.TextIter a, b;
+                    Sit.TextIter a, b;
                     text.buffer.get_iter_at_offset (out a, start_offset + line.substring (0, s).char_count ());
                     text.buffer.get_iter_at_offset (out b, start_offset + line.substring (0, e).char_count ());
                     text.buffer.apply_tag_by_name ("link", a, b);
@@ -258,9 +258,9 @@ namespace Singularity.Apps {
         private void on_click (double x, double y) {
             int bx, by;
             text.window_to_buffer_coords (TextWindowType.WIDGET, (int) x, (int) y, out bx, out by);
-            Gtk.TextIter it;
+            Sit.TextIter it;
             if (!text.get_iter_at_location (out it, bx, by)) return;
-            Gtk.TextIter ls = it, le = it;
+            Sit.TextIter ls = it, le = it;
             ls.set_line_offset (0);
             if (!le.ends_line ()) le.forward_to_line_end ();
             string line = text.buffer.get_text (ls, le, false);

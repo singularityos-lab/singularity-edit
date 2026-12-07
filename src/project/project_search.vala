@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 
 namespace Singularity.Apps {
@@ -218,7 +218,7 @@ namespace Singularity.Apps {
                 }
                 try {
                     if (tab != null) {
-                        Gtk.TextIter s, e;
+                        Sit.TextIter s, e;
                         tab.buffer.get_bounds (out s, out e);
                         var before = tab.buffer.get_text (s, e, false);
                         var after = re.replace_literal (before, -1, 0, with);

@@ -42,7 +42,7 @@ namespace Singularity.Apps {
 
         private void follow_active_window (Singularity.BackgroundWork work) {
             background = work;
-            var app = GLib.Application.get_default () as Gtk.Application;
+            var app = GLib.Application.get_default () as Sit.Application;
             if (app == null) return;
             if (app.active_window != null) work.follow (app.active_window);
             app.notify["active-window"].connect (() => {

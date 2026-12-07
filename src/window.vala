@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 using Singularity.Edit;
 using Singularity;
@@ -11,16 +11,16 @@ namespace Singularity.Apps {
 
         public Singularity.Widgets.TabContainer tab_container { get; private set; }
         public Workbench workbench { get; private set; }
-        public Gtk.Revealer debug_strip_revealer { get; private set; }
+        public Sit.Revealer debug_strip_revealer { get; private set; }
         private ProblemsView _problems;
         public DebugController debug { get; private set; }
         private TasksView _tasks;
         private MenuButton _people_btn;
         private Label _people_count;
         private ProjectSearchView _search;
-        private Gtk.Button _problems_btn;
-        private Gtk.Label _errors_lbl;
-        private Gtk.Label _warnings_lbl;
+        private Sit.Button _problems_btn;
+        private Sit.Label _errors_lbl;
+        private Sit.Label _warnings_lbl;
 
         private EditApp         _app;
         private GLib.Settings?  _settings;
@@ -30,12 +30,12 @@ namespace Singularity.Apps {
         private bool            _sidebar_visible = true;
         private bool            _minimap_visible = false;
         private int             _font_size_delta = 0;
-        private Gtk.Button? _md_btn = null;
+        private Sit.Button? _md_btn = null;
         private OutlinePanel    _outline_panel;
-        private Gtk.Revealer    _outline_revealer;
+        private Sit.Revealer    _outline_revealer;
         private ulong           _outline_tab_handler = 0;
         private EditorTab?      _outline_observed_tab = null;
-        [GtkChild (name = "root_overlay")] unowned Gtk.Overlay _root_overlay;
+        [GtkChild (name = "root_overlay")] unowned Sit.Overlay _root_overlay;
         private CommandPalette  _palette;
         private Box             _editor_box;
         private Singularity.Widgets.HoverControls? _bubble_bar = null;
@@ -137,12 +137,12 @@ namespace Singularity.Apps {
             _outline_panel.entry_activated.connect (_on_outline_entry_activated);
             _outline_panel.close_requested.connect (() => _set_outline_revealed (false));
 
-            _outline_revealer = new Gtk.Revealer ();
-            _outline_revealer.transition_type = Gtk.RevealerTransitionType.SLIDE_UP;
+            _outline_revealer = new Sit.Revealer ();
+            _outline_revealer.transition_type = Sit.RevealerTransitionType.SLIDE_UP;
             _outline_revealer.transition_duration = 180;
             _outline_revealer.reveal_child = false;
             _outline_revealer.vexpand = false;
-            _outline_revealer.valign = Gtk.Align.END;
+            _outline_revealer.valign = Sit.Align.END;
             _outline_revealer.set_child (_outline_panel);
             _editor_box.append (_outline_revealer);
 
@@ -154,7 +154,7 @@ namespace Singularity.Apps {
             _problems.activated.connect (_on_problem_activated);
             workbench.register_view (new WorkbenchView ("problems", _("Problems"),
                 WorkbenchRegion.PANEL, _problems, 0));
-            _problems_btn = new Gtk.Button ();
+            _problems_btn = new Sit.Button ();
             _problems_btn.add_css_class ("flat");
             _problems_btn.visible = false;
             var counts = new Box (Orientation.HORIZONTAL, 5);
@@ -200,8 +200,8 @@ namespace Singularity.Apps {
                 _settings.bind ("show-statusbar", _statusbar, "visible", SettingsBindFlags.DEFAULT);
             _editor_box.append (_statusbar);
 
-            debug_strip_revealer = new Gtk.Revealer ();
-            debug_strip_revealer.transition_type = Gtk.RevealerTransitionType.SLIDE_DOWN;
+            debug_strip_revealer = new Sit.Revealer ();
+            debug_strip_revealer.transition_type = Sit.RevealerTransitionType.SLIDE_DOWN;
             debug_strip_revealer.reveal_child = false;
             _editor_box.prepend (debug_strip_revealer);
 
@@ -222,12 +222,12 @@ namespace Singularity.Apps {
             set_content(_root_overlay);
 
             // Ctrl+P opens the palette.
-            var pal_sc = new Gtk.ShortcutController ();
-            pal_sc.scope = Gtk.ShortcutScope.MANAGED;
-            pal_sc.add_shortcut (new Gtk.Shortcut (
-                Gtk.ShortcutTrigger.parse_string ("<Control>p"),
-                new Gtk.CallbackAction ((w, args) => { _open_palette (); return true; })));
-            ((Gtk.Widget) this).add_controller (pal_sc);
+            var pal_sc = new Sit.ShortcutController ();
+            pal_sc.scope = Sit.ShortcutScope.MANAGED;
+            pal_sc.add_shortcut (new Sit.Shortcut (
+                Sit.ShortcutTrigger.parse_string ("<Control>p"),
+                new Sit.CallbackAction ((w, args) => { _open_palette (); return true; })));
+            ((Sit.Widget) this).add_controller (pal_sc);
 
             //  Sidebar
             _file_browser = new FileBrowserPane (this);
@@ -403,7 +403,7 @@ namespace Singularity.Apps {
         }
 
         public Singularity.Edit.Workbench get_workbench () { return workbench; }
-        public Gtk.Window get_toplevel () { return this; }
+        public Sit.Window get_toplevel () { return this; }
         public Singularity.Edit.Document? get_active_document () { return get_current_tab (); }
 
         public GLib.File? project_folder { get { return _file_browser.project_root; } }
@@ -484,7 +484,7 @@ namespace Singularity.Apps {
             add_toast (new Toast (message));
         }
 
-        public void set_overlay_strip (Gtk.Widget? widget) {
+        public void set_overlay_strip (Sit.Widget? widget) {
             debug_strip_revealer.child = widget;
             debug_strip_revealer.reveal_child = widget != null;
         }
@@ -665,12 +665,12 @@ namespace Singularity.Apps {
         }
 
         private Popover cursor_popover (EditorTab tab) {
-            Gtk.TextIter it;
+            Sit.TextIter it;
             tab.buffer.get_iter_at_mark (out it, tab.buffer.get_insert ());
             Gdk.Rectangle r;
             tab.view.get_iter_location (it, out r);
             int wx, wy;
-            tab.view.buffer_to_window_coords (Gtk.TextWindowType.WIDGET, r.x, r.y, out wx, out wy);
+            tab.view.buffer_to_window_coords (Sit.TextWindowType.WIDGET, r.x, r.y, out wx, out wy);
             r.x = wx;
             r.y = wy;
             var pop = new Popover ();
@@ -854,7 +854,7 @@ namespace Singularity.Apps {
             string? seed = null;
             var tab = get_current_tab ();
             if (tab != null) {
-                Gtk.TextIter s, e;
+                Sit.TextIter s, e;
                 if (tab.buffer.get_selection_bounds (out s, out e) && s.get_line () == e.get_line ())
                     seed = tab.buffer.get_text (s, e, false);
             }
@@ -990,7 +990,7 @@ namespace Singularity.Apps {
                 return false;
             }
 
-            var dlg = new ConfirmDialog((Gtk.Application)_app,
+            var dlg = new ConfirmDialog((Sit.Application)_app,
                 "Save Changes?", "dialog-warning-symbolic",
                 has_unsaved_new
                     ? "Some documents have never been saved. Save them first, or discard all changes."

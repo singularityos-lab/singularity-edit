@@ -10,7 +10,7 @@ subdir('po')
 gnome = import('gnome')
 cc    = meson.get_compiler('c')
 
-gtk_dep       = dependency('gtk4')
+gtk_dep       = dependency('sit-1')
 gee_dep       = dependency('gee-0.8')
 gtksource_dep = dependency('gtksourceview-5')
 webkit_dep    = dependency('webkitgtk-6.0')
@@ -107,7 +107,7 @@ pkgconfig.generate(edit_lib,
   name: 'singularity-edit-1',
   description: 'Plugin API for Singularity Edit',
   subdirs: 'singularity-edit-1',
-  requires: ['gtk4', 'gtksourceview-5', 'singularity-1.0'],
+  requires: ['sit-1', 'gtksourceview-5', 'singularity-1.0'],
 )
 install_data('lib/singularity-edit-1.deps', install_dir: get_option('datadir') / 'vala' / 'vapi')
 

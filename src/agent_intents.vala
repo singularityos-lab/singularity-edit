@@ -5,14 +5,14 @@ namespace Singularity.Apps {
             return args.has_member (key) ? args.get_string_member (key) : "";
         }
 
-        private static EditWindow window (Gtk.Application app) throws Error {
+        private static EditWindow window (Sit.Application app) throws Error {
             app.activate ();
             var w = app.get_active_window () as EditWindow;
             if (w == null) throw new IOError.NOT_FOUND ("the editor window is not open");
             return w;
         }
 
-        private static EditorTab tab (Gtk.Application app) throws Error {
+        private static EditorTab tab (Sit.Application app) throws Error {
             var t = window (app).get_current_tab ();
             if (t == null) throw new IOError.NOT_FOUND ("no document is open");
             return t;
@@ -29,7 +29,7 @@ namespace Singularity.Apps {
         }
 
         private static string selection (EditorTab t) {
-            Gtk.TextIter a, b;
+            Sit.TextIter a, b;
             return t.buffer.get_selection_bounds (out a, out b) ? t.buffer.get_text (a, b, true) : "";
         }
 
@@ -52,7 +52,7 @@ namespace Singularity.Apps {
                 "{\"type\":\"object\",\"properties\":{}}",
                 Singularity.AppIntentRisk.READ, (args) => {
                     var t = tab (app);
-                    Gtk.TextIter a, b;
+                    Sit.TextIter a, b;
                     t.buffer.get_bounds (out a, out b);
                     var node = brief (t);
                     node.get_object ().set_string_member ("text", t.buffer.get_text (a, b, true));

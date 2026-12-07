@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 using Singularity;
 using Singularity.Widgets;
@@ -17,7 +17,7 @@ namespace Singularity.Apps {
         private Label lang_lbl;
         private Label mode_lbl;
         private Label words_lbl;
-        public  Gtk.ToggleButton outline_btn { get; private set; }
+        public  Sit.ToggleButton outline_btn { get; private set; }
 
         public StatusBar () {
             Object (orientation: Orientation.HORIZONTAL, spacing: 0);
@@ -35,7 +35,7 @@ namespace Singularity.Apps {
             spacer.hexpand = true;
             append (spacer);
 
-            outline_btn = new Gtk.ToggleButton ();
+            outline_btn = new Sit.ToggleButton ();
             outline_btn.icon_name = "view-list-symbolic";
             outline_btn.tooltip_text = _("Toggle outline panel");
             outline_btn.add_css_class ("flat");
@@ -74,7 +74,7 @@ namespace Singularity.Apps {
                 return;
             }
             var buf = tab.buffer;
-            Gtk.TextIter cursor;
+            Sit.TextIter cursor;
             buf.get_iter_at_mark (out cursor, buf.get_insert ());
             pos_lbl.label = _("Ln %d, Col %d").printf (
                 cursor.get_line () + 1, cursor.get_line_offset () + 1);
@@ -82,7 +82,7 @@ namespace Singularity.Apps {
             var lang = buf.get_language ();
             lang_lbl.label = (lang != null) ? lang.name : _("Plain Text");
 
-            Gtk.TextIter ts, te;
+            Sit.TextIter ts, te;
             buf.get_bounds (out ts, out te);
             string txt = buf.get_text (ts, te, false);
             eol_lbl.label   = ("\r\n" in txt) ? _("CRLF") : (("\r" in txt) ? _("CR") : _("LF"));

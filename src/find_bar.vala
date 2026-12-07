@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 using Singularity;
 using Singularity.Widgets;
@@ -153,14 +153,14 @@ namespace Singularity.Apps {
 
         public void find_next () {
             if (ctx == null || buf == null) return;
-            Gtk.TextIter iter;
+            Sit.TextIter iter;
             buf.get_iter_at_mark (out iter, buf.get_insert ());
             // start search after current selection end
-            Gtk.TextIter sel_end;
+            Sit.TextIter sel_end;
             buf.get_iter_at_mark (out sel_end, buf.get_selection_bound ());
             if (sel_end.compare (iter) > 0) iter = sel_end;
 
-            Gtk.TextIter ms, me;
+            Sit.TextIter ms, me;
             bool wrapped;
             if (ctx.forward (iter, out ms, out me, out wrapped)) {
                 buf.select_range (ms, me);
@@ -171,10 +171,10 @@ namespace Singularity.Apps {
 
         public void find_prev () {
             if (ctx == null || buf == null) return;
-            Gtk.TextIter iter;
+            Sit.TextIter iter;
             buf.get_iter_at_mark (out iter, buf.get_insert ());
 
-            Gtk.TextIter ms, me;
+            Sit.TextIter ms, me;
             bool wrapped;
             if (ctx.backward (iter, out ms, out me, out wrapped)) {
                 buf.select_range (ms, me);
@@ -192,7 +192,7 @@ namespace Singularity.Apps {
 
         private void replace_current () {
             if (ctx == null || buf == null) return;
-            Gtk.TextIter ms, me;
+            Sit.TextIter ms, me;
             if (!buf.get_selection_bounds (out ms, out me)) {
                 find_next ();
                 return;

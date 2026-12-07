@@ -1,5 +1,5 @@
 using GLib;
-using Gtk;
+using Sit;
 
 namespace Singularity.Apps {
 
@@ -29,7 +29,7 @@ namespace Singularity.Apps {
         private TS.Parser parser;
         private TS.Tree?  current_tree;
         public  unowned TS.Tree? tree { get { return current_tree; } }
-        private HashTable<string, Gtk.TextTag> tag_cache;
+        private HashTable<string, Sit.TextTag> tag_cache;
         private GenericSet<string> unstyled;
         private uint reparse_id = 0;
         private ulong h_insert  = 0;
@@ -39,7 +39,7 @@ namespace Singularity.Apps {
         public TsHighlighter (GtkSource.Buffer buffer, TsLanguageDef def) {
             this.buffer = buffer;
             this.def    = def;
-            this.tag_cache = new HashTable<string, Gtk.TextTag> (str_hash, str_equal);
+            this.tag_cache = new HashTable<string, Sit.TextTag> (str_hash, str_equal);
             this.unstyled  = new GenericSet<string> (str_hash, str_equal);
 
             TsLangRegistry.get_default ().ensure_queries_loaded (def);
@@ -68,7 +68,7 @@ namespace Singularity.Apps {
             if (reparse_id != 0) { Source.remove (reparse_id); reparse_id = 0; }
 
             // Strip ts:* tags so a future engine swap leaves a clean buffer.
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             buffer.get_bounds (out s, out e);
             var table = buffer.get_tag_table ();
             table.foreach ((tag) => {
@@ -82,15 +82,15 @@ namespace Singularity.Apps {
 
         //  byte/point helpers
 
-        private uint32 iter_to_byte (Gtk.TextIter iter) {
-            Gtk.TextIter start;
+        private uint32 iter_to_byte (Sit.TextIter iter) {
+            Sit.TextIter start;
             buffer.get_start_iter (out start);
             return (uint32) buffer.get_text (start, iter, true).length;
         }
 
-        private TS.Point iter_to_point (Gtk.TextIter iter) {
+        private TS.Point iter_to_point (Sit.TextIter iter) {
             uint32 row = (uint32) iter.get_line ();
-            Gtk.TextIter line_start;
+            Sit.TextIter line_start;
             buffer.get_iter_at_line (out line_start, iter.get_line ());
             uint32 col = (uint32) buffer.get_text (line_start, iter, true).length;
             return { row, col };
@@ -98,14 +98,14 @@ namespace Singularity.Apps {
 
         //  change tracking
 
-        private void on_insert (Gtk.TextIter iter_after, string text, int len) {
+        private void on_insert (Sit.TextIter iter_after, string text, int len) {
             if (current_tree == null) { schedule_reparse (); return; }
             uint32 byte_len = (uint32) text.length;
             uint32 end_byte = iter_to_byte (iter_after);
             uint32 start_byte = end_byte - byte_len;
             TS.Point end_point = iter_to_point (iter_after);
 
-            Gtk.TextIter iter_before;
+            Sit.TextIter iter_before;
             buffer.get_iter_at_offset (out iter_before,
                                        iter_after.get_offset () - text.char_count ());
             TS.Point start_point = iter_to_point (iter_before);
@@ -118,7 +118,7 @@ namespace Singularity.Apps {
             schedule_reparse ();
         }
 
-        private void on_delete_before (Gtk.TextIter start, Gtk.TextIter end) {
+        private void on_delete_before (Sit.TextIter start, Sit.TextIter end) {
             if (current_tree == null) { schedule_reparse (); return; }
             uint32 start_byte    = iter_to_byte (start);
             uint32 old_end_byte  = iter_to_byte (end);
@@ -155,7 +155,7 @@ namespace Singularity.Apps {
         }
 
         private void full_reparse () {
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             buffer.get_bounds (out s, out e);
             string text = buffer.get_text (s, e, true);
             current_tree = parser.parse_string (current_tree, (uint8[]) text.data, (uint32) text.length);
@@ -220,7 +220,7 @@ namespace Singularity.Apps {
             }
         }
 
-        private Gtk.TextTag? tag_for_capture (string capture_name) {
+        private Sit.TextTag? tag_for_capture (string capture_name) {
             var existing = tag_cache.lookup (capture_name);
             if (existing != null) return existing;
             if (unstyled.contains (capture_name)) return null;
@@ -274,7 +274,7 @@ namespace Singularity.Apps {
         private void apply_highlights () {
             if (def.highlights_query == null || current_tree == null) return;
 
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             buffer.get_bounds (out s, out e);
 
             var table = buffer.get_tag_table ();
@@ -296,7 +296,7 @@ namespace Singularity.Apps {
                 if (capture_name == null) continue;
                 var tag = tag_for_capture (capture_name);
                 if (tag == null) continue;
-                Gtk.TextIter ts_it, te_it;
+                Sit.TextIter ts_it, te_it;
                 buffer.get_iter_at_offset (out ts_it, (int) v[i]);
                 buffer.get_iter_at_offset (out te_it, (int) v[i + 1]);
                 buffer.apply_tag (tag, ts_it, te_it);
