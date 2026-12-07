@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language id="foundation-manifest" name="Foundation Manifest" version="2.0" _section="Other">
+  <metadata>
+    <property name="mimetypes">text/x-foundation-manifest</property>
+    <property name="globs">foundation.package;foundation.workspace;foundation.lock</property>
+    <property name="line-comment-start">#</property>
+  </metadata>
+
+  <styles>
+    <style id="comment" name="Comment" map-to="def:comment"/>
+    <style id="directive" name="Directive" map-to="def:keyword"/>
+    <style id="kind" name="Kind" map-to="def:type"/>
+    <style id="version" name="Version" map-to="def:number"/>
+    <style id="path" name="Path" map-to="def:string"/>
+  </styles>
+
+  <definitions>
+    <context id="comment" style-ref="comment" end-at-line-end="true">
+      <start>#</start>
+    </context>
+
+    <context id="directive" style-ref="directive">
+      <match>^\s*[a-z_]+</match>
+    </context>
+
+    <context id="kind" style-ref="kind">
+      <keyword>path</keyword>
+      <keyword>registry</keyword>
+      <keyword>library</keyword>
+      <keyword>executable</keyword>
+      <keyword>strict</keyword>
+      <keyword>abi</keyword>
+    </context>
+
+    <context id="version" style-ref="version">
+      <match>[\^~]?\b[0-9]+(?:\.[0-9]+)+\b|foundation\.(?:package|workspace|lock)/v[0-9]+</match>
+    </context>
+
+    <context id="path" style-ref="path">
+      <match>(?:\.\.?/|/)[^\s]+</match>
+    </context>
+
+    <context id="foundation-manifest">
+      <include>
+        <context ref="comment"/>
+        <context ref="directive"/>
+        <context ref="version"/>
+        <context ref="path"/>
+        <context ref="kind"/>
+      </include>
+    </context>
+  </definitions>
+</language>

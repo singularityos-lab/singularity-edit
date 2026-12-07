@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language id="foundation" name="Foundation" version="2.0" _section="Source">
+  <metadata>
+    <property name="mimetypes">text/x-foundation</property>
+    <property name="globs">*.fn</property>
+    <property name="line-comment-start">//</property>
+    <property name="block-comment-start">/*</property>
+    <property name="block-comment-end">*/</property>
+  </metadata>
+
+  <styles>
+    <style id="comment" name="Comment" map-to="def:comment"/>
+    <style id="string" name="String" map-to="def:string"/>
+    <style id="char" name="Character" map-to="def:character"/>
+    <style id="escape" name="Escape" map-to="def:special-char"/>
+    <style id="keyword" name="Keyword" map-to="def:keyword"/>
+    <style id="declaration" name="Declaration" map-to="def:type"/>
+    <style id="builtin-type" name="Built-in Type" map-to="def:type"/>
+    <style id="type" name="Type" map-to="def:type"/>
+    <style id="function" name="Function" map-to="def:function"/>
+    <style id="attribute" name="Attribute" map-to="def:preprocessor"/>
+    <style id="boolean" name="Boolean" map-to="def:boolean"/>
+    <style id="number" name="Number" map-to="def:number"/>
+    <style id="enum-shorthand" name="Enum Shorthand" map-to="def:constant"/>
+    <style id="self" name="Self" map-to="def:builtin"/>
+  </styles>
+
+  <definitions>
+    <context id="escape" style-ref="escape">
+      <match>\\(?:[nrt0\\'"]|x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\})</match>
+    </context>
+
+    <context id="string" style-ref="string" end-at-line-end="false" class="string" class-disabled="no-spell-check">
+      <start>"</start>
+      <end>"</end>
+      <include>
+        <context ref="escape"/>
+      </include>
+    </context>
+
+    <context id="char" style-ref="char" class="string">
+      <match>'(?:\\.|[^'\\\n])'</match>
+    </context>
+
+    <context id="attribute" style-ref="attribute">
+      <match>@[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*</match>
+    </context>
+
+    <context id="function-name">
+      <match>\b(fn|ctor|action|task)\s+([A-Za-z_]\w*)</match>
+      <include>
+        <context sub-pattern="1" style-ref="keyword"/>
+        <context sub-pattern="2" style-ref="function"/>
+      </include>
+    </context>
+
+    <context id="declarations" style-ref="declaration">
+      <keyword>package</keyword>
+      <keyword>import</keyword>
+      <keyword>extern</keyword>
+      <keyword>struct</keyword>
+      <keyword>service</keyword>
+      <keyword>methods</keyword>
+      <keyword>enum</keyword>
+      <keyword>state_machine</keyword>
+      <keyword>pipeline</keyword>
+      <keyword>saga</keyword>
+      <keyword>contract</keyword>
+      <keyword>attribute</keyword>
+      <keyword>implements</keyword>
+      <keyword>extends</keyword>
+      <keyword>delegate</keyword>
+    </context>
+
+    <context id="keywords" style-ref="keyword">
+      <keyword>as</keyword>
+      <keyword>fn</keyword>
+      <keyword>ctor</keyword>
+      <keyword>action</keyword>
+      <keyword>task</keyword>
+      <keyword>unsafe</keyword>
+      <keyword>spawn</keyword>
+      <keyword>let</keyword>
+      <keyword>const</keyword>
+      <keyword>var</keyword>
+      <keyword>return</keyword>
+      <keyword>discard</keyword>
+      <keyword>if</keyword>
+      <keyword>else</keyword>
+      <keyword>while</keyword>
+      <keyword>for</keyword>
+      <keyword>in</keyword>
+      <keyword>break</keyword>
+      <keyword>continue</keyword>
+      <keyword>select</keyword>
+      <keyword>timeout</keyword>
+      <keyword>match</keyword>
+      <keyword>capture</keyword>
+      <keyword>replace</keyword>
+      <keyword>with</keyword>
+      <keyword>new</keyword>
+      <keyword>own</keyword>
+      <keyword>view</keyword>
+      <keyword>edit</keyword>
+      <keyword>state</keyword>
+      <keyword>on</keyword>
+      <keyword>from</keyword>
+      <keyword>to</keyword>
+    </context>
+
+    <context id="self" style-ref="self">
+      <keyword>self</keyword>
+    </context>
+
+    <context id="boolean" style-ref="boolean">
+      <keyword>true</keyword>
+      <keyword>false</keyword>
+    </context>
+
+    <context id="builtin-types" style-ref="builtin-type">
+      <match>\b(?:[iu](?:8|16|32|64|128|size)|f(?:32|64)|bool|void|never)\b</match>
+    </context>
+
+    <context id="types" style-ref="type">
+      <match>\b[A-Z][A-Za-z0-9_]*\b</match>
+    </context>
+
+    <context id="enum-shorthand" style-ref="enum-shorthand">
+      <match>(?&lt;![\w)\]])\.[A-Z][A-Za-z0-9_]*</match>
+    </context>
+
+    <context id="number" style-ref="number">
+      <match>\b(?:0x[0-9a-fA-F_]+|0b[01_]+|0o[0-7_]+|[0-9][0-9_]*(?:\.[0-9][0-9_]*)?(?:[eE][+-]?[0-9][0-9_]*)?)\b</match>
+    </context>
+
+    <context id="foundation" class="no-spell-check">
+      <include>
+        <context ref="def:c-like-comment" style-ref="comment"/>
+        <context ref="def:c-like-comment-multiline" style-ref="comment"/>
+        <context ref="string"/>
+        <context ref="char"/>
+        <context ref="attribute"/>
+        <context ref="function-name"/>
+        <context ref="declarations"/>
+        <context ref="keywords"/>
+        <context ref="self"/>
+        <context ref="boolean"/>
+        <context ref="builtin-types"/>
+        <context ref="enum-shorthand"/>
+        <context ref="types"/>
+        <context ref="number"/>
+      </include>
+    </context>
+  </definitions>
+</language>

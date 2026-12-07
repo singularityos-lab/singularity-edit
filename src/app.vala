@@ -72,6 +72,22 @@ namespace Singularity.Apps {
             workspace_added (w);
         }
 
+        private void setup_languages () {
+            var manager = GtkSource.LanguageManager.get_default ();
+            string[] path = manager.get_search_path ();
+            string[] extra = {};
+            var user = Path.build_filename (Environment.get_user_data_dir (), "singularity-edit", "language-specs");
+            extra += user;
+            foreach (var dir in Environment.get_system_data_dirs ()) {
+                var candidate = Path.build_filename (dir, "singularity-edit", "language-specs");
+                if (FileUtils.test (candidate, FileTest.IS_DIR)) extra += candidate;
+            }
+            foreach (var p in path) {
+                if (!(p in extra)) extra += p;
+            }
+            manager.set_search_path (extra);
+        }
+
         private void setup_snippets () {
             var manager = GtkSource.SnippetManager.get_default ();
             string[] path = manager.search_path;
@@ -123,6 +139,7 @@ namespace Singularity.Apps {
             base.startup ();
             EditIntents.install (this);
             setup_styles ();
+            setup_languages ();
             setup_snippets ();
             settings = load_settings ();
             setup_actions ();

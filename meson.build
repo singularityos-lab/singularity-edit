@@ -173,6 +173,11 @@ install_subdir('data/snippets',
   strip_directory: false,
 )
 
+install_subdir('data/language-specs',
+  install_dir: get_option('datadir') / 'singularity-edit',
+  strip_directory: false,
+)
+
 install_subdir('data/queries',
   install_dir: get_option('datadir') / 'singularity-edit',
   strip_directory: false,
