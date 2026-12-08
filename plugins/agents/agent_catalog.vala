@@ -335,7 +335,7 @@ namespace EditAgents {
                     if (first == "") first = name;
                 }
             }
-            if (first == "") throw new IOError.NOT_FOUND (_("Ollama has no models yet. Download one with ollama pull, for example ollama pull qwen2.5-coder"));
+            if (first == "") throw new IOError.NOT_FOUND (_("Ollama has no models. Run ollama pull, for example ollama pull qwen2.5-coder"));
             var options = new Json.Object ();
             options.set_string_member ("baseURL", url + "/v1");
             var provider = new Json.Object ();
@@ -374,7 +374,7 @@ namespace EditAgents {
             string[] argv = name.has_suffix (".zip") ? new string[] { "unzip", "-q", "-o", archive, "-d", dir } : new string[] { "tar", "-xf", archive, "-C", dir };
             var proc = new Subprocess.newv (argv, SubprocessFlags.NONE);
             yield proc.wait_async (cancel);
-            if (!proc.get_successful ()) throw new IOError.FAILED (_("Could not unpack the agent"));
+            if (!proc.get_successful ()) throw new IOError.FAILED (_("Can't unpack the agent"));
             FileUtils.unlink (archive);
             FileUtils.set_contents (Path.build_filename (dir, ".ready"), url);
             return dir;

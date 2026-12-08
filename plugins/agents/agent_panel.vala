@@ -689,8 +689,8 @@ namespace EditAgents {
             title.set_markup (_("<b>Sign in to %s</b>").printf (Markup.escape_text (chosen.name)));
             card.append (title);
             var info = new Label (in_dsh
-                ? _("It runs in the developer shell, so it uses the account you signed in to there. Sign in, or give it an API key that Edit keeps in your keyring.")
-                : _("Sign in with your account, or give it an API key that Edit keeps in your keyring."));
+                ? _("Runs in the developer shell with the account signed in there. Sign in, or add an API key stored in your keyring.")
+                : _("Sign in, or add an API key stored in your keyring."));
             info.xalign = 0;
             info.wrap = true;
             info.add_css_class ("caption");
@@ -744,7 +744,7 @@ namespace EditAgents {
                     try {
                         AgentKeys.store.end (r);
                         value.text = "";
-                        add_note (_("The key is saved in your keyring"));
+                        add_note (_("Key saved to the keyring"));
                         retry ();
                     } catch (Error e) {
                         add_note (_("Cannot save the key: %s").printf (e.message));
@@ -767,7 +767,7 @@ namespace EditAgents {
                     try {
                         AgentKeys.forget.end (r);
                         forget.visible = false;
-                        add_note (_("The saved key was removed"));
+                        add_note (_("Key removed"));
                     } catch (Error e) {
                         add_note (e.message);
                     }

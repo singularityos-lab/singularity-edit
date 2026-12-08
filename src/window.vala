@@ -92,7 +92,7 @@ namespace Singularity.Apps {
             var wp = new Singularity.Widgets.WelcomePage ();
             wp.app_icon_name = "dev.sinty.edit";
             wp.title    = _("Edit");
-            wp.subtitle = _("Open a file to get started");
+            wp.subtitle = _("No file open");
             wp.add_action (
                 "text-x-generic",
                 "New File",

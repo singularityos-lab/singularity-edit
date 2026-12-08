@@ -70,7 +70,7 @@ namespace Singularity.Apps {
             dsh_hint.add_css_class ("card");
             dsh_hint.margin_top = 6;
             dsh_hint.visible = false;
-            var hint_lbl = new Label (_("This folder is outside the developer shell, so language servers, tasks and agents use the tools of the system. Open your project from Developer Files to use the tools installed in dsh."));
+            var hint_lbl = new Label (_("Outside the developer shell: language servers, tasks and agents use system tools. Open the project from Developer Files to use the tools in dsh."));
             hint_lbl.wrap = true;
             hint_lbl.xalign = 0;
             hint_lbl.margin_start = 10;

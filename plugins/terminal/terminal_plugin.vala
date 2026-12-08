@@ -179,7 +179,7 @@ namespace EditTerminal {
             var icon = new Image.from_icon_name ("dev.sinty.leafs");
             icon.pixel_size = 48;
             box.append (icon);
-            var label = new Label (_("The terminal in Edit comes from Leafs. Install Leafs to use it here."));
+            var label = new Label (_("The terminal requires Leafs."));
             label.wrap = true;
             label.justify = Justification.CENTER;
             label.max_width_chars = 50;
