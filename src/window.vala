@@ -667,7 +667,7 @@ namespace Singularity.Apps {
         private Popover cursor_popover (EditorTab tab) {
             Sit.TextIter it;
             tab.buffer.get_iter_at_mark (out it, tab.buffer.get_insert ());
-            Gdk.Rectangle r;
+            Sit.Rectangle r;
             tab.view.get_iter_location (it, out r);
             int wx, wy;
             tab.view.buffer_to_window_coords (Sit.TextWindowType.WIDGET, r.x, r.y, out wx, out wy);

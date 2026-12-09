@@ -106,7 +106,7 @@ namespace Singularity.Apps {
                 return;
             }
             string dir = root ();
-            bool repo = FileUtils.test (Path.build_filename (dir, ".git"), FileTest.EXISTS);
+            bool repo = FileUtils.test (GLib.Path.build_filename (dir, ".git"), FileTest.EXISTS);
             string[] argv;
             if (repo) {
                 argv = { "git", "grep", "-n", "-I", "--no-color", "--untracked", "--exclude-standard" };
@@ -166,7 +166,7 @@ namespace Singularity.Apps {
                 lab.add_css_class ("monospace");
                 lab.set_markup ("<span alpha=\"55%%\">%d</span>  %s".printf (hit.line + 1, highlight (hit.text.strip (), q)));
                 btn.child = lab;
-                string full = Path.build_filename (dir, hit.path);
+                string full = GLib.Path.build_filename (dir, hit.path);
                 int line = hit.line;
                 btn.clicked.connect (() => open_location (full, line, 0));
                 group.append (btn);
@@ -207,7 +207,7 @@ namespace Singularity.Apps {
             string with = replacement.text;
             string dir = root ();
             var paths = new GenericSet<string> (str_hash, str_equal);
-            foreach (var h in hits.data) paths.add (Path.build_filename (dir, h.path));
+            foreach (var h in hits.data) paths.add (GLib.Path.build_filename (dir, h.path));
             int changed = 0;
             foreach (var path in paths.get_values ()) {
                 var file = File.new_for_path (path);

@@ -147,12 +147,12 @@ namespace EditTerminal {
             if (leafs_settings != null) leafs_settings.changed.connect (() => apply_theme ());
             var keys = new EventControllerKey ();
             keys.key_pressed.connect ((val, code, state) => {
-                bool cs = (state & Gdk.ModifierType.CONTROL_MASK) != 0 && (state & Gdk.ModifierType.SHIFT_MASK) != 0;
-                if (cs && (val == Gdk.Key.C || val == Gdk.Key.c)) {
+                bool cs = (state & Sit.ModifierType.CONTROL_MASK) != 0 && (state & Sit.ModifierType.SHIFT_MASK) != 0;
+                if (cs && (val == Sit.Key.C || val == Sit.Key.c)) {
                     terminal.copy_clipboard_format (Vte.Format.TEXT);
                     return true;
                 }
-                if (cs && (val == Gdk.Key.V || val == Gdk.Key.v)) {
+                if (cs && (val == Sit.Key.V || val == Sit.Key.v)) {
                     terminal.paste_clipboard ();
                     return true;
                 }
@@ -253,12 +253,12 @@ namespace EditTerminal {
             terminal.set_scrollback_lines (scrollback);
             var theme = Singularity.Core.TerminalThemes.get_by_id (scheme) ?? Singularity.Core.TerminalThemes.get_by_id ("onedark");
             if (theme == null) return;
-            Gdk.RGBA bg = Gdk.RGBA (), fg = Gdk.RGBA ();
+            Sit.RGBA bg = Sit.RGBA (), fg = Sit.RGBA ();
             bg.parse (theme.background);
             fg.parse (theme.foreground);
-            var palette = new Gdk.RGBA[16];
+            var palette = new Sit.RGBA[16];
             for (int i = 0; i < 16; i++) {
-                palette[i] = Gdk.RGBA ();
+                palette[i] = Sit.RGBA ();
                 palette[i].parse (theme.palette[i]);
             }
             terminal.set_colors (fg, bg, palette);

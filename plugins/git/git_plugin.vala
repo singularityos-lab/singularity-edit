@@ -249,7 +249,7 @@ namespace EditGit {
                 string p = change.path;
                 row.clicked.connect (() => {
                     popover.popdown ();
-                    if (repo != null) workspace.open_file (File.new_for_path (Path.build_filename (repo.path, p)));
+                    if (repo != null) workspace.open_file (File.new_for_path (GLib.Path.build_filename (repo.path, p)));
                 });
                 list.append (row);
             }
@@ -333,7 +333,7 @@ namespace EditGit {
             int kind = kinds.lookup (line);
             int y, h;
             lines.get_line_yrange (line, GtkSource.GutterRendererAlignmentMode.CELL, out y, out h);
-            var c = Gdk.RGBA ();
+            var c = Sit.RGBA ();
             if (kind == (int) LineChangeKind.ADDED) c.parse ("#2ea043");
             else if (kind == (int) LineChangeKind.MODIFIED) c.parse ("#2a78d6");
             else c.parse ("#e5534b");
@@ -343,11 +343,11 @@ namespace EditGit {
             snapshot.append_color (c, rect);
         }
 
-        public override bool query_activatable (Sit.TextIter iter, Gdk.Rectangle area) {
+        public override bool query_activatable (Sit.TextIter iter, Sit.Rectangle area) {
             return kinds.contains ((uint) iter.get_line ());
         }
 
-        public override void activate (Sit.TextIter iter, Gdk.Rectangle area, uint button, Gdk.ModifierType state, int n_presses) {
+        public override void activate (Sit.TextIter iter, Sit.Rectangle area, uint button, Sit.ModifierType state, int n_presses) {
             if (button == 1) hunk_activated (iter.get_line (), iter);
         }
     }
@@ -446,7 +446,7 @@ namespace EditGit {
 
         private void show_hunk (LineChange c, Sit.TextIter at) {
             var view = doc.get_view ();
-            Gdk.Rectangle r;
+            Sit.Rectangle r;
             view.get_iter_location (at, out r);
             int wx, wy;
             view.buffer_to_window_coords (Sit.TextWindowType.WIDGET, r.x, r.y, out wx, out wy);

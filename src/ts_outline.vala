@@ -121,16 +121,16 @@ namespace Singularity.Apps {
             if (q != null) return q;
 
             string[] roots = {};
-            roots += Path.build_filename (Environment.get_user_data_dir (),
+            roots += GLib.Path.build_filename (Environment.get_user_data_dir (),
                                           "singularity-edit", "queries");
             foreach (var d in Environment.get_system_data_dirs ()) {
-                roots += Path.build_filename (d, "singularity-edit", "queries");
+                roots += GLib.Path.build_filename (d, "singularity-edit", "queries");
             }
             roots += "/usr/share/singularity-edit/queries";
             roots += "/usr/local/share/singularity-edit/queries";
 
             foreach (var root in roots) {
-                var p = Path.build_filename (root, def.name, "tags.scm");
+                var p = GLib.Path.build_filename (root, def.name, "tags.scm");
                 if (!FileUtils.test (p, FileTest.EXISTS)) continue;
                 string contents;
                 try { FileUtils.get_contents (p, out contents); }

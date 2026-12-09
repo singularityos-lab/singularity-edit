@@ -218,7 +218,7 @@ namespace Singularity.Apps {
             if (t != null) return t;
             t = tab.buffer.create_tag (name);
             t.underline = Pango.Underline.ERROR;
-            var c = Gdk.RGBA ();
+            var c = Sit.RGBA ();
             c.parse (severity == 1 ? "#e5534b" : (severity == 2 ? "#d4a72c" : "#2a78d6"));
             t.underline_rgba = c;
             if (severity <= 2) {

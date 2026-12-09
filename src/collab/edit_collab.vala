@@ -154,7 +154,7 @@ namespace Singularity.Apps {
             tab.buffer.get_iter_at_line (out it, int.min (int.max (0, p.line), tab.buffer.get_line_count () - 1));
             Sit.TextIter col = it;
             if (!col.ends_line ()) col.forward_chars (int.min (p.column, col.get_chars_in_line ()));
-            Gdk.Rectangle r;
+            Sit.Rectangle r;
             view.get_iter_location (col, out r);
             if (p.flag == null) {
                 var box = new Box (Orientation.VERTICAL, 0);
@@ -255,9 +255,9 @@ namespace Singularity.Apps {
         private static File shared_file (string id, string title) {
             string name = title.replace ("/", "_").strip ();
             if (name == "") name = "shared.txt";
-            var dir = Path.build_filename (Environment.get_user_cache_dir (), "singularity-edit", "shared", id);
+            var dir = GLib.Path.build_filename (Environment.get_user_cache_dir (), "singularity-edit", "shared", id);
             DirUtils.create_with_parents (dir, 0700);
-            return File.new_for_path (Path.build_filename (dir, name));
+            return File.new_for_path (GLib.Path.build_filename (dir, name));
         }
 
         private EditWindow? window_of (EditApp app) {

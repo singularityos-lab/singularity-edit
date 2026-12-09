@@ -192,7 +192,7 @@ namespace EditAgents {
             input.height_request = 52;
             var keys = new EventControllerKey ();
             keys.key_pressed.connect ((val, code, state) => {
-                if ((val == Gdk.Key.Return || val == Gdk.Key.KP_Enter) && (state & Gdk.ModifierType.SHIFT_MASK) == 0) {
+                if ((val == Sit.Key.Return || val == Sit.Key.KP_Enter) && (state & Sit.ModifierType.SHIFT_MASK) == 0) {
                     send ();
                     return true;
                 }
@@ -878,7 +878,7 @@ namespace EditAgents {
             Sit.TextIter it;
             buffer.get_iter_at_line (out it, int.min (int.max (0, line), buffer.get_line_count () - 1));
             if (!it.ends_line ()) it.forward_to_line_end ();
-            Gdk.Rectangle r;
+            Sit.Rectangle r;
             view.get_iter_location (it, out r);
             if (flag == null) {
                 var l = new Label (agent.name);
@@ -1010,7 +1010,7 @@ namespace EditAgents {
 
         private static string unified (string path, string a, string b) {
             var sb = new StringBuilder ();
-            sb.append ("--- %s\n+++ %s\n".printf (Path.get_basename (path), Path.get_basename (path)));
+            sb.append ("--- %s\n+++ %s\n".printf (GLib.Path.get_basename (path), GLib.Path.get_basename (path)));
             var lines = Singularity.Git.LineDiff.split_lines (b);
             foreach (var ch in Singularity.Git.LineDiff.compare (a, b)) {
                 sb.append ("@@ -%d +%d @@\n".printf (ch.old_start + 1, ch.start + 1));

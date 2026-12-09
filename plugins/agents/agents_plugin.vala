@@ -20,7 +20,7 @@ namespace EditAgents {
             if (css == null) {
                 css = new CssProvider ();
                 css.load_from_string (PANEL_CSS);
-                StyleContext.add_provider_for_display (Gdk.Display.get_default (), css, STYLE_PROVIDER_PRIORITY_USER + 3);
+                StyleContext.add_provider_for_display (Sit.Display.get_default (), css, STYLE_PROVIDER_PRIORITY_USER + 3);
             }
             foreach (var ws in host.workspaces ()) attach (ws);
             host.workspace_added.connect (attach);
