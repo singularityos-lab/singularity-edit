@@ -13,7 +13,7 @@ cc    = meson.get_compiler('c')
 gtk_dep       = dependency('sit-1')
 gee_dep       = dependency('gee-0.8')
 gtksource_dep = dependency('gtksourceview-5')
-webkit_dep    = dependency('webkitgtk-6.0')
+webview_dep   = dependency('sit-web-view')
 json_dep      = dependency('json-glib-1.0')
 
 libsingularity_dep = dependency('singularity-1.0',
@@ -145,7 +145,7 @@ sources = files(
 
 executable('singularity-edit',
   sources + [resources],
-  dependencies: [gtk_dep, gee_dep, gtksource_dep, webkit_dep, json_dep, libsingularity_dep, ts_dep, edit_lib_dep],
+  dependencies: [gtk_dep, gee_dep, gtksource_dep, webview_dep, json_dep, libsingularity_dep, ts_dep, edit_lib_dep],
   install_rpath: get_option('prefix') / get_option('libdir'),
   install: true
 )

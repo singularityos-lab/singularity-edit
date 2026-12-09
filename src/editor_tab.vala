@@ -1,6 +1,5 @@
 using Sit;
 using GLib;
-using WebKit;
 using Singularity;
 using Singularity.Widgets;
 
@@ -43,7 +42,7 @@ namespace Singularity.Apps {
         private uint            autosave_id = 0;
 
         private Stack           _view_stack;
-        private WebView?        _md_preview;
+        private Sit.WebView?    _md_preview;
         private uint            _md_update_id = 0;
         private Markdown.Parser _md_parser;
         private TsHighlighter?  _ts_highlighter;
@@ -515,7 +514,7 @@ namespace Singularity.Apps {
 
         private void show_md_preview () {
             if (_md_preview == null) {
-                _md_preview = new WebView();
+                _md_preview = (Sit.WebView) new Sit.WebView();
                 _md_preview.hexpand = true;
                 _md_preview.vexpand = true;
                 _md_preview.add_css_class("singularity");
@@ -555,7 +554,7 @@ namespace Singularity.Apps {
                 html = "<html><body><pre>" + text + "</pre></body></html>";
             }
             try {
-                _md_preview.load_html (html, null);
+                _md_preview.get_web_view ().load_html (html, null);
             } catch (Error e) {
                 warning ("md load_html threw: %s", e.message);
             }
