@@ -76,10 +76,10 @@ namespace Singularity.Apps {
             var manager = GtkSource.LanguageManager.get_default ();
             string[] path = manager.get_search_path ();
             string[] extra = {};
-            var user = Path.build_filename (Environment.get_user_data_dir (), "singularity-edit", "language-specs");
+            var user = GLib.Path.build_filename (Environment.get_user_data_dir (), "singularity-edit", "language-specs");
             extra += user;
             foreach (var dir in Environment.get_system_data_dirs ()) {
-                var candidate = Path.build_filename (dir, "singularity-edit", "language-specs");
+                var candidate = GLib.Path.build_filename (dir, "singularity-edit", "language-specs");
                 if (FileUtils.test (candidate, FileTest.IS_DIR)) extra += candidate;
             }
             foreach (var p in path) {
@@ -92,10 +92,10 @@ namespace Singularity.Apps {
             var manager = GtkSource.SnippetManager.get_default ();
             string[] path = manager.search_path;
             foreach (var dir in Environment.get_system_data_dirs ()) {
-                var candidate = Path.build_filename (dir, "singularity-edit", "snippets");
+                var candidate = GLib.Path.build_filename (dir, "singularity-edit", "snippets");
                 if (FileUtils.test (candidate, FileTest.IS_DIR) && !(candidate in path)) path += candidate;
             }
-            var user = Path.build_filename (Environment.get_user_data_dir (), "singularity-edit", "snippets");
+            var user = GLib.Path.build_filename (Environment.get_user_data_dir (), "singularity-edit", "snippets");
             if (!(user in path)) path += user;
             manager.search_path = path;
         }
@@ -619,12 +619,12 @@ namespace Singularity.Apps {
             var provider = new Sit.CssProvider ();
             provider.load_from_data (EDIT_CSS.data);
             Sit.StyleContext.add_provider_for_display (
-                Gdk.Display.get_default (), provider,
+                Sit.Display.get_default (), provider,
                 Sit.STYLE_PROVIDER_PRIORITY_APPLICATION);
             var overlays = new Sit.CssProvider ();
             overlays.load_from_data (OVERLAY_CSS.data);
             Sit.StyleContext.add_provider_for_display (
-                Gdk.Display.get_default (), overlays,
+                Sit.Display.get_default (), overlays,
                 Sit.STYLE_PROVIDER_PRIORITY_USER + 3);
         }
 

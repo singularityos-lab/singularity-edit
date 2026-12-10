@@ -20,7 +20,7 @@ namespace Singularity.Apps {
     public class TaskDetector : Object {
 
         private static bool has (string dir, string name) {
-            return FileUtils.test (Path.build_filename (dir, name), FileTest.EXISTS);
+            return FileUtils.test (GLib.Path.build_filename (dir, name), FileTest.EXISTS);
         }
 
         private static Singularity.Edit.Dsh? dsh;
@@ -62,7 +62,7 @@ namespace Singularity.Apps {
                 if (runner != "") {
                     try {
                         var parser = new Json.Parser ();
-                        parser.load_from_file (Path.build_filename (root, "package.json"));
+                        parser.load_from_file (GLib.Path.build_filename (root, "package.json"));
                         var obj = parser.get_root ().get_object ();
                         if (obj.has_member ("scripts")) {
                             foreach (var name in obj.get_object_member ("scripts").get_members ())
@@ -79,7 +79,7 @@ namespace Singularity.Apps {
 
         private static TaskDef[] from_vscode (string root) {
             TaskDef[] list = {};
-            var path = Path.build_filename (root, ".vscode", "tasks.json");
+            var path = GLib.Path.build_filename (root, ".vscode", "tasks.json");
             if (!FileUtils.test (path, FileTest.EXISTS)) return list;
             try {
                 string text;
@@ -166,11 +166,11 @@ namespace Singularity.Apps {
             var link = text.buffer.create_tag ("link");
             link.underline = Pango.Underline.SINGLE;
             var err = text.buffer.create_tag ("error");
-            var red = Gdk.RGBA ();
+            var red = Sit.RGBA ();
             red.parse ("#e5534b");
             err.foreground_rgba = red;
             var ok = text.buffer.create_tag ("ok");
-            var green = Gdk.RGBA ();
+            var green = Sit.RGBA ();
             green.parse ("#2ea043");
             ok.foreground_rgba = green;
             var click = new GestureClick ();
@@ -275,8 +275,8 @@ namespace Singularity.Apps {
                 if (it.get_line_offset () < cs || it.get_line_offset () > ce) continue;
                 string path = info.fetch (1);
                 var dsh = Singularity.Edit.Dsh.for_path (cwd);
-                if (dsh != null && Path.is_absolute (path)) path = dsh.to_host (path);
-                if (!Path.is_absolute (path)) path = Path.build_filename (cwd, path);
+                if (dsh != null && GLib.Path.is_absolute (path)) path = dsh.to_host (path);
+                if (!GLib.Path.is_absolute (path)) path = GLib.Path.build_filename (cwd, path);
                 if (!FileUtils.test (path, FileTest.EXISTS)) return;
                 string col = info.fetch (3);
                 open_location (path, int.parse (info.fetch (2)) - 1, col != null && col != "" ? int.parse (col) - 1 : 0);

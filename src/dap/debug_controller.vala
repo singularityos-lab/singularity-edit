@@ -68,7 +68,7 @@ namespace Singularity.Apps {
             where.label = session != null ? session.status : "";
             if (stopped && session.current_frame >= 0 && session.current_frame < session.frames.length) {
                 var f = session.frames[session.current_frame];
-                if (f.path != null) where.label = "%s · %s:%d".printf (session.status, Path.get_basename (f.path), f.line);
+                if (f.path != null) where.label = "%s · %s:%d".printf (session.status, GLib.Path.get_basename (f.path), f.line);
             }
         }
 
@@ -152,7 +152,7 @@ namespace Singularity.Apps {
             var t = tab.buffer.tag_table.lookup ("edit-debug-line");
             if (t != null) return t;
             t = tab.buffer.create_tag ("edit-debug-line");
-            var c = Gdk.RGBA ();
+            var c = Sit.RGBA ();
             c.parse ("rgba(212,167,44,0.24)");
             t.paragraph_background_rgba = c;
             return t;

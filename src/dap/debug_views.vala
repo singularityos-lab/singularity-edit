@@ -186,7 +186,7 @@ namespace Singularity.Apps {
                 name.add_css_class ("monospace");
                 box.append (name);
                 if (f.path != null) {
-                    var where = new Label ("%s:%d".printf (Path.get_basename (f.path), f.line));
+                    var where = new Label ("%s:%d".printf (GLib.Path.get_basename (f.path), f.line));
                     where.add_css_class ("dim-label");
                     where.add_css_class ("numeric");
                     box.append (where);
@@ -216,7 +216,7 @@ namespace Singularity.Apps {
             text.top_margin = 6;
             text.add_css_class ("singularity-sourceview");
             var err = text.buffer.create_tag ("stderr");
-            var red = Gdk.RGBA ();
+            var red = Sit.RGBA ();
             red.parse ("#e5534b");
             err.foreground_rgba = red;
             var dim = text.buffer.create_tag ("dim");
