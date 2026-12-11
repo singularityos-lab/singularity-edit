@@ -50,7 +50,8 @@ namespace EditTerminal {
     public class TerminalWorkspace : Object {
         public unowned Workspace workspace;
         private Box root;
-        private Vte.Terminal? terminal;
+        private VtSit.Terminal? terminal;
+        private Overlay? holder;
         private CommandPaletteItem toggle_cmd;
         private CommandPaletteItem leafs_cmd;
         private CommandPaletteItem? devshell_cmd;
@@ -121,10 +122,6 @@ namespace EditTerminal {
 
         private void ensure_terminal () {
             if (root.get_first_child () != null) return;
-            if (!leafs_installed ()) {
-                build_missing ();
-                return;
-            }
             var bar = new Box (Orientation.HORIZONTAL, 4);
             bar.halign = Align.END;
             bar.margin_end = 8;
@@ -138,68 +135,35 @@ namespace EditTerminal {
             leafs.tooltip_text = _("Open in Leafs");
             leafs.clicked.connect (() => open_in_leafs ());
             bar.append (leafs);
-            terminal = new Vte.Terminal ();
-            terminal.hexpand = true;
-            terminal.vexpand = true;
-            terminal.set_size (80, 8);
-            terminal.add_css_class ("edit-terminal");
-            apply_theme ();
-            if (leafs_settings != null) leafs_settings.changed.connect (() => apply_theme ());
+            holder = new Overlay ();
+            holder.hexpand = true;
+            holder.vexpand = true;
+            holder.add_css_class ("edit-terminal");
             var keys = new EventControllerKey ();
+            keys.set_propagation_phase (PropagationPhase.CAPTURE);
             keys.key_pressed.connect ((val, code, state) => {
                 bool cs = (state & Sit.ModifierType.CONTROL_MASK) != 0 && (state & Sit.ModifierType.SHIFT_MASK) != 0;
-                if (cs && (val == Sit.Key.C || val == Sit.Key.c)) {
-                    terminal.copy_clipboard_format (Vte.Format.TEXT);
+                if (terminal == null || !cs) return false;
+                if (val == Sit.Key.C || val == Sit.Key.c) {
+                    terminal.copy_clipboard ();
                     return true;
                 }
-                if (cs && (val == Sit.Key.V || val == Sit.Key.v)) {
+                if (val == Sit.Key.V || val == Sit.Key.v) {
                     terminal.paste_clipboard ();
                     return true;
                 }
                 return false;
             });
-            terminal.add_controller (keys);
-            var overlay = new Overlay ();
-            overlay.child = terminal;
+            holder.add_controller (keys);
             bar.valign = Align.START;
-            overlay.add_overlay (bar);
-            root.append (overlay);
-            terminal.child_exited.connect (() => spawn ());
+            holder.add_overlay (bar);
+            root.append (holder);
+            if (leafs_settings != null) leafs_settings.changed.connect (() => apply_theme ());
             spawn ();
-            if (focus_pending) {
+            if (focus_pending && terminal != null) {
                 focus_pending = false;
                 terminal.grab_focus ();
             }
-        }
-
-        private void build_missing () {
-            var box = new Box (Orientation.VERTICAL, 10);
-            box.valign = Align.CENTER;
-            box.halign = Align.CENTER;
-            var icon = new Image.from_icon_name ("dev.sinty.leafs");
-            icon.pixel_size = 48;
-            box.append (icon);
-            var label = new Label (_("The terminal requires Leafs."));
-            label.wrap = true;
-            label.justify = Justification.CENTER;
-            label.max_width_chars = 50;
-            box.append (label);
-            var get = new Button.with_label (_("Get Leafs"));
-            get.add_css_class ("suggested-action");
-            get.add_css_class ("pill");
-            get.halign = Align.CENTER;
-            get.clicked.connect (() => {
-                try {
-                    if (Environment.find_program_in_path ("singularity-store") != null)
-                        Process.spawn_command_line_async ("singularity-store --search Leafs");
-                    else
-                        workspace.notify_user (_("Install Leafs to use the terminal"));
-                } catch (Error e) {
-                    workspace.notify_user (e.message);
-                }
-            });
-            box.append (get);
-            root.append (box);
         }
 
         private static string login_shell () {
@@ -209,23 +173,40 @@ namespace EditTerminal {
             return env != null ? env : "/bin/sh";
         }
 
+        private static void on_exited (VtSit.Terminal exited, int status, void* data) {
+            unowned TerminalWorkspace self = (TerminalWorkspace) data;
+            if (self.terminal == exited) self.spawn ();
+        }
+
+        private void start (string[] argv, string directory, string? input) {
+            if (holder == null) return;
+            if (terminal != null) {
+                holder.child = null;
+                terminal = null;
+            }
+            var started = VtSit.Terminal.spawn (argv, directory, on_exited, this);
+            if (started == null) {
+                workspace.notify_user (_("Cannot start %s").printf (argv[0]));
+                return;
+            }
+            terminal = (owned) started;
+            var view = terminal.get_widget ();
+            view.hexpand = true;
+            view.vexpand = true;
+            holder.child = view;
+            apply_theme ();
+            if (input != null) terminal.feed_child (input);
+        }
+
         private void spawn () {
-            if (terminal == null) return;
-            terminal.reset (true, true);
+            if (holder == null) return;
             var dsh = Singularity.Edit.Dsh.for_path (project_dir ());
             if (dsh != null) {
                 string cd = "cd " + Singularity.Edit.Dsh.quote (dsh.to_guest (project_dir ())) + "\n";
-                terminal.spawn_async (Vte.PtyFlags.DEFAULT, Environment.get_home_dir (), { dsh.program }, null,
-                    (SpawnFlags) 0, null, -1, null, (t, pid, err) => {
-                        if (err != null) workspace.notify_user (err.message);
-                        else terminal.feed_child (cd.data);
-                    });
+                start ({ dsh.program }, Environment.get_home_dir (), cd);
                 return;
             }
-            terminal.spawn_async (Vte.PtyFlags.DEFAULT, project_dir (), { login_shell () }, null,
-                (SpawnFlags) 0, null, -1, null, (t, pid, err) => {
-                    if (err != null) workspace.notify_user (err.message);
-                });
+            start ({ login_shell () }, project_dir (), null);
         }
 
         private string[]? dsh_leafs_command () {
@@ -246,22 +227,24 @@ namespace EditTerminal {
                 scheme = leafs_settings.get_string ("color-scheme");
                 scrollback = leafs_settings.get_int ("scrollback-lines");
             }
-            var font = new Pango.FontDescription ();
-            font.set_family (family);
-            font.set_size (size * Pango.SCALE);
-            terminal.set_font (font);
-            terminal.set_scrollback_lines (scrollback);
+            terminal.set_font ("%s %d".printf (family, size));
+            terminal.set_scrollback_lines ((uint) scrollback);
             var theme = Singularity.Core.TerminalThemes.get_by_id (scheme) ?? Singularity.Core.TerminalThemes.get_by_id ("onedark");
             if (theme == null) return;
-            Sit.RGBA bg = Sit.RGBA (), fg = Sit.RGBA ();
-            bg.parse (theme.background);
-            fg.parse (theme.foreground);
-            var palette = new Sit.RGBA[16];
-            for (int i = 0; i < 16; i++) {
-                palette[i] = Sit.RGBA ();
-                palette[i].parse (theme.palette[i]);
-            }
-            terminal.set_colors (fg, bg, palette);
+            uint32 bg = rgb (theme.background);
+            uint32 fg = rgb (theme.foreground);
+            var palette = new uint32[16];
+            for (int i = 0; i < 16; i++) palette[i] = rgb (theme.palette[i]);
+            terminal.set_colors (fg, bg, fg, palette);
+        }
+
+        private static uint32 rgb (string spec) {
+            Sit.RGBA color = Sit.RGBA ();
+            if (!color.parse (spec)) return 0;
+            uint32 r = (uint32) Math.round (color.red * 255);
+            uint32 g = (uint32) Math.round (color.green * 255);
+            uint32 b = (uint32) Math.round (color.blue * 255);
+            return (r << 16) | (g << 8) | b;
         }
 
         private static bool on_sinty () {
