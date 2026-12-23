@@ -433,7 +433,7 @@ struct LspClient implements cells.Handle<LspClient> {
                 read = values.UlongOfI64(count)
                 if read != values.UlongOfI64(length) return
                 buf.Set(values.IntOfI64(length), 0)
-                var text = buf.Text()
+                var text = buf.TextAt(0, values.IntOfI64(length))
                 if !self.Dsh().IsNull() {
                     text = self.Dsh().ToHostText(text)
                 }

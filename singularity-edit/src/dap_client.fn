@@ -445,7 +445,7 @@ struct DapClient implements cells.Handle<DapClient> {
                 }
                 buf.Set(values.IntOfI64(length), 0)
                 const parser = jsondoc.NewParser()
-                var text = buf.Text()
+                var text = buf.TextAt(0, values.IntOfI64(length))
                 if !self.Dsh().IsNull() {
                     text = self.Dsh().ToHostText(text)
                 }

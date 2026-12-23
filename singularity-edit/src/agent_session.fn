@@ -1446,7 +1446,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
                 }
                 const n = got
                 if n <= 0 break
-                t.Output().Append(cells.Substring(buf.Text(), 0, values.IntOfI64(n)))
+                t.Output().Append(buf.TextAt(0, values.IntOfI64(n)))
                 if i64.From(t.Output().Len()) > t.Limit() {
                     t.Output().Erase(0, values.IntOfI64(i64.From(t.Output().Len()) - t.Limit()))
                     t.SetTruncated(true)
