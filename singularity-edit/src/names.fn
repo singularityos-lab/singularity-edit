@@ -1,0 +1,67 @@
+package main
+
+import sinty.cells
+import std.text as strings
+
+struct namesData {
+    entries cells.Map<String, bool>
+}
+
+struct Names implements cells.Handle<Names> {
+    cell cells.Cell<namesData>
+
+    fn Clone(self) Names { Names { cell = self.cell.Clone() } }
+
+    fn Same(self, other Names) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Entries(self) cells.Map<String, bool> { cells.Read(self.cell, fn(data namesData) cells.Map<String, bool> { data.entries.Clone() }) }
+
+    fn SetEntries(self, value cells.Map<String, bool>) void { self.cell.Edit(fn(&data namesData) void capture(value) { data.entries = value.Clone() }) }
+
+    fn Add(self, name String) void {
+        self.Entries().Set(name, true)
+    }
+
+    fn Contains(self, name String) bool {
+        return self.Entries().Has(name)
+    }
+
+    fn Remove(self, name String) void {
+        discard self.Entries().Unset(name)
+    }
+
+    fn RemoveAll(self) void {
+        self.Entries().Clear()
+    }
+
+    fn List(self) cells.List<String> {
+        var all = cells.Texts()
+        for k in self.Entries().Keys().Items() {
+            all.Add(strings.Copy(k))
+        }
+        return all.Copy()
+    }
+}
+
+fn NoNames() Names { Names { cell = cells.NullCell<namesData>() } }
+
+fn namesFields() namesData {
+
+    namesData {
+        entries = cells.TextMap<bool>(fn(value bool) bool { value })
+    }
+}
+
+fn freshNames() Names {
+
+    Names { cell = cells.NewCell(namesFields()) }
+}
+
+fn NewNames() Names {
+    const made = freshNames()
+    made
+}

@@ -1,0 +1,90 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.terminal
+import sit
+import std.format
+import texts
+
+struct terminalPaneData {
+    screen terminal.TerminalView
+
+    fn drop(&self) void { self.screen.Close() }
+}
+
+/// A terminal inside the editor.
+struct TerminalPane implements cells.Handle<TerminalPane> {
+    cell cells.Cell<terminalPaneData>
+
+    fn Clone(self) TerminalPane { TerminalPane { cell = self.cell.Clone() } }
+
+    fn Same(self, other TerminalPane) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn screen(self) terminal.TerminalView { cells.Read(self.cell, fn(data terminalPaneData) terminal.TerminalView { data.screen }) }
+
+    fn Root(self) sit.WidgetRef { self.screen().Widget() }
+
+    fn Copy(self) void { self.screen().Copy() }
+
+    fn Paste(self) void { self.screen().Paste() }
+
+    fn Focus(self) void { discard self.screen().GrabFocus() }
+
+    /// Sends text to the program.
+    fn Feed(self, typed String) void { self.screen().Write(typed) }
+
+    fn SetFont(self, family String, size i32) void { self.screen().SetFont(family + " " + format.I32(size)) }
+
+    fn SetScrollback(self, lines i32) void {
+        const kept = u32.From(lines) else { return }
+        self.screen().SetScrollbackLines(kept)
+    }
+
+    /// Colours the terminal with a theme of the system, or One Dark when there is no such theme.
+    fn SetTheme(self, id String) void {
+        match systemTerminalTheme(id) {
+            Some(theme): { self.colour(theme) }
+            None: {
+                const theme = systemTerminalTheme("onedark") else { return }
+                self.colour(theme)
+            }
+        }
+    }
+
+    fn colour(self, theme sinty.TerminalTheme) void {
+        const ink = packedColor(theme.Foreground)
+        var palette [16]u32 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        for index in range(0, 16, 1) {
+            const place = u64.From(index) else { continue }
+            palette[place] = packedColor(theme.Palette.At(index))
+        }
+        self.screen().SetColors(ink, packedColor(theme.Background), ink, palette)
+    }
+}
+
+fn systemTerminalTheme(id String) Option<sinty.TerminalTheme> { sinty.TerminalThemeById(id, sinty.CurrentAccentHex(), sinty.ThemeAppDark()) }
+
+fn packedColor(spec String) u32 {
+    const color = sit.ParseRgba(spec) else { return 0 }
+    packedChannel(color.Red) * 65536 + packedChannel(color.Green) * 256 + packedChannel(color.Blue)
+}
+
+fn packedChannel(amount f64) u32 {
+    const level = u32.From(amount * 255.0 + 0.5) else { return 0 }
+    level
+}
+
+fn NoTerminalPane() TerminalPane { TerminalPane { cell = cells.NullCell<terminalPaneData>() } }
+
+/// Starts a program in a terminal, or returns the null pane; the call runs when the program ends.
+fn TerminalPaneSpawn(argv cells.List<String>, directory String, exited Plain) TerminalPane {
+    const screen = terminal.New(sinty.NulSeparated(textList(argv)), "", directory) else { return NoTerminalPane() }
+    const held = exited.Clone()
+    screen.OnEvents(fn() void capture(screen, $held) {
+        if screen.TakeEvents().Exited { held.Call() }
+    })
+    TerminalPane { cell = cells.NewCell<terminalPaneData>(terminalPaneData { screen = screen }) }
+}

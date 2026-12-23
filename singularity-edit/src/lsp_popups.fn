@@ -1,0 +1,240 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.collections as col
+import sinty.fibers
+import sinty.jsondoc
+import sinty.values
+import sit
+import std.text as strings
+
+struct lspPopupData {
+    doc weakLspDocument
+    editor Option<sit.TextView>
+}
+
+fn newLspPopup(doc LspDocument) cells.Cell<lspPopupData> {
+    cells.NewCell<lspPopupData>(lspPopupData { doc = doc.Weak() editor = .None })
+}
+
+/// Offers what the language server proposes while typing.
+struct LspCompletion implements cells.Handle<LspCompletion> {
+    cell cells.Cell<lspPopupData>
+
+    fn Clone(self) LspCompletion { LspCompletion { cell = self.cell.Clone() } }
+
+    fn Same(self, other LspCompletion) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn doc(self) LspDocument { cells.Read(self.cell, fn(data lspPopupData) LspDocument { data.doc.Get() }) }
+
+    fn Attach(self, editor sit.TextView) void {
+        self.cell.Edit(fn(&data lspPopupData) void capture(editor) { data.editor = .Some(editor) })
+        const held = self.Clone()
+        sinty.AddSourceCompletion(sinty.SourceViewFrom(editor), "language server", 10, fn(typed u32) bool {
+            typed == 46 || typed == 58 || typed == 62 || typed == 40
+        }, fn(request sinty.SourceCompletionRequest, $done fn(col.Vec<sinty.SourceProposal>) void) void capture($held) {
+            const mine = held.Clone()
+            const word = values.Down(request.Word)
+            const buffer = request.Buffer
+            const offset = request.Offset
+            fibers.Start(fn() void capture($mine, $word, buffer, offset, $done) {
+                done(mine.proposals(word, sit.TextBufferIterAtOffset(buffer, offset)))
+            })
+        })
+    }
+
+    fn Detach(self) void {
+        const editor = cells.Read(self.cell, fn(data lspPopupData) Option<sit.TextView> { data.editor }) else { return }
+        sinty.RemoveSourceCompletion(sinty.SourceViewFrom(editor), "language server")
+    }
+
+    fn proposals(self, word String, at sit.TextIter) col.Vec<sinty.SourceProposal> {
+        var found = col.NewVec<sinty.SourceProposal>()
+        const doc = self.doc()
+        if doc.IsNull() || doc.Client().IsNull() return found
+        doc.FlushChange()
+        const result = doc.Client().Request("textDocument/completion", LspDocumentObjNode(doc.PositionParams(at))) else { return found }
+        if result.IsNull() return found
+        var items = jsondoc.NoArray()
+        match result.GetNodeType() {
+            Null: { return found }
+            Array: { items = result.GetArray() }
+            _: { items = result.GetObject().GetArrayMember("items") }
+        }
+        if items.IsNull() return found
+        for node in items.GetElements().Items() {
+            if found.Len() >= 200 break
+            const item = lspProposal(node.GetObject())
+            if word == "" || strings.Contains(values.Down(item.Filter), word) { found.Push(item) }
+        }
+        found
+    }
+}
+
+fn NoLspCompletion() LspCompletion { LspCompletion { cell = cells.NullCell<lspPopupData>() } }
+
+fn NewLspCompletion(doc LspDocument) LspCompletion { LspCompletion { cell = newLspPopup(doc) } }
+
+fn lspProposal(item jsondoc.Object) sinty.SourceProposal {
+    const label = cells.Strip(item.GetStringMember("label"))
+    var insert = strings.Copy(label)
+    if item.HasMember("textEdit") {
+        insert = item.GetObjectMember("textEdit").GetStringMember("newText")
+    } else {
+        if item.HasMember("insertText") { insert = item.GetStringMember("insertText") }
+    }
+    var details = ""
+    if item.HasMember("documentation") { details = lspText(item.GetMember("documentation")) }
+    sinty.SourceProposal {
+        Label = strings.Copy(label)
+        Icon = lspKindIcon(if item.HasMember("kind") { values.IntOfI64(item.GetIntMember("kind")) } else { 0 })
+        After = if item.HasMember("detail") { item.GetStringMember("detail") } else { "" }
+        Details = details
+        Comment = ""
+        Filter = if item.HasMember("filterText") { item.GetStringMember("filterText") } else { strings.Copy(label) }
+        AnyCase = true
+        Insert = insert
+        Snippet = false
+    }
+}
+
+fn lspText(node jsondoc.Node) String {
+    match node.GetNodeType() {
+        Object: node.GetObject().GetStringMember("value")
+        _: cells.OrEmpty(node.GetString())
+    }
+}
+
+fn lspKindIcon(kind i32) String {
+    if kind == 2 || kind == 3 || kind == 4 return "lang-function-symbolic"
+    if kind == 5 || kind == 6 || kind == 10 return "lang-variable-symbolic"
+    if kind == 7 || kind == 8 || kind == 22 return "lang-class-symbolic"
+    if kind == 9 return "lang-namespace-symbolic"
+    if kind == 13 || kind == 20 return "lang-enum-symbolic"
+    if kind == 14 || kind == 21 return "lang-define-symbolic"
+    "text-x-generic-symbolic"
+}
+
+/// Shows the problems and the documentation of the word under the pointer.
+struct LspHover implements cells.Handle<LspHover> {
+    cell cells.Cell<lspPopupData>
+
+    fn Clone(self) LspHover { LspHover { cell = self.cell.Clone() } }
+
+    fn Same(self, other LspHover) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn doc(self) LspDocument { cells.Read(self.cell, fn(data lspPopupData) LspDocument { data.doc.Get() }) }
+
+    fn Attach(self, editor sit.TextView) void {
+        self.cell.Edit(fn(&data lspPopupData) void capture(editor) { data.editor = .Some(editor) })
+        const held = self.Clone()
+        sinty.AddSourceHover(sinty.SourceViewFrom(editor), "language server", fn(at sit.TextIter, box sit.Box, $done fn(bool) void) void capture($held) {
+            const mine = held.Clone()
+            fibers.Start(fn() void capture($mine, at, box, $done) { done(mine.fill(at, box)) })
+        })
+    }
+
+    fn Detach(self) void {
+        const editor = cells.Read(self.cell, fn(data lspPopupData) Option<sit.TextView> { data.editor }) else { return }
+        sinty.RemoveSourceHover(sinty.SourceViewFrom(editor), "language server")
+    }
+
+    fn fill(self, at sit.TextIter, display sit.Box) bool {
+        const doc = self.doc()
+        if doc.IsNull() return false
+        const box = sit.NewBox(.Vertical, 6)
+        box.SetMarginStart(8)
+        box.SetMarginEnd(8)
+        box.SetMarginTop(6)
+        box.SetMarginBottom(6)
+        var any = false
+        for problem in doc.Diagnostics().Items() {
+            if problem.Line() != sit.TextIterLine(at) continue
+            box.Append(lspProblemRow(problem))
+            any = true
+        }
+        if !doc.Client().IsNull() && doc.Client().Supports("hoverProvider") {
+            match doc.Client().Request("textDocument/hover", LspDocumentObjNode(doc.PositionParams(at))) {
+                Ok(result): {
+                    const told = cells.Strip(lspHoverText(result))
+                    if told != "" {
+                        if any { box.Append(sit.NewSeparator(.Horizontal)) }
+                        const label = sit.NewLabel(told)
+                        label.SetWrap(true)
+                        label.SetXalign(0.0)
+                        label.SetMaxWidthChars(80)
+                        label.AddCssClass("monospace")
+                        box.Append(label)
+                        any = true
+                    }
+                }
+                Err(_): {}
+            }
+        }
+        if any { display.Append(box) }
+        any
+    }
+}
+
+fn NoLspHover() LspHover { LspHover { cell = cells.NullCell<lspPopupData>() } }
+
+fn NewLspHover(doc LspDocument) LspHover { LspHover { cell = newLspPopup(doc) } }
+
+fn lspProblemRow(problem LspDiagnostic) sit.Box {
+    const row = sit.NewBox(.Horizontal, 8)
+    const severity = problem.Severity()
+    const icon = sit.NewImageFromIconName(if severity == 1 { "edit-diagnostic-error" } else { if severity == 2 { "edit-diagnostic-warning" } else { "edit-diagnostic-info" } })
+    icon.SetValign(.Start)
+    icon.SetMarginTop(2)
+    row.Append(icon)
+    const lines = sit.NewBox(.Vertical, 2)
+    const message = sit.NewLabel(problem.Message())
+    message.SetWrap(true)
+    message.SetXalign(0.0)
+    message.SetMaxWidthChars(72)
+    lines.Append(message)
+    const code = problem.Code()
+    const source = sit.NewLabel(problem.Source() + (if code != "" { " " + code } else { "" }))
+    source.AddCssClass("dim-label")
+    source.AddCssClass("caption")
+    source.SetXalign(0.0)
+    lines.Append(source)
+    row.Append(lines)
+    row
+}
+
+fn lspHoverText(result jsondoc.Node) String {
+    if result.IsNull() return ""
+    match result.GetNodeType() {
+        Object: {}
+        _: { return "" }
+    }
+    const contents = result.GetObject().GetMember("contents")
+    if contents.IsNull() return ""
+    match contents.GetNodeType() {
+        Array: {
+            const all = cells.NewWriter()
+            for node in contents.GetArray().GetElements().Items() {
+                if all.Text() != "" { all.Append("\n\n") }
+                all.Append(lspText(node))
+            }
+            return withoutFences(all.Text())
+        }
+        _: { return withoutFences(lspText(contents)) }
+    }
+}
+
+fn withoutFences(source String) String {
+    const kept = cells.NewWriter()
+    for line in cells.Split(source, "\n", 0).Items() {
+        if strings.StartsWith(line, "```") || cells.Strip(line) == "---" continue
+        kept.Append(line)
+        kept.Append("\n")
+    }
+    kept.Text()
+}

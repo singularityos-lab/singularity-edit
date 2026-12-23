@@ -1,0 +1,48 @@
+package main
+
+import sinty.cells
+import sinty.fibers
+import sinty.keychain
+import sinty.values
+import std.text as strings
+
+fn agentKey(id String) keychain.SecretKey { keychain.NewSecretKey("dev.sinty.edit.AgentKey", "agent", id) }
+
+/// Returns the key kept for an agent, or nothing.
+fn KeyVaultRead(id String) Option<String> {
+    fibers.Await<Option<String>>(fn(answer fibers.Answer<Option<String>>) void capture(id) {
+        const given = answer.Clone()
+        keychain.LookupSecret(agentKey(id), fn(secret Option<String>) void capture($given) { given.Give(cells.CopyOption(secret)) })
+    })
+}
+
+fn vaultAnswer(problem Option<String>) Result<bool, values.Fault> {
+    const message = problem else { return .Ok(true) }
+    .Err(values.NewFault("GLib.IOError.FAILED", message))
+}
+
+/// Keeps the key of an agent in the keychain.
+fn KeyVaultStore(id String, label String, secret String) Result<bool, values.Fault> {
+    vaultAnswer(fibers.Await<Option<String>>(fn(answer fibers.Answer<Option<String>>) void capture(id, label, secret) {
+        const given = answer.Clone()
+        keychain.SaveSecret(agentKey(id), label, secret, fn(result Result<void, String>) void capture($given) {
+            match result {
+                Ok(_): given.Give(.None)
+                Err(message): given.Give(.Some(strings.Copy(message)))
+            }
+        })
+    }))
+}
+
+/// Removes the key of an agent from the keychain.
+fn KeyVaultForget(id String) Result<bool, values.Fault> {
+    vaultAnswer(fibers.Await<Option<String>>(fn(answer fibers.Answer<Option<String>>) void capture(id) {
+        const given = answer.Clone()
+        keychain.RemoveSecret(agentKey(id), fn(result Result<bool, String>) void capture($given) {
+            match result {
+                Ok(_): given.Give(.None)
+                Err(message): given.Give(.Some(strings.Copy(message)))
+            }
+        })
+    }))
+}

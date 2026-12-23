@@ -179,7 +179,7 @@ struct LspClient implements cells.Handle<LspClient> {
 
     fn FollowActiveWindow(self, work sinty.BackgroundWork) void {
         self.SetBackground(.Some(work))
-        const app = unported("lsp_lsp_client:45", "cast from GLib.Application? to Sit.Application?")
+        const app = ProgramsRunning()
         if app.IsNone() return
         if !values.Must(app).GetActiveWindow().IsNone() {
             work.Follow(values.Must(values.Must(app).GetActiveWindow()))
@@ -211,8 +211,26 @@ struct LspClient implements cells.Handle<LspClient> {
         fibers.Start(fn() void capture($owner2) {
             owner2.ReadStderr(owner2.Proc().StderrPipe().Clone())
         })
-        unported("lsp_lsp_client:65", "call GLib.Subprocess.wait_async on GLib.Subprocess.wait_async")
+        const owner3 = self.Clone()
+        fibers.Start(fn() void capture($owner3) {
+            owner3.WatchEnd()
+        })
         .Ok(true)
+    }
+
+    fn WatchEnd(self) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Proc().Wait(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+        values.Must(self.Background()).Finish()
+        self.SetAlive(false)
+        self.FailPending("language server exited")
+        self.EmitExited()
     }
 
     fn Stop(self) void {
@@ -342,7 +360,7 @@ struct LspClient implements cells.Handle<LspClient> {
             }
             const res = jsondoc.NewObject()
             res.SetBooleanMember("applied", true)
-            self.Reply(id, unported("lsp_lsp_client:162", "call Json.Node.init_object on Json.Node"))
+            self.Reply(id, LspDocumentObjNode(res))
             return
         }
         if method == "workspace/workspaceFolders" {
@@ -477,7 +495,7 @@ struct LspClient implements cells.Handle<LspClient> {
         b.EndObject()
         b.SetMemberName("workspaceFolders")
         b.BeginArray()
-        b.AddValue(unported("lsp_lsp_client:265", "call Json.Node.init_object on Json.Node"))
+        b.AddValue(LspDocumentObjNode(self.FolderObject()))
         b.EndArray()
         b.SetMemberName("capabilities")
         b.BeginObject()
@@ -583,7 +601,7 @@ struct LspClient implements cells.Handle<LspClient> {
                 self.SetUtf8Positions(self.Capabilities().HasMember("positionEncoding") && self.Capabilities().GetStringMember("positionEncoding") == "utf-8")
             }
         }
-        self.NotifyServer("initialized", unported("lsp_lsp_client:370", "call Json.Node.init_object on Json.Node"))
+        self.NotifyServer("initialized", LspDocumentObjNode(jsondoc.NewObject()))
         .Ok(true)
     }
 

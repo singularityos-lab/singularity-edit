@@ -163,10 +163,10 @@ struct ProjectSearchView implements cells.Handle<ProjectSearchView> {
         if self.Debounce() != 0 {
             discard sit.RemoveSource(self.Debounce())
         }
-        const owner = self.Clone()
-        self.SetDebounce(sit.AddTimeout(0, 250, fn() bool capture($owner) {
-            owner.SetDebounce(0)
-            const owner = owner.Clone()
+        const owner2 = self.Clone()
+        self.SetDebounce(sit.AddTimeout(0, 250, fn() bool capture($owner2) {
+            owner2.SetDebounce(0)
+            const owner = owner2.Clone()
             fibers.Start(fn() void capture($owner) {
                 owner.RunSearch()
             })
@@ -334,12 +334,12 @@ struct ProjectSearchView implements cells.Handle<ProjectSearchView> {
         if re.IsNull() return
         const withValue = self.Replacement().GetText()
         const dir = self.Root()
-        const paths = unported("project_project_search:209", "new GLib.GenericSet<string> (GLib.GenericSet)")
+        const paths = NewNames()
         for h in self.Hits().Items() {
-            discard paths.Add(values.JoinPath([strings.Copy(dir), h.Path()]))
+            paths.Add(values.JoinPath([strings.Copy(dir), h.Path()]))
         }
         var changed = 0
-        for path in unported("project_project_search:212", "call GLib.GenericSet.get_values on GLib.GenericSet<string>").Items() {
+        for path in paths.List().Items() {
             const file = platform.FileForPath(path)
             var tab = NoEditorTab()
             for d in self.Win().Documents().Items() {
@@ -371,10 +371,10 @@ struct ProjectSearchView implements cells.Handle<ProjectSearchView> {
                     sit.TextBufferDeleteRange(tab.Buffer(), s, e)
                     s = sit.TextBufferIterAtOffset(tab.Buffer(), offset)
                     e = sit.TextBufferIterAtOffset(tab.Buffer(), offset)
-                    const added = after
-                    const offset2 = s.GetOffset()
-                    sit.TextBufferInsertAt(tab.Buffer(), s, added)
-                    s = sit.TextBufferIterAtOffset(tab.Buffer(), offset2 + cells.CharCount(added))
+                    const offset2 = sit.TextIterOffset(s)
+                    const inserted = after
+                    sit.TextBufferInsertAt(tab.Buffer(), s, inserted)
+                    s = sit.TextBufferIterAtOffset(tab.Buffer(), offset2 + cells.CharCount(inserted))
                     tab.Buffer().EndUserAction()
                     tab.Save()
                 } else {
@@ -452,12 +452,12 @@ fn NewProjectSearchView(win EditWindow) ProjectSearchView {
     made.base().SetMarginEnd(8)
     made.SetQuery(sit.NewEntry())
     made.Query().SetPlaceholderText(i18n.Tr("Search in project"))
-    unported("project_project_search:35", "assignment to Sit.Entry.primary_icon_name")
+    made.Query().SetIconFromIconName(sit.EntryIconPosition.Primary, "system-search-symbolic")
     const owner = made.Clone()
     discard made.Query().OnChanged(fn() void capture($owner) { discard owner.Schedule() })
-    const owner2 = made.Clone()
-    discard made.Query().OnActivate(fn() void capture($owner2) {
-        const owner2 = owner2.Clone()
+    const owner3 = made.Clone()
+    discard made.Query().OnActivate(fn() void capture($owner3) {
+        const owner2 = owner3.Clone()
         fibers.Start(fn() void capture($owner2) {
             owner2.RunSearch()
         })
@@ -472,11 +472,11 @@ fn NewProjectSearchView(win EditWindow) ProjectSearchView {
     made.ReplaceBtn().SetTooltipText(i18n.Tr("Replace All"))
     made.ReplaceBtn().AddCssClass("flat")
     made.ReplaceBtn().SetSensitive(false)
-    const owner3 = made.Clone()
-    discard made.ReplaceBtn().OnClicked(fn() void capture($owner3) {
-        const owner3 = owner3.Clone()
-        fibers.Start(fn() void capture($owner3) {
-            owner3.ReplaceAll()
+    const owner5 = made.Clone()
+    discard made.ReplaceBtn().OnClicked(fn() void capture($owner5) {
+        const owner4 = owner5.Clone()
+        fibers.Start(fn() void capture($owner4) {
+            owner4.ReplaceAll()
         })
     })
     row.Append(made.ReplaceBtn())
@@ -485,14 +485,14 @@ fn NewProjectSearchView(win EditWindow) ProjectSearchView {
     made.SetCaseBtn(sit.NewToggleButtonWithLabel("Aa"))
     made.CaseBtn().SetTooltipText(i18n.Tr("Match Case"))
     made.CaseBtn().AddCssClass("flat")
-    const owner4 = made.Clone()
-    discard made.CaseBtn().OnToggled(fn() void capture($owner4) { discard owner4.Schedule() })
+    const owner6 = made.Clone()
+    discard made.CaseBtn().OnToggled(fn() void capture($owner6) { discard owner6.Schedule() })
     opts.Append(made.CaseBtn())
     made.SetRegexBtn(sit.NewToggleButtonWithLabel(".*"))
     made.RegexBtn().SetTooltipText(i18n.Tr("Regular Expression"))
     made.RegexBtn().AddCssClass("flat")
-    const owner5 = made.Clone()
-    discard made.RegexBtn().OnToggled(fn() void capture($owner5) { discard owner5.Schedule() })
+    const owner7 = made.Clone()
+    discard made.RegexBtn().OnToggled(fn() void capture($owner7) { discard owner7.Schedule() })
     opts.Append(made.RegexBtn())
     made.SetSummary(sit.NewLabel(""))
     made.Summary().SetXalign(1)

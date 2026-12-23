@@ -1,0 +1,191 @@
+package main
+
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.fibers
+import sinty.platform
+import sinty.streams
+import sinty.system
+import sinty.values
+import sit
+import sit.gio
+import std.text as strings
+import texts
+
+/// Returns the full path of a program, or nothing.
+fn ProgramsFind(name String) Option<String> {
+    const path = system.FindProgram(name)
+    if path == "" return .None
+    .Some(path)
+}
+
+/// Returns where a symbolic link points, or nothing for any other file.
+fn ProgramsLinkTarget(path String) Option<String> {
+    const target = gio.FileReadLink(path) else { return .None }
+    .Some(target)
+}
+
+/// Returns the program an installed app starts with, or nothing when the app is not installed.
+fn ProgramsDesktopCommand(id String) Option<String> {
+    const info = gio.NewDesktopAppInfo(id + ".desktop") else { return .None }
+    .Some(cells.OrEmpty(info.GetExecutable()))
+}
+
+/// Opens an installed app, with a file when there is one.
+fn ProgramsOpenWith(id String, file platform.File) Result<bool, values.Fault> {
+    const info = gio.NewDesktopAppInfo(id + ".desktop") else { return .Err(values.NewFault("GLib.IOError.NOT_FOUND", id)) }
+    var files = sinty.NewTexts()
+    if !file.IsNull() { files.Push(file.GetUri()) }
+    match info.LaunchUris(files, gio.NewAppLaunchContext()) {
+        Ok(_): .Ok(true)
+        Err(problem): .Err(values.NewFault("GLib.IOError.FAILED", problem.Message))
+    }
+}
+
+/// Starts a program without waiting for it.
+fn ProgramsStart(argv cells.List<String>, directory Option<String>) Result<bool, values.Fault> {
+    const launcher = streams.NewSubprocessLauncher(0)
+    match directory {
+        Some(folder): { launcher.SetCwd(folder) }
+        None: {}
+    }
+    match launcher.Spawnv(argv) {
+        Ok(_): .Ok(true)
+        Err(problem): .Err(problem)
+    }
+}
+
+fn textList(items cells.List<String>) texts.List {
+    var list = texts.NewList()
+    for item in items.Items() { list.Append(strings.Copy(item)) }
+    list
+}
+
+/// Runs a program to its end and returns its exit status, or -1 when it did not start.
+fn ProgramsStatus(argv cells.List<String>) i32 {
+    const result = sinty.RunCommand(textList(argv), sinty.CommandFlagsQuiet()) else { return -1 }
+    result.ExitCode
+}
+
+/// Runs a program to its end and returns what it wrote, or nothing when it did not start.
+fn ProgramsOutput(argv cells.List<String>) Option<String> {
+    const result = sinty.RunCommand(textList(argv), sinty.CommandFlagsCapture()) else { return .None }
+    .Some(strings.Copy(result.Output))
+}
+
+/// Returns the environment of the program as NAME=value lines.
+fn ProgramsVariables() cells.List<String> {
+    const known = sinty.CurrentEnvironment()
+    const list = cells.Texts()
+    for index in range(0, known.Len(), 1) { list.Add(strings.Copy(known.At(index))) }
+    list
+}
+
+/// Returns an environment with a variable set.
+fn ProgramsWithVariable(env cells.List<String>, name String, content String) cells.List<String> {
+    const list = ProgramsWithoutVariable(env, name)
+    list.Add(name + "=" + content)
+    list
+}
+
+/// Returns an environment without a variable.
+fn ProgramsWithoutVariable(env cells.List<String>, name String) cells.List<String> {
+    const list = cells.Texts()
+    for entry in env.Items() {
+        if !strings.StartsWith(entry, name + "=") { list.Add(strings.Copy(entry)) }
+    }
+    list
+}
+
+/// Returns a port nothing listens on, or 0.
+fn ProgramsFreePort() i32 {
+    const port = streams.FreePort() else { return 0 }
+    port
+}
+
+/// Returns the process id of the program.
+fn ProgramsProcessId() i32 { sinty.ProcessId() }
+
+/// Returns the machine name of the processor, such as x86_64.
+fn ProgramsMachine() String {
+    const known = gio.Uname() else { return "" }
+    strings.Copy(known.Machine)
+}
+
+/// Returns the number that stands for a text, the same on every run.
+fn ProgramsNameHash(name String) u32 {
+    const limit u64 = 4294967296
+    var hash u64 = 5381
+    for index in range(0, cells.Length(name), 1) {
+        const byte = u64.From(cells.ByteAt(name, index))
+        hash = (hash * 33 + byte) % limit
+        if byte > 127 { hash = (hash + limit - 256) % limit }
+    }
+    values.UintOfU64(hash)
+}
+
+/// Quotes a text as one word of a shell command.
+fn ProgramsQuote(word String) String { "'" + values.Replaced(word, "'", "'\\''") + "'" }
+
+/// Returns the login shell of the person, or nothing when it cannot run.
+fn ProgramsLoginShell() Option<String> {
+    const shell = values.LoginShell()
+    if shell == "" || !values.IsExecutable(shell) return .None
+    .Some(shell)
+}
+
+/// Tells whether settings with an id are installed.
+fn ProgramsHasSettings(id String) bool { gio.SchemaInstalled(id) }
+
+/// Tells whether the system is Sinty OS.
+fn ProgramsOnSinty() bool { system.IsSintyOs() }
+
+/// Tells whether a path is a folder or lies inside it.
+fn ProgramsInside(path String, root String) bool { path == root || strings.StartsWith(path, root + "/") }
+
+/// Returns the folder for sockets of the session.
+fn ProgramsRuntimeFolder() String {
+    const folder = gio.Getenv("XDG_RUNTIME_DIR")
+    if folder != "" return folder
+    values.UserCacheDirectory()
+}
+
+/// Returns the settings of the editor, also from the build folder, or the null settings.
+fn ProgramsEditSettings() appcore.Settings {
+    const id = "dev.sinty.edit"
+    if !gio.SchemaInstalled(id) {
+        const program = gio.FileReadLink("/proc/self/exe") else { return appcore.NoSettings() }
+        const folder = values.JoinPath([values.DirectoryName(program), "data"])
+        if !values.FileExists(values.JoinPath([folder, "gschemas.compiled"])) return appcore.NoSettings()
+        discard gio.Setenv("GSETTINGS_SCHEMA_DIR", folder, true)
+        if !gio.SchemaInstalled(id) return appcore.NoSettings()
+    }
+    appcore.NewSettings(id)
+}
+
+/// Returns the running application.
+fn ProgramsRunning() Option<sit.Application> { sinty.DefaultApplication() }
+
+/// Reads a file as text without holding up the window.
+fn ProgramsReadText(file platform.File) Result<String, values.Fault> {
+    const path = file.GetPath() else {
+        const data = file.LoadContents() else problem { return .Err(problem) }
+        return .Ok(data.Text())
+    }
+    const read = fibers.InWorker<Result<String, String>>(fn() Result<String, String> capture($path) {
+        const data = values.ReadFile(path) else problem { return .Err(strings.Copy(problem.Message)) }
+        .Ok(data.Text())
+    })
+    match read {
+        Ok(content): .Ok(content)
+        Err(message): .Err(values.NewFault("GLib.IOError.FAILED", message))
+    }
+}
+
+/// Returns the file at a path kept with a moved session.
+fn MigratedFile(portable String) platform.File {
+    const place = sinty.MigrationLocalPath(portable)
+    if strings.Contains(place, "://") return platform.FileForUri(place)
+    platform.FileForPath(place)
+}

@@ -72,6 +72,51 @@ fn NewEntry() Entry {
     made
 }
 
+struct placeData {
+    file platform.File
+    isDir bool
+}
+
+struct Place implements cells.Handle<Place> {
+    cell cells.Cell<placeData>
+
+    fn Clone(self) Place { Place { cell = self.cell.Clone() } }
+
+    fn Same(self, other Place) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn File(self) platform.File { cells.Read(self.cell, fn(data placeData) platform.File { data.file.Clone() }) }
+
+    fn SetFile(self, value platform.File) void { self.cell.Edit(fn(&data placeData) void capture(value) { data.file = value.Clone() }) }
+
+    fn IsDir(self) bool { cells.Read(self.cell, fn(data placeData) bool { data.isDir }) }
+
+    fn SetIsDir(self, value bool) void { self.cell.Edit(fn(&data placeData) void capture(value) { data.isDir = value }) }
+}
+
+fn NoPlace() Place { Place { cell = cells.NullCell<placeData>() } }
+
+fn placeFields() placeData {
+
+    placeData {
+        file = platform.NoFile()
+        isDir = false
+    }
+}
+
+fn freshPlace() Place {
+
+    Place { cell = cells.NewCell(placeFields()) }
+}
+
+fn NewPlace() Place {
+    const made = freshPlace()
+    made
+}
+
 struct fileBrowserPaneData {
     dirLbl Option<sit.Label>
     listBox Option<sit.ListBox>
@@ -81,12 +126,13 @@ struct fileBrowserPaneData {
     projectLbl Option<sit.Label>
     projectPathLbl Option<sit.Label>
     dshHint Option<sit.Box>
-    expanded cells.Set<String>
-    monitors cells.List<Unported_GLib_FileMonitor>
+    expanded Names
+    monitors cells.List<platform.FileMonitor>
     refreshSource u32
     selectedFile platform.File
     generation u32
     scanCancel streams.Cancellable
+    places cells.List<Place>
     projectRoot platform.File
     projectCloseRequestedEvent cells.Signal<bool>
 }
@@ -137,13 +183,13 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
 
     fn SetDshHint(self, value sit.Box) void { self.cell.Edit(fn(&data fileBrowserPaneData) void capture(value) { data.dshHint = .Some(value) }) }
 
-    fn Expanded(self) cells.Set<String> { cells.Read(self.cell, fn(data fileBrowserPaneData) cells.Set<String> { data.expanded.Clone() }) }
+    fn Expanded(self) Names { cells.Read(self.cell, fn(data fileBrowserPaneData) Names { data.expanded.Clone() }) }
 
-    fn SetExpanded(self, value cells.Set<String>) void { self.cell.Edit(fn(&data fileBrowserPaneData) void capture(value) { data.expanded = value.Clone() }) }
+    fn SetExpanded(self, value Names) void { self.cell.Edit(fn(&data fileBrowserPaneData) void capture(value) { data.expanded = value.Clone() }) }
 
-    fn Monitors(self) cells.List<Unported_GLib_FileMonitor> { cells.Read(self.cell, fn(data fileBrowserPaneData) cells.List<Unported_GLib_FileMonitor> { data.monitors.Clone() }) }
+    fn Monitors(self) cells.List<platform.FileMonitor> { cells.Read(self.cell, fn(data fileBrowserPaneData) cells.List<platform.FileMonitor> { data.monitors.Clone() }) }
 
-    fn SetMonitors(self, value cells.List<Unported_GLib_FileMonitor>) void { self.cell.Edit(fn(&data fileBrowserPaneData) void capture(value) { data.monitors = value.Clone() }) }
+    fn SetMonitors(self, value cells.List<platform.FileMonitor>) void { self.cell.Edit(fn(&data fileBrowserPaneData) void capture(value) { data.monitors = value.Clone() }) }
 
     fn RefreshSource(self) u32 { cells.Read(self.cell, fn(data fileBrowserPaneData) u32 { data.refreshSource }) }
 
@@ -160,6 +206,10 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
     fn ScanCancel(self) streams.Cancellable { cells.Read(self.cell, fn(data fileBrowserPaneData) streams.Cancellable { data.scanCancel.Clone() }) }
 
     fn SetScanCancel(self, value streams.Cancellable) void { self.cell.Edit(fn(&data fileBrowserPaneData) void capture(value) { data.scanCancel = value.Clone() }) }
+
+    fn Places(self) cells.List<Place> { cells.Read(self.cell, fn(data fileBrowserPaneData) cells.List<Place> { data.places.Clone() }) }
+
+    fn SetPlaces(self, value cells.List<Place>) void { self.cell.Edit(fn(&data fileBrowserPaneData) void capture(value) { data.places = value.Clone() }) }
 
     fn ProjectRoot(self) platform.File { cells.Read(self.cell, fn(data fileBrowserPaneData) platform.File { data.projectRoot.Clone() }) }
 
@@ -178,7 +228,7 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
     fn OpenProject(self, dir platform.File) void {
         self.SetProjectRoot(dir.Clone())
         self.SetCurrentDir(dir.Clone())
-        unported("file_browser_pane:120", "call GLib.GenericSet.remove_all on GLib.GenericSet<string>")
+        self.Expanded().RemoveAll()
         self.SetSelectedFile(platform.NoFile())
         self.ProjectLbl().SetLabel(cells.Or(dir.GetBasename(), FileBrowserPaneShortPath(dir)))
         self.ProjectPathLbl().SetLabel(FileBrowserPaneShortPath(dir))
@@ -200,10 +250,10 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
     }
 
     fn Reveal(self, file platform.File) void {
-        if self.ProjectRoot().IsNull() || !unported("file_browser_pane:142", "call GLib.File.has_prefix on GLib.File") return
+        if self.ProjectRoot().IsNull() || !ProgramsInside(cells.Or(file.GetPath(), ""), cells.Or(self.ProjectRoot().GetPath(), "")) return
         var dir = file.GetParent()
         while !dir.IsNull() && !dir.Equal(self.ProjectRoot()) {
-            discard self.Expanded().Add(cells.OrEmpty(dir.GetPath()))
+            self.Expanded().Add(cells.OrEmpty(dir.GetPath()))
             dir = dir.GetParent()
         }
         self.SetSelectedFile(file.Clone())
@@ -212,17 +262,21 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
 
     fn ClearMonitors(self) void {
         for m in self.Monitors().Items() {
-            unported("file_browser_pane:153", "call GLib.FileMonitor.cancel on GLib.FileMonitor")
+            discard m.Cancel()
         }
-        self.SetMonitors(cells.NewList<Unported_GLib_FileMonitor>(fn(value Unported_GLib_FileMonitor) Unported_GLib_FileMonitor { value }, fn(left Unported_GLib_FileMonitor, right Unported_GLib_FileMonitor) bool { false }))
+        self.SetMonitors(cells.NewList<platform.FileMonitor>(fn(value platform.FileMonitor) platform.FileMonitor { value.Clone() }, fn(left platform.FileMonitor, right platform.FileMonitor) bool { false }))
     }
 
     fn Watch(self, dir platform.File) void {
         var failure Option<values.Fault> = .None
         while true {
-            const m = unported("file_browser_pane:159", "call GLib.File.monitor_directory on GLib.File")
+            const got = platform.MonitorFile(dir, true) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const m = got.Clone()
             unported("file_browser_pane:160", "signal GLib.FileMonitor.changed")
-            self.Monitors().Add(m)
+            self.Monitors().Add(m.Clone())
             break
         }
     }
@@ -248,7 +302,15 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
         return self.ScanCancel()
     }
 
+    fn KeepRow(self, file platform.File, isDir bool) void {
+        const place = NewPlace()
+        place.SetFile(file.Clone())
+        place.SetIsDir(isDir)
+        self.Places().Add(place.Clone())
+    }
+
     fn ClearRows(self) void {
+        self.SetPlaces(cells.Handles<Place>())
         while !self.ListBox().GetRowAtIndex(0).IsNone() {
             self.ListBox().Remove(values.Must(self.ListBox().GetRowAtIndex(0)))
         }
@@ -265,14 +327,19 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
         const c = self.RestartScan()
         const gen = self.Generation()
         const root = self.ProjectRoot()
-        const openDirs = unported("file_browser_pane:245", "new GLib.GenericSet<string> (GLib.GenericSet)")
-        for k in unported("file_browser_pane:246", "call GLib.GenericSet.get_values on GLib.GenericSet<string>").Items() {
-            discard openDirs.Add(strings.Copy(k))
+        const openDirs = NewNames()
+        for k in self.Expanded().List().Items() {
+            openDirs.Add(k)
         }
         var entries = cells.NullList<Entry>()
         var failure Option<values.Fault> = .None
         while true {
-            entries = unported("file_browser_pane:249", "function Singularity.Async.run")
+            entries = cells.Handles<Entry>()
+            const done = FileBrowserPaneScanDir(root, 0, openDirs, entries, c) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
             break
         }
         match failure {
@@ -320,8 +387,7 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
         lbl.SetHexpand(true)
         hbox.Append(lbl)
         row.SetChild(hbox)
-        unported("file_browser_pane:290", "call GLib.Object.set_data on Sit.ListBoxRow")
-        unported("file_browser_pane:291", "call GLib.Object.set_data on Sit.ListBoxRow")
+        self.KeepRow(file, isDir)
         self.ListBox().Append(row)
         if !self.SelectedFile().IsNull() && self.SelectedFile().Equal(file) {
             self.ListBox().SelectRow(row)
@@ -365,7 +431,12 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
         var entries = cells.NullList<Entry>()
         var failure Option<values.Fault> = .None
         while true {
-            entries = unported("file_browser_pane:326", "function Singularity.Async.run")
+            entries = cells.Handles<Entry>()
+            const done = FileBrowserPaneScanDir(dir, 0, NoNames(), entries, c) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
             break
         }
         match failure {
@@ -408,23 +479,22 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
         }
         hbox.Append(lbl)
         row.SetChild(hbox)
-        if !file.IsNull() {
-            unported("file_browser_pane:371", "call GLib.Object.set_data on Sit.ListBoxRow")
-        }
-        unported("file_browser_pane:372", "call GLib.Object.set_data on Sit.ListBoxRow")
+        self.KeepRow(file, isDir)
         self.ListBox().Append(row)
     }
 
     fn OnRowActivated(self, row sit.ListBoxRow) void {
-        const isDir = unported("file_browser_pane:377", "call GLib.Object.get_data on Sit.ListBoxRow")
-        const file = unported("file_browser_pane:378", "call GLib.Object.get_data on Sit.ListBoxRow")
+        const index = row.GetIndex()
+        if index < 0 || index >= self.Places().Size() return
+        const isDir = self.Places().At(index).IsDir()
+        const file = self.Places().At(index).File()
         if !self.ProjectRoot().IsNull() && !file.IsNull() {
             if isDir {
                 const key = file.GetPath()
-                if self.Expanded().Has(cells.OrEmpty(key)) {
-                    discard self.Expanded().Remove(cells.OrEmpty(key))
+                if self.Expanded().Contains(cells.OrEmpty(key)) {
+                    self.Expanded().Remove(cells.OrEmpty(key))
                 } else {
-                    discard self.Expanded().Add(cells.OrEmpty(key))
+                    self.Expanded().Add(cells.OrEmpty(key))
                 }
                 self.SetSelectedFile(file.Clone())
                 self.PopulateTree()
@@ -462,12 +532,13 @@ fn fileBrowserPaneFields() fileBrowserPaneData {
         projectLbl = .None
         projectPathLbl = .None
         dshHint = .None
-        expanded = unported("file_browser_pane:17", "new GLib.GenericSet<string> (GLib.GenericSet)")
-        monitors = cells.NewList<Unported_GLib_FileMonitor>(fn(value Unported_GLib_FileMonitor) Unported_GLib_FileMonitor { value }, fn(left Unported_GLib_FileMonitor, right Unported_GLib_FileMonitor) bool { false })
+        expanded = NewNames()
+        monitors = cells.NewList<platform.FileMonitor>(fn(value platform.FileMonitor) platform.FileMonitor { value.Clone() }, fn(left platform.FileMonitor, right platform.FileMonitor) bool { false })
         refreshSource = 0
         selectedFile = platform.NoFile()
         generation = 0
         scanCancel = streams.NoCancellable()
+        places = cells.Handles<Place>()
         projectRoot = platform.NoFile()
         projectCloseRequestedEvent = cells.NewSignal<bool>()
     }
@@ -569,34 +640,35 @@ fn FileBrowserPaneShortPath(dir platform.File) String {
     return path
 }
 
-fn FileBrowserPaneScanDir(dir platform.File, depth i32, openDirs cells.Set<String>, outEntries cells.List<Entry>, c streams.Cancellable) Result<bool, values.Fault> {
-    const dirs = cells.NewList<Unported_GLib_FileInfo>(fn(value Unported_GLib_FileInfo) Unported_GLib_FileInfo { value }, fn(left Unported_GLib_FileInfo, right Unported_GLib_FileInfo) bool { false })
-    const files = cells.NewList<Unported_GLib_FileInfo>(fn(value Unported_GLib_FileInfo) Unported_GLib_FileInfo { value }, fn(left Unported_GLib_FileInfo, right Unported_GLib_FileInfo) bool { false })
-    const en = unported("file_browser_pane:197", "call GLib.File.enumerate_children on GLib.File")
-    var fi Unported_GLib_FileInfo_ = .None
+fn FileBrowserPaneScanDir(dir platform.File, depth i32, openDirs Names, outEntries cells.List<Entry>, c streams.Cancellable) Result<bool, values.Fault> {
+    const dirs = cells.NewList<platform.FileInfo>(fn(value platform.FileInfo) platform.FileInfo { value.Clone() }, fn(left platform.FileInfo, right platform.FileInfo) bool { false })
+    const files = cells.NewList<platform.FileInfo>(fn(value platform.FileInfo) platform.FileInfo { value.Clone() }, fn(left platform.FileInfo, right platform.FileInfo) bool { false })
+    const got = platform.EnumerateChildren(dir, true) else fault { return .Err(fault) }
+    const en = got.Clone()
+    var fi = platform.NoFileInfo()
     while true {
-        fi = unported("file_browser_pane:199", "call GLib.FileEnumerator.next_file on GLib.FileEnumerator")
-        if !(!fi.IsNone()) break
-        if strings.StartsWith(unported("file_browser_pane:200", "call GLib.FileInfo.get_name on GLib.FileInfo?"), ".") continue
-        if unported("file_browser_pane:201", "call GLib.FileInfo.get_file_type on GLib.FileInfo?").Same(unported("file_browser_pane:201", "enum value GLib.FileType.DIRECTORY")) {
-            dirs.Add(values.Must(fi))
+        fi = en.NextFile()
+        if !(!fi.IsNull()) break
+        if strings.StartsWith(fi.GetName(), ".") continue
+        if fi.GetFileType() == platform.FileKind.Directory {
+            dirs.Add(fi.Clone())
         } else {
-            files.Add(values.Must(fi))
+            files.Add(fi.Clone())
         }
     }
-    dirs.Sort(fn(a Unported_GLib_FileInfo, b Unported_GLib_FileInfo) i32 {
-        strings.Compare(unported("file_browser_pane:204", "call GLib.FileInfo.get_name on GLib.FileInfo"), unported("file_browser_pane:204", "call GLib.FileInfo.get_name on GLib.FileInfo"))
+    dirs.Sort(fn(a platform.FileInfo, b platform.FileInfo) i32 {
+        strings.Compare(a.GetName(), b.GetName())
     })
-    files.Sort(fn(a Unported_GLib_FileInfo, b Unported_GLib_FileInfo) i32 {
-        strings.Compare(unported("file_browser_pane:205", "call GLib.FileInfo.get_name on GLib.FileInfo"), unported("file_browser_pane:205", "call GLib.FileInfo.get_name on GLib.FileInfo"))
+    files.Sort(fn(a platform.FileInfo, b platform.FileInfo) i32 {
+        strings.Compare(a.GetName(), b.GetName())
     })
     for d in dirs.Items() {
         const e = NewEntry()
-        e.SetFile(dir.GetChild(unported("file_browser_pane:208", "call GLib.FileInfo.get_name on GLib.FileInfo")))
-        e.SetName(unported("file_browser_pane:209", "call GLib.FileInfo.get_name on GLib.FileInfo"))
+        e.SetFile(dir.GetChild(d.GetName()))
+        e.SetName(d.GetName())
         e.SetIsDir(true)
         e.SetDepth(depth)
-        e.SetOpen(!openDirs.IsNull() && openDirs.Has(cells.OrEmpty(e.File().GetPath())))
+        e.SetOpen(!openDirs.IsNull() && openDirs.Contains(cells.OrEmpty(e.File().GetPath())))
         outEntries.Add(e.Clone())
         if e.Open() {
             var failure Option<values.Fault> = .None
@@ -622,8 +694,8 @@ fn FileBrowserPaneScanDir(dir platform.File, depth i32, openDirs cells.Set<Strin
     }
     for f in files.Items() {
         const e = NewEntry()
-        e.SetFile(dir.GetChild(unported("file_browser_pane:225", "call GLib.FileInfo.get_name on GLib.FileInfo")))
-        e.SetName(unported("file_browser_pane:226", "call GLib.FileInfo.get_name on GLib.FileInfo"))
+        e.SetFile(dir.GetChild(f.GetName()))
+        e.SetName(f.GetName())
         e.SetDepth(depth)
         outEntries.Add(e.Clone())
     }

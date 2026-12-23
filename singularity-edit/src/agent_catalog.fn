@@ -294,7 +294,7 @@ struct AgentCatalog implements cells.Handle<AgentCatalog> {
     }
 
     fn AddSystem(self) void {
-        const program = unported("agents_agent_catalog:170", "function GLib.Environment.find_program_in_path")
+        const program = ProgramsFind("sinty")
         if program.IsNone() || !self.Lookup("sinty-ai").IsNull() return
         const a = NewAgentEntry()
         a.SetIdValue("sinty-ai")
@@ -317,7 +317,7 @@ struct AgentCatalog implements cells.Handle<AgentCatalog> {
 
     fn Lookup(self, id String) AgentEntry {
         for a in self.Entries().Items() {
-            if a.IdValue() == id return a
+            if a.IdValue() == id return a.Clone()
         }
         return NoAgentEntry()
     }
@@ -580,8 +580,12 @@ fn AgentCatalogCacheAge() i64 {
     const f = platform.FileForPath(AgentCatalogCachePath())
     var failure Option<values.Fault> = .None
     while true {
-        const info = unported("agents_agent_catalog:70", "call GLib.File.query_info on GLib.File")
-        return values.RealMicros() / 1000000 - values.LongOfU64(unported("agents_agent_catalog:71", "call GLib.FileInfo.get_attribute_uint64 on GLib.FileInfo"))
+        const got = platform.QueryInfo(f, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const info = got.Clone()
+        return values.RealMicros() / 1000000 - values.LongOfU64(info.GetAttributeUint64("time::modified"))
     }
     match failure {
         Some(e): {
@@ -627,20 +631,20 @@ fn AgentCatalogHostsFor(id String) cells.List<String> {
     for h in ownValue.Items() {
         all.Add(strings.Copy(h))
     }
-    for h in common.Items() {
-        all.Add(strings.Copy(h))
+    for h2 in common.Items() {
+        all.Add(strings.Copy(h2))
     }
     return all.Copy()
 }
 
 fn AgentCatalogPlatform() String {
-    const uts = unported("agents_agent_catalog:220", "new void (Posix.utsname)")
-    const arch = "aarch64" if unported("agents_agent_catalog:221", "member Posix.utsname.machine of Posix.utsname") == "aarch64" || unported("agents_agent_catalog:221", "member Posix.utsname.machine of Posix.utsname") == "arm64" else "x86_64"
+    const machine = ProgramsMachine()
+    const arch = "aarch64" if machine == "aarch64" || machine == "arm64" else "x86_64"
     return "linux-" + arch
 }
 
 fn AgentCatalogHave(program String) bool {
-    if !unported("agents_agent_catalog:226", "function GLib.Environment.find_program_in_path").IsNone() return true
+    if !ProgramsFind(program).IsNone() return true
     const dsh = DshGetDefault()
     return !dsh.IsNull() && dsh.HasProgram(program)
 }
@@ -668,8 +672,7 @@ fn AgentCatalogWithEnv(env cells.List<String>, spec jsondoc.Object) cells.List<S
 }
 
 fn AgentCatalogOllamaUrl() String {
-    const schema = unported("agents_agent_catalog:300", "call GLib.SettingsSchemaSource.lookup on GLib.SettingsSchemaSource?")
-    if !schema.IsNone() && unported("agents_agent_catalog:301", "call GLib.SettingsSchema.has_key on GLib.SettingsSchema?") {
+    if ProgramsHasSettings("dev.sinty.edit") {
         const url = cells.Strip(appcore.NewSettings("dev.sinty.edit").GetString("agents-ollama-url"))
         if url != "" {
             return cells.Substring(url, 0, cells.Length(url) - 1) if strings.EndsWith(url, "/") else strings.Copy(url)

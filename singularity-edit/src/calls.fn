@@ -1,0 +1,269 @@
+package main
+
+import sinty.cells
+import sinty.jsondoc
+import sit
+
+struct plainData {
+    run fn() void
+}
+
+struct Plain implements cells.Handle<Plain> {
+    cell cells.Cell<plainData>
+
+    fn Clone(self) Plain { Plain { cell = self.cell.Clone() } }
+
+    fn Same(self, other Plain) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) void { self.cell.With(fn(data plainData) void { runPlain(data.run) }) }
+}
+
+fn NoPlain() Plain { Plain { cell = cells.NullCell<plainData>() } }
+
+fn NewPlain($run fn() void) Plain { Plain { cell = cells.NewCell<plainData>(plainData { run = run }) } }
+
+fn runPlain(call fn() void) void { call() }
+
+struct lineTakenData {
+    run fn(i32) void
+}
+
+struct LineTaken implements cells.Handle<LineTaken> {
+    cell cells.Cell<lineTakenData>
+
+    fn Clone(self) LineTaken { LineTaken { cell = self.cell.Clone() } }
+
+    fn Same(self, other LineTaken) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, line i32) void { self.cell.With(fn(data lineTakenData) void capture(line) { runLineTaken(data.run, line) }) }
+}
+
+fn NoLineTaken() LineTaken { LineTaken { cell = cells.NullCell<lineTakenData>() } }
+
+fn NewLineTaken($run fn(i32) void) LineTaken { LineTaken { cell = cells.NewCell<lineTakenData>(lineTakenData { run = run }) } }
+
+fn runLineTaken(call fn(i32) void, line i32) void { call(line) }
+
+struct lineNoteData {
+    run fn(i32) Option<String>
+}
+
+struct LineNote implements cells.Handle<LineNote> {
+    cell cells.Cell<lineNoteData>
+
+    fn Clone(self) LineNote { LineNote { cell = self.cell.Clone() } }
+
+    fn Same(self, other LineNote) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, line i32) Option<String> { cells.Read(self.cell, fn(data lineNoteData) Option<String> capture(line) { runLineNote(data.run, line) }) }
+}
+
+fn NoLineNote() LineNote { LineNote { cell = cells.NullCell<lineNoteData>() } }
+
+fn NewLineNote($run fn(i32) Option<String>) LineNote { LineNote { cell = cells.NewCell<lineNoteData>(lineNoteData { run = run }) } }
+
+fn runLineNote(call fn(i32) Option<String>, line i32) Option<String> { call(line) }
+
+struct answerTakenData {
+    run fn(i32) void
+}
+
+struct AnswerTaken implements cells.Handle<AnswerTaken> {
+    cell cells.Cell<answerTakenData>
+
+    fn Clone(self) AnswerTaken { AnswerTaken { cell = self.cell.Clone() } }
+
+    fn Same(self, other AnswerTaken) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, answer i32) void { self.cell.With(fn(data answerTakenData) void capture(answer) { runAnswerTaken(data.run, answer) }) }
+}
+
+fn NoAnswerTaken() AnswerTaken { AnswerTaken { cell = cells.NullCell<answerTakenData>() } }
+
+fn NewAnswerTaken($run fn(i32) void) AnswerTaken { AnswerTaken { cell = cells.NewCell<answerTakenData>(answerTakenData { run = run }) } }
+
+fn runAnswerTaken(call fn(i32) void, answer i32) void { call(answer) }
+
+struct personTakenData {
+    run fn(String) void
+}
+
+struct PersonTaken implements cells.Handle<PersonTaken> {
+    cell cells.Cell<personTakenData>
+
+    fn Clone(self) PersonTaken { PersonTaken { cell = self.cell.Clone() } }
+
+    fn Same(self, other PersonTaken) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, name String) void { self.cell.With(fn(data personTakenData) void capture(name) { runPersonTaken(data.run, name) }) }
+}
+
+fn NoPersonTaken() PersonTaken { PersonTaken { cell = cells.NullCell<personTakenData>() } }
+
+fn NewPersonTaken($run fn(String) void) PersonTaken { PersonTaken { cell = cells.NewCell<personTakenData>(personTakenData { run = run }) } }
+
+fn runPersonTaken(call fn(String) void, name String) void { call(name) }
+
+struct hunkTakenData {
+    run fn(i32, sit.TextIter) void
+}
+
+struct HunkTaken implements cells.Handle<HunkTaken> {
+    cell cells.Cell<hunkTakenData>
+
+    fn Clone(self) HunkTaken { HunkTaken { cell = self.cell.Clone() } }
+
+    fn Same(self, other HunkTaken) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, line i32, iter sit.TextIter) void { self.cell.With(fn(data hunkTakenData) void capture(line, iter) { runHunkTaken(data.run, line, iter) }) }
+}
+
+fn NoHunkTaken() HunkTaken { HunkTaken { cell = cells.NullCell<hunkTakenData>() } }
+
+fn NewHunkTaken($run fn(i32, sit.TextIter) void) HunkTaken { HunkTaken { cell = cells.NewCell<hunkTakenData>(hunkTakenData { run = run }) } }
+
+fn runHunkTaken(call fn(i32, sit.TextIter) void, line i32, iter sit.TextIter) void { call(line, iter) }
+
+struct presenceTakenData {
+    run fn(String, jsondoc.Object) void
+}
+
+struct PresenceTaken implements cells.Handle<PresenceTaken> {
+    cell cells.Cell<presenceTakenData>
+
+    fn Clone(self) PresenceTaken { PresenceTaken { cell = self.cell.Clone() } }
+
+    fn Same(self, other PresenceTaken) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, author String, stateValue jsondoc.Object) void { self.cell.With(fn(data presenceTakenData) void capture(author, stateValue) { runPresenceTaken(data.run, author, stateValue) }) }
+}
+
+fn NoPresenceTaken() PresenceTaken { PresenceTaken { cell = cells.NullCell<presenceTakenData>() } }
+
+fn NewPresenceTaken($run fn(String, jsondoc.Object) void) PresenceTaken { PresenceTaken { cell = cells.NewCell<presenceTakenData>(presenceTakenData { run = run }) } }
+
+fn runPresenceTaken(call fn(String, jsondoc.Object) void, author String, stateValue jsondoc.Object) void { call(author, stateValue) }
+
+struct textGiverData {
+    run fn() String
+}
+
+struct TextGiver implements cells.Handle<TextGiver> {
+    cell cells.Cell<textGiverData>
+
+    fn Clone(self) TextGiver { TextGiver { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextGiver) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) String { cells.Read(self.cell, fn(data textGiverData) String { runTextGiver(data.run) }) }
+}
+
+fn NoTextGiver() TextGiver { TextGiver { cell = cells.NullCell<textGiverData>() } }
+
+fn NewTextGiver($run fn() String) TextGiver { TextGiver { cell = cells.NewCell<textGiverData>(textGiverData { run = run }) } }
+
+fn runTextGiver(call fn() String) String { call() }
+
+struct textTakenData {
+    run fn(String) void
+}
+
+struct TextTaken implements cells.Handle<TextTaken> {
+    cell cells.Cell<textTakenData>
+
+    fn Clone(self) TextTaken { TextTaken { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextTaken) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, text String) void { self.cell.With(fn(data textTakenData) void capture(text) { runTextTaken(data.run, text) }) }
+}
+
+fn NoTextTaken() TextTaken { TextTaken { cell = cells.NullCell<textTakenData>() } }
+
+fn NewTextTaken($run fn(String) void) TextTaken { TextTaken { cell = cells.NewCell<textTakenData>(textTakenData { run = run }) } }
+
+fn runTextTaken(call fn(String) void, text String) void { call(text) }
+
+struct lineAnswerData {
+    run fn(String) Option<String>
+}
+
+struct LineAnswer implements cells.Handle<LineAnswer> {
+    cell cells.Cell<lineAnswerData>
+
+    fn Clone(self) LineAnswer { LineAnswer { cell = self.cell.Clone() } }
+
+    fn Same(self, other LineAnswer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, line String) Option<String> { cells.Read(self.cell, fn(data lineAnswerData) Option<String> capture(line) { runLineAnswer(data.run, line) }) }
+}
+
+fn NoLineAnswer() LineAnswer { LineAnswer { cell = cells.NullCell<lineAnswerData>() } }
+
+fn NewLineAnswer($run fn(String) Option<String>) LineAnswer { LineAnswer { cell = cells.NewCell<lineAnswerData>(lineAnswerData { run = run }) } }
+
+fn runLineAnswer(call fn(String) Option<String>, line String) Option<String> { call(line) }
+
+struct hostTestData {
+    run fn(String) bool
+}
+
+struct HostTest implements cells.Handle<HostTest> {
+    cell cells.Cell<hostTestData>
+
+    fn Clone(self) HostTest { HostTest { cell = self.cell.Clone() } }
+
+    fn Same(self, other HostTest) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, host String) bool { cells.Read(self.cell, fn(data hostTestData) bool capture(host) { runHostTest(data.run, host) }) }
+}
+
+fn NoHostTest() HostTest { HostTest { cell = cells.NullCell<hostTestData>() } }
+
+fn NewHostTest($run fn(String) bool) HostTest { HostTest { cell = cells.NewCell<hostTestData>(hostTestData { run = run }) } }
+
+fn runHostTest(call fn(String) bool, host String) bool { call(host) }

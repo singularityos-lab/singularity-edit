@@ -1,0 +1,143 @@
+package main
+
+import sinty
+import sinty.cells
+import sit
+import std.text as strings
+
+/// Lets a widget take all the room there is.
+fn ShapeFill(widget sit.WidgetRef) void {
+    widget.SetHexpand(true)
+    widget.SetVexpand(true)
+}
+
+fn ShapeShow(widget sit.WidgetRef, shown bool) void { widget.SetVisible(shown) }
+
+/// Runs a call every time a popover opens.
+fn ShapeOnShow(popover sit.Popover, run Plain) void {
+    const held = run.Clone()
+    discard popover.OnMap(fn() void capture($held) { held.Call() })
+}
+
+/// Adds a style sheet for the whole program.
+fn ShapeStyle(css String, priority i32) void {
+    const display = sit.DisplayGetDefault() else { return }
+    const sheet = sit.NewCssProvider()
+    sheet.LoadFromString(css)
+    sit.StyleContextAddProviderForDisplay(display, sheet, styleLevel(priority))
+}
+
+fn styleLevel(priority i32) u32 {
+    const level = u32.From(priority) else { return 600 }
+    level
+}
+
+/// Adds a style sheet to one widget.
+fn ShapePaint(widget sit.WidgetRef, css String) void {
+    const sheet = sit.NewCssProvider()
+    sheet.LoadFromString(css)
+    widget.AddStyleProvider(sheet, 804)
+}
+
+/// Sets the app icon of a start page.
+fn ShapeAppIcon(page sinty.WelcomePage, name String) void { page.SetIconName(name) }
+
+/// Runs a call when keys are pressed inside a widget; a managed shortcut works in its whole window.
+fn ShapeShortcut(widget sit.WidgetRef, keys String, managed bool, run Plain) void {
+    const held = run.Clone()
+    const shortcuts = sit.NewShortcutController()
+    shortcuts.SetScope(if managed { sit.ShortcutScope.Managed } else { sit.ShortcutScope.Local })
+    shortcuts.AddShortcut(sit.NewShortcut(sit.NewShortcutTriggerParseString(keys), sit.NewCallbackAction(fn() bool capture($held) {
+        held.Call()
+        true
+    })))
+    widget.AddController(shortcuts)
+}
+
+/// Adds a command with its keys to a window.
+fn ShapeAddCommand(window sit.Window, name String, keys String, run Plain) void {
+    const held = run.Clone()
+    const target = sinty.AppWindow { Window = window }
+    target.AddCommand(name, fn() void capture($held) { held.Call() })
+    const app = sinty.DefaultApplication() else { return }
+    app.SetAccelsForAction("win." + name, [strings.Copy(keys)])
+}
+
+/// Takes a command away from a window.
+fn ShapeRemoveCommand(window sit.Window, name String) void {
+    const target = sinty.AppWindow { Window = window }
+    const group = target.ApplicationWindow() else { return }
+    group.RemoveAction(name)
+}
+
+struct keptHandler {
+    first sit.Subscription
+    second Option<sit.Subscription>
+}
+
+@threadlocal
+var keptHandlers cells.Map<u64, keptHandler> = cells.NullMap<u64, keptHandler>()
+
+@threadlocal
+var handlerCount u64 = 0
+
+fn handlers() cells.Map<u64, keptHandler> {
+    const known = keptHandlers.With(fn(kept cells.Map<u64, keptHandler>) cells.Map<u64, keptHandler> { kept.Clone() })
+    if !known.IsNull() return known
+    const made = cells.NewMap<u64, keptHandler>(
+        fn(key u64) u64 { key },
+        fn(left u64, right u64) bool { left == right },
+        fn(key u64) u64 { key },
+        fn(held keptHandler) keptHandler { held }
+    )
+    keptHandlers.Edit(fn(&kept cells.Map<u64, keptHandler>) void capture(made) { kept = made.Clone() })
+    made
+}
+
+/// Keeps a handler of a text and returns the number to drop it with.
+fn KeepHandler(held sit.Subscription) u64 { keepHandler(keptHandler { first = held second = .None }) }
+
+/// Keeps two handlers of a text under one number.
+fn KeepHandlers(first sit.Subscription, second sit.Subscription) u64 { keepHandler(keptHandler { first = first second = .Some(second) }) }
+
+fn keepHandler(held keptHandler) u64 {
+    const id = handlerCount.Edit(fn(&count u64) u64 {
+        count += 1
+        count
+    })
+    handlers().Set(id, held)
+    id
+}
+
+/// Takes a kept handler away from a text.
+fn ShapeDropHandler(_buffer sit.TextBuffer, id u64) void {
+    const held = handlers().Get(id) else { return }
+    held.first.Cancel()
+    match held.second {
+        Some(other): { other.Cancel() }
+        None: {}
+    }
+    discard handlers().Unset(id)
+}
+
+/// Opens the page of an app in the settings of the system.
+fn ShapeOpenAppSettings(id String) void { discard sinty.OpenAppSettings(id) }
+
+/// A warning with a button for each label; the call gets the number of the one pressed.
+fn NoticeWarning(child sit.WidgetRef, labels cells.List<String>, run AnswerTaken) sit.WidgetRef {
+    const held = run.Clone()
+    const bar = sinty.NewInfoBar()
+    bar.SetKind(.Warning)
+    bar.SetShowCloseButton(false)
+    bar.AddChild(child)
+    for index in range(0, labels.Size(), 1) { discard bar.AddButton(labels.At(index), index) }
+    bar.OnResponse(fn(answer i32) void capture($held) { held.Call(answer) })
+    bar.Root
+}
+
+/// Lays the tabs of a side area out as a compact row at its start.
+fn ShapeChips(widget sit.WidgetRef, bottom i32) void {
+    widget.SetMarginBottom(bottom)
+    widget.SetHexpand(false)
+    widget.SetHalign(.Start)
+}

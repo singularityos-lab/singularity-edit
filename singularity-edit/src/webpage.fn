@@ -1,0 +1,33 @@
+package main
+
+import sinty.cells
+import sinty.webview
+import sit
+
+struct webPageData {
+    page webview.WebView
+}
+
+/// A web page shown from text.
+struct WebPage implements cells.Handle<WebPage> {
+    cell cells.Cell<webPageData>
+
+    fn Clone(self) WebPage { WebPage { cell = self.cell.Clone() } }
+
+    fn Same(self, other WebPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Root(self) sit.WidgetRef { cells.Read(self.cell, fn(data webPageData) sit.WidgetRef { data.page.AsWidget() }) }
+
+    /// Shows an HTML document.
+    fn Show(self, html String) void { self.cell.With(fn(data webPageData) void capture(html) { data.page.LoadHtml(html, .None) }) }
+}
+
+fn NoWebPage() WebPage { WebPage { cell = cells.NullCell<webPageData>() } }
+
+fn NewWebPage() WebPage {
+    const page = webview.NewWebView()
+    page.AddCssClass("singularity")
+    WebPage { cell = cells.NewCell<webPageData>(webPageData { page = page }) }
+}

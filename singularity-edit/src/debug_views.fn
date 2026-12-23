@@ -93,11 +93,11 @@ struct DebugVariablesView implements cells.Handle<DebugVariablesView> {
             const remove = sit.NewButtonFromIconName("window-close-symbolic")
             remove.AddCssClass("flat")
             remove.AddCssClass("circular")
-            const owner = self.Clone()
+            const owner2 = self.Clone()
             const expr2 = strings.Copy(expr)
-            discard remove.OnClicked(fn() void capture($owner, $expr2) {
-                discard owner.Expressions().Remove(expr2)
-                const owner = owner.Clone()
+            discard remove.OnClicked(fn() void capture($owner2, $expr2) {
+                discard owner2.Expressions().Remove(expr2)
+                const owner = owner2.Clone()
                 fibers.Start(fn() void capture($owner) {
                     owner.RefreshWatches()
                 })
@@ -131,11 +131,11 @@ struct DebugVariablesView implements cells.Handle<DebugVariablesView> {
             const reference = s.GetIntMember("variablesReference")
             const loaded = values.NewFlagVar(false)
             const loaded2 = loaded.Clone()
-            const owner = self.Clone()
-            discard exp.OnNotify("expanded", fn() void capture(exp, $loaded2, body, reference, gen, $owner) {
+            const owner2 = self.Clone()
+            discard exp.OnNotify("expanded", fn() void capture(exp, $loaded2, body, reference, gen, $owner2) {
                 if !exp.GetExpanded() || loaded2.Get() return
                 loaded2.Set(true)
-                const owner = owner.Clone()
+                const owner = owner2.Clone()
                 fibers.Start(fn() void capture($owner, body, reference, gen) {
                     owner.Fill(body, reference, gen)
                 })
@@ -157,7 +157,7 @@ struct DebugVariablesView implements cells.Handle<DebugVariablesView> {
             const name = v.GetStringMember("name")
             const valueValue = v.GetStringMember("value") if v.HasMember("value") else ""
             const typeValue Option<String> = .Some(v.GetStringMember("type")) if v.HasMember("type") && v.GetMember("type").GetNodeType() == jsondoc.NodeType.Value else .None
-            const childRef = v.GetIntMember("variablesReference") if v.HasMember("variablesReference") else 0
+            const childRef i64 = v.GetIntMember("variablesReference") if v.HasMember("variablesReference") else 0
             const label = sit.NewLabel("")
             label.SetXalign(0)
             label.SetEllipsize(sit.EllipsizeMode.End)
@@ -176,11 +176,11 @@ struct DebugVariablesView implements cells.Handle<DebugVariablesView> {
             exp.SetChild(inner)
             const loaded = values.NewFlagVar(false)
             const loaded2 = loaded.Clone()
-            const owner = self.Clone()
-            discard exp.OnNotify("expanded", fn() void capture(exp, $loaded2, inner, childRef, gen, $owner) {
+            const owner2 = self.Clone()
+            discard exp.OnNotify("expanded", fn() void capture(exp, $loaded2, inner, childRef, gen, $owner2) {
                 if !exp.GetExpanded() || loaded2.Get() return
                 loaded2.Set(true)
-                const owner = owner.Clone()
+                const owner = owner2.Clone()
                 fibers.Start(fn() void capture($owner, inner, childRef, gen) {
                     owner.Fill(inner, childRef, gen)
                 })
@@ -226,13 +226,13 @@ fn NewDebugVariablesView() DebugVariablesView {
     const add = sit.NewEntry()
     add.SetPlaceholderText(i18n.Tr("Watch an expression"))
     add.AddCssClass("edit-debug-watch-entry")
-    const owner = made.Clone()
-    discard add.OnActivate(fn() void capture(add, $owner) {
+    const owner2 = made.Clone()
+    discard add.OnActivate(fn() void capture(add, $owner2) {
         const expr = cells.Strip(add.GetText())
         if expr == "" return
-        owner.Expressions().Add(strings.Copy(expr))
+        owner2.Expressions().Add(strings.Copy(expr))
         add.SetText("")
-        const owner = owner.Clone()
+        const owner = owner2.Clone()
         fibers.Start(fn() void capture($owner) {
             owner.RefreshWatches()
         })
@@ -417,12 +417,12 @@ struct DebugConsoleView implements cells.Handle<DebugConsoleView> {
         var end = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), -1)
         if !tag.IsNone() {
-            unported("dap_debug_views:257", "call Sit.TextBuffer.insert_with_tags_by_name on Sit.TextBuffer")
+            SourceTextInsertTagged(self.Text().GetBuffer(), t, cells.OrEmpty(tag))
         } else {
-            const added = t
-            const offset = end.GetOffset()
-            sit.TextBufferInsertAt(self.Text().GetBuffer(), end, added)
-            end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), offset + cells.CharCount(added))
+            const offset = sit.TextIterOffset(end)
+            const inserted = t
+            sit.TextBufferInsertAt(self.Text().GetBuffer(), end, inserted)
+            end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), offset + cells.CharCount(inserted))
         }
         end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), -1)
         const mark = sit.TextBufferCreateMark(self.Text().GetBuffer(), end, false)
@@ -471,7 +471,7 @@ fn NewDebugConsoleView() DebugConsoleView {
     discard parsed.IsSome()
     err.SetNumberProperty("foreground-rgba", red)
     const dim = made.Text().GetBuffer().CreateTag("dim")
-    dim.SetNumberProperty("foreground-rgba", unported("dap_debug_views:223", "initializer list for Sit.RGBA"))
+    dim.SetNumberProperty("foreground-rgba", sit.Rgba { Red = 0.5 Green = 0.5 Blue = 0.5 Alpha = 1.0 })
     const sw = sit.NewScrolledWindow()
     sw.SetVexpand(true)
     sw.SetChild(made.Text())
@@ -482,13 +482,13 @@ fn NewDebugConsoleView() DebugConsoleView {
     made.Prompt().SetMarginEnd(8)
     made.Prompt().SetMarginStart(made.Prompt().GetMarginEnd())
     made.Prompt().SetMarginBottom(6)
-    const owner = made.Clone()
-    discard made.Prompt().OnActivate(fn() void capture($owner) {
-        const expr = cells.Strip(owner.Prompt().GetText())
-        if expr == "" || owner.Session().IsNull() return
-        owner.Prompt().SetText("")
-        owner.AppendText("› " + expr + "\n", .Some("dim"))
-        const owner = owner.Clone()
+    const owner2 = made.Clone()
+    discard made.Prompt().OnActivate(fn() void capture($owner2) {
+        const expr = cells.Strip(owner2.Prompt().GetText())
+        if expr == "" || owner2.Session().IsNull() return
+        owner2.Prompt().SetText("")
+        owner2.AppendText("› " + expr + "\n", .Some("dim"))
+        const owner = owner2.Clone()
         const expr2 = strings.Copy(expr)
         fibers.Start(fn() void capture($owner, $expr2) {
             const outcome = owner.Session().Evaluate(expr2, "repl")

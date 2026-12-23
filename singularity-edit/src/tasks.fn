@@ -127,7 +127,7 @@ fn TaskDetectorHas(dir String, name String) bool {
 }
 
 fn TaskDetectorTool(name String) bool {
-    return TaskDetectorDsh().HasProgram(name) if !TaskDetectorDsh().IsNull() else !unported("project_tasks:29", "function GLib.Environment.find_program_in_path").IsNone()
+    return TaskDetectorDsh().HasProgram(name) if !TaskDetectorDsh().IsNull() else !ProgramsFind(name).IsNone()
 }
 
 fn TaskDetectorDetect(root String) cells.List<TaskDef> {
@@ -224,7 +224,7 @@ fn TaskDetectorFromVscode(root String) cells.List<TaskDef> {
                 var j u32 = 0
                 while j < args.GetLength() {
                     cmd.AppendChar(32)
-                    cmd.Append(unported("project_tasks:105", "function GLib.Shell.quote"))
+                    cmd.Append(ProgramsQuote(args.GetStringElement(j)))
                     j = values.AddU32(j, 1)
                 }
             }
@@ -362,7 +362,7 @@ struct TasksView implements cells.Handle<TasksView> {
                 }
                 const line = cells.CopyOption(got)
                 if line.IsNone() break
-                const bad = strings.StartsWith(cells.OrEmpty(line), "error") || unported("project_tasks:217", "in on string") || unported("project_tasks:217", "in on string?")
+                const bad = strings.StartsWith(cells.OrEmpty(line), "error") || strings.Contains(values.Down(cells.OrEmpty(line)), " error") || strings.Contains(cells.OrEmpty(line), "FAILED")
                 self.AppendLine(cells.OrEmpty(line), .Some("error") if bad else .None)
             }
             if !failure.IsNone() break
@@ -389,12 +389,12 @@ struct TasksView implements cells.Handle<TasksView> {
         end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), -1)
         const startOffset = sit.TextIterOffset(end)
         if !tag.IsNone() {
-            unported("project_tasks:239", "call Sit.TextBuffer.insert_with_tags_by_name on Sit.TextBuffer")
+            SourceTextInsertTagged(self.Text().GetBuffer(), line + "\n", cells.OrEmpty(tag))
         } else {
-            const added = line + "\n"
-            const offset = end.GetOffset()
-            sit.TextBufferInsertAt(self.Text().GetBuffer(), end, added)
-            end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), offset + cells.CharCount(added))
+            const offset = sit.TextIterOffset(end)
+            const inserted = line + "\n"
+            sit.TextBufferInsertAt(self.Text().GetBuffer(), end, inserted)
+            end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), offset + cells.CharCount(inserted))
         }
         var info = platform.NoMatchInfo()
         var holds = !self.Location().IsNull()
@@ -429,7 +429,7 @@ struct TasksView implements cells.Handle<TasksView> {
         bx = found.BufferX
         by = found.BufferY
         var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        if !unported("project_tasks:262", "call Sit.TextView.get_iter_at_location on Sit.TextView") return
+        if !SourceTextPlaceAt(self.Text(), bx, by, &it) return
         const ls = it
         const le = it
         ls = sit.TextIterSetLineOffset(ls, 0)

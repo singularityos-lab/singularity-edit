@@ -1,0 +1,63 @@
+package main
+
+import sinty
+import sinty.cells
+import sit
+
+struct gitGutterData {
+    kinds cells.Map<i32, i32>
+    column sinty.SourceGutterColumn
+}
+
+/// The strip beside the text that shows the lines changed since the last commit.
+struct GitGutter implements cells.Handle<GitGutter> {
+    cell cells.Cell<gitGutterData>
+
+    fn Clone(self) GitGutter { GitGutter { cell = self.cell.Clone() } }
+
+    fn Same(self, other GitGutter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn kinds(self) cells.Map<i32, i32> { cells.Read(self.cell, fn(data gitGutterData) cells.Map<i32, i32> { data.kinds.Clone() }) }
+
+    fn Clear(self) void { self.kinds().Clear() }
+
+    /// Marks a line as added, modified or deleted: 1, 2 or 3.
+    fn Mark(self, line i32, kind i32) void { self.kinds().Set(line, kind) }
+
+    fn Refresh(self) void { self.cell.With(fn(data gitGutterData) void { data.column.Redraw() }) }
+
+    /// Takes the strip away from the text.
+    fn Detach(self) void { self.cell.With(fn(data gitGutterData) void { data.column.Remove() }) }
+}
+
+fn NoGitGutter() GitGutter { GitGutter { cell = cells.NullCell<gitGutterData>() } }
+
+fn gutterColor(kind i32) sinty.Color {
+    const spec = if kind == 1 { "#2ea043" } else { if kind == 2 { "#2a78d6" } else { "#e5534b" } }
+    const color = sinty.ParseColor(spec) else { return sinty.Rgba(0.0, 0.0, 0.0, 1.0) }
+    color
+}
+
+/// Adds the strip to a text; the call gets the line pressed.
+fn NewGitGutter(target sit.TextView, run HunkTaken) GitGutter {
+    const kinds = cells.IntMap<i32>(fn(kind i32) i32 { kind })
+    const drawn = kinds.Clone()
+    const column = sinty.AddSourceColumn(sinty.SourceViewFrom(target), 10, 6, fn(snapshot sinty.Snapshot, line i32, y i32, height i32, _width i32) void capture($drawn) {
+        const kind = drawn.Get(line) else { return }
+        const top = f64.From(y)
+        if kind == 3 {
+            snapshot.Fill(gutterColor(kind), 1.0, top - 2.0, 4.0, 4.0)
+            return
+        }
+        snapshot.Fill(gutterColor(kind), 1.0, top, 3.0, f64.From(height))
+    })
+    column.Area.Widget.AddCssClass("edit-git-gutter")
+    const marked = kinds.Clone()
+    const held = run.Clone()
+    column.OnActivated(fn(line i32) bool capture($marked) { marked.Has(line) }, fn(line i32, button u32) void capture(target, $held) {
+        if button == 1 { held.Call(line, sinty.TextBufferIterAtLine(target.GetBuffer(), line).At) }
+    })
+    GitGutter { cell = cells.NewCell<gitGutterData>(gitGutterData { kinds = kinds column = column }) }
+}

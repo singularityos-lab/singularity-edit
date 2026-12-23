@@ -1,6 +1,7 @@
 package main
 
 import sinty.cells
+import sinty.platform
 import sinty.values
 import std.text as strings
 import treesitter
@@ -67,10 +68,16 @@ struct TsLangRegistry {
 
     /// Returns the language of a file name, or the null language.
     fn LookupForName(self, name String) TsLanguageDef {
-        const dot = values.LastIndexOf(name, ".", 0)
+        const dot = cells.LastIndexOf(name, ".")
         if dot < 0 return NoTsLanguageDef()
         const found = self.extensions.Get(values.Down(cells.Substring(name, dot + 1, -1))) else { return NoTsLanguageDef() }
         found
+    }
+
+    /// Returns the language of a file, or the null language.
+    fn LookupForFile(self, file platform.File) TsLanguageDef {
+        const name = file.GetBasename() else { return NoTsLanguageDef() }
+        self.LookupForName(name)
     }
 
     /// Reads the queries of a language the first time it is used.
@@ -174,7 +181,7 @@ fn inheritedLanguages(contents String) cells.List<String> {
     if !strings.StartsWith(first, ";") return parents
     const directive = cells.Strip(cells.Substring(first, 1, -1))
     if !strings.StartsWith(directive, "inherits:") return parents
-    for item in cells.Split(cells.Substring(directive, 9, -1), ",").Items() {
+    for item in cells.Split(cells.Substring(directive, 9, -1), ",", 0).Items() {
         const parent = values.Replaced(values.Replaced(cells.Strip(item), "(", ""), ")", "")
         if parent != "" { parents.Add(strings.Copy(parent)) }
     }

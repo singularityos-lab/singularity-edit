@@ -22,19 +22,19 @@ struct weakEditorTab {
 }
 
 struct editorTabData {
-    minimap Option<Unported_GtkSource_Map>
+    minimap sit.WidgetRef
     fontProvider Option<sit.CssProvider>
     settings appcore.Settings
     autosaveId u32
     viewStack Option<sit.Stack>
-    mdPreview Unported_Sit_WebView_
+    mdPreview WebPage
     mdUpdateId u32
     mdParser Parser
     tsHighlighter TsHighlighter
     tsFolding TsFolding
     outlineEntries cells.List<OutlineEntry>
     tsFolds cells.List<FoldRegion>
-    closeConfirmBar Unported_Sit_InfoBar_
+    closeConfirmBar Option<sit.WidgetRef>
     loading bool
     pendingLine i32
     pendingColumn i32
@@ -56,6 +56,7 @@ struct editorTabData {
     closeDiscardEvent cells.Signal<EditorTab>
     closeCancelEvent cells.Signal<EditorTab>
     outlineChangedEvent cells.Signal<EditorTab>
+    noticeEvent cells.Signal<String>
 }
 
 struct EditorTab implements cells.Handle<EditorTab> {
@@ -74,9 +75,9 @@ struct EditorTab implements cells.Handle<EditorTab> {
 
     fn Weak(self) weakEditorTab { weakEditorTab { native = self.native cell = self.cell.Weak() } }
 
-    fn Minimap(self) Unported_GtkSource_Map { cells.Read(self.cell, fn(data editorTabData) Unported_GtkSource_Map { values.Must(data.minimap) }) }
+    fn Minimap(self) sit.WidgetRef { cells.Read(self.cell, fn(data editorTabData) sit.WidgetRef { data.minimap }) }
 
-    fn SetMinimap(self, value Unported_GtkSource_Map) void { self.cell.Edit(fn(&data editorTabData) void capture(value) { data.minimap = .Some(value) }) }
+    fn SetMinimap(self, value sit.WidgetRef) void { self.cell.Edit(fn(&data editorTabData) void capture(value) { data.minimap = value }) }
 
     fn FontProvider(self) sit.CssProvider { cells.Read(self.cell, fn(data editorTabData) sit.CssProvider { values.Must(data.fontProvider) }) }
 
@@ -94,9 +95,9 @@ struct EditorTab implements cells.Handle<EditorTab> {
 
     fn SetViewStack(self, value sit.Stack) void { self.cell.Edit(fn(&data editorTabData) void capture(value) { data.viewStack = .Some(value) }) }
 
-    fn MdPreview(self) Unported_Sit_WebView_ { cells.Read(self.cell, fn(data editorTabData) Unported_Sit_WebView_ { data.mdPreview }) }
+    fn MdPreview(self) WebPage { cells.Read(self.cell, fn(data editorTabData) WebPage { data.mdPreview.Clone() }) }
 
-    fn SetMdPreview(self, value Unported_Sit_WebView_) void { self.cell.Edit(fn(&data editorTabData) void capture(value) { data.mdPreview = value }) }
+    fn SetMdPreview(self, value WebPage) void { self.cell.Edit(fn(&data editorTabData) void capture(value) { data.mdPreview = value.Clone() }) }
 
     fn MdUpdateId(self) u32 { cells.Read(self.cell, fn(data editorTabData) u32 { data.mdUpdateId }) }
 
@@ -122,9 +123,9 @@ struct EditorTab implements cells.Handle<EditorTab> {
 
     fn SetTsFolds(self, value cells.List<FoldRegion>) void { self.cell.Edit(fn(&data editorTabData) void capture(value) { data.tsFolds = value.Clone() }) }
 
-    fn CloseConfirmBar(self) Unported_Sit_InfoBar_ { cells.Read(self.cell, fn(data editorTabData) Unported_Sit_InfoBar_ { data.closeConfirmBar }) }
+    fn CloseConfirmBar(self) Option<sit.WidgetRef> { cells.Read(self.cell, fn(data editorTabData) Option<sit.WidgetRef> { data.closeConfirmBar }) }
 
-    fn SetCloseConfirmBar(self, value Unported_Sit_InfoBar_) void { self.cell.Edit(fn(&data editorTabData) void capture(value) { data.closeConfirmBar = value }) }
+    fn SetCloseConfirmBar(self, value Option<sit.WidgetRef>) void { self.cell.Edit(fn(&data editorTabData) void capture(value) { data.closeConfirmBar = value }) }
 
     fn LoadingKept(self) bool { cells.Read(self.cell, fn(data editorTabData) bool { data.loading }) }
 
@@ -168,7 +169,11 @@ struct EditorTab implements cells.Handle<EditorTab> {
 
     fn IsMarkdown(self) bool { cells.Read(self.cell, fn(data editorTabData) bool { data.isMarkdown }) }
 
-    fn SetIsMarkdown(self, value bool) void { self.cell.Edit(fn(&data editorTabData) void capture(value) { data.isMarkdown = value }) }
+    fn SetIsMarkdown(self, value bool) void {
+        if self.IsMarkdown() == value return
+        self.cell.Edit(fn(&data editorTabData) void capture(value) { data.isMarkdown = value })
+        self.EmitNotice("is-markdown")
+    }
 
     fn Lsp(self) LspDocument { cells.Read(self.cell, fn(data editorTabData) LspDocument { data.lsp.Clone() }) }
 
@@ -228,6 +233,18 @@ struct EditorTab implements cells.Handle<EditorTab> {
 
     fn ForgetOutlineChanged(self, id u64) void { cells.Read(self.cell, fn(data editorTabData) cells.Signal<EditorTab> { data.outlineChangedEvent.Clone() }).Disconnect(id) }
 
+    fn OnNotice(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data editorTabData) cells.Signal<String> { data.noticeEvent.Clone() }).Connect($handler) }
+
+    fn EmitNotice(self, property String) void { cells.Read(self.cell, fn(data editorTabData) cells.Signal<String> { data.noticeEvent.Clone() }).Emit(property) }
+
+    fn ForgetNotice(self, id u64) void { cells.Read(self.cell, fn(data editorTabData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id) }
+
+    /// Calls the handler each time this property is set.
+    fn OnNotify(self, name String, $handler fn() void) u64 {
+        const wanted = strings.Copy(name)
+        self.OnNotice(fn(property String) void capture($handler, $wanted) { if property == wanted { handler() } })
+    }
+
     fn DisconnectHandler(self, id u64) void {
         cells.Read(self.cell, fn(data editorTabData) cells.Signal<bool> { data.savedEvent.Clone() }).Disconnect(id)
         cells.Read(self.cell, fn(data editorTabData) cells.Signal<bool> { data.loadedEvent.Clone() }).Disconnect(id)
@@ -238,6 +255,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
         cells.Read(self.cell, fn(data editorTabData) cells.Signal<EditorTab> { data.closeDiscardEvent.Clone() }).Disconnect(id)
         cells.Read(self.cell, fn(data editorTabData) cells.Signal<EditorTab> { data.closeCancelEvent.Clone() }).Disconnect(id)
         cells.Read(self.cell, fn(data editorTabData) cells.Signal<EditorTab> { data.outlineChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data editorTabData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id)
     }
 
     fn Loading(self) bool {
@@ -249,7 +267,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
     }
 
     fn GetLanguageId(self) Option<String> {
-        return .Some(unported("editor_tab:27", "member GtkSource.Language.id of GtkSource.Language")) if !unported("editor_tab:27", "member Sit.TextBuffer.language of Sit.TextBuffer").IsNull() else .None
+        return SourceTextLanguage(self.Buffer())
     }
 
     fn GetBuffer(self) sit.TextBuffer {
@@ -284,51 +302,50 @@ struct EditorTab implements cells.Handle<EditorTab> {
 
     fn ShowCloseConfirmation(self) void {
         if !self.CloseConfirmBar().IsNone() return
-        self.SetCloseConfirmBar(.Some(unported("editor_tab:162", "new Sit.InfoBar (Sit.InfoBar)")))
-        unported("editor_tab:163", "assignment to Sit.InfoBar.message_type")
-        unported("editor_tab:164", "assignment to Sit.InfoBar.show_close_button")
         const lbl = sit.NewLabel(i18n.Fill1(i18n.Tr("Save changes to \"%s\"?"), values.Replaced(self.Title(), "• ", "")))
         lbl.SetXalign(0.0)
-        unported("editor_tab:167", "call Sit.InfoBar.add_child on Sit.InfoBar?")
-        unported("editor_tab:168", "call Sit.InfoBar.add_button on Sit.InfoBar?")
-        unported("editor_tab:169", "call Sit.InfoBar.add_button on Sit.InfoBar?")
-        unported("editor_tab:170", "call Sit.InfoBar.add_button on Sit.InfoBar?")
-        unported("editor_tab:171", "signal Sit.InfoBar.response")
-        self.base().Prepend(unported("editor_tab:172", "widget from Sit.InfoBar?"))
+        const owner = self.Clone()
+        self.SetCloseConfirmBar(.Some(NoticeWarning(lbl.AsWidget(), cells.TextsOf(["Save", "Discard", "Cancel"]), NewAnswerTaken(fn(answer i32) void capture($owner) {
+            owner.OnCloseConfirmResponse(answer)
+        }))))
+        self.base().Prepend(values.Must(self.CloseConfirmBar()))
     }
 
     fn HideCloseConfirmation(self) void {
         if self.CloseConfirmBar().IsNone() return
-        self.base().Remove(unported("editor_tab:177", "widget from Sit.InfoBar?"))
+        self.base().Remove(values.Must(self.CloseConfirmBar()))
         self.SetCloseConfirmBar(.None)
     }
 
     fn OnCloseConfirmResponse(self, id i32) void {
         self.HideCloseConfirmation()
-        if id == unported("editor_tab:184", "enum value Sit.ResponseType.YES") {
+        if id == 0 {
             self.EmitCloseSave(self)
         }
-        if id == unported("editor_tab:185", "enum value Sit.ResponseType.NO") {
+        if id == 1 {
             self.EmitCloseDiscard(self)
         }
-        if id != unported("editor_tab:184", "enum value Sit.ResponseType.YES") && id != unported("editor_tab:185", "enum value Sit.ResponseType.NO") {
+        if id != 0 && id != 1 {
             self.EmitCloseCancel(self)
         }
     }
 
     fn BindSettings(self) void {
-        unported("editor_tab:193", "call GLib.Settings.bind on GLib.Settings?")
-        unported("editor_tab:195", "call GLib.Settings.bind on GLib.Settings?")
-        unported("editor_tab:197", "call GLib.Settings.bind on GLib.Settings?")
-        unported("editor_tab:199", "call GLib.Settings.bind on GLib.Settings?")
-        unported("editor_tab:201", "call GLib.Settings.bind on GLib.Settings?")
-        unported("editor_tab:203", "call GLib.Settings.bind on GLib.Settings?")
+        self.ApplyViewSettings()
         self.UpdateWrapMode()
         self.UpdateColorScheme()
         self.UpdateFont()
         self.UpdateWhitespace()
         const owner = self.Clone()
         discard self.Settings().OnChanged("", fn(value1 String) void capture($owner) { discard owner.OnSettingsChanged(value1) })
+    }
+
+    fn ApplyViewSettings(self) void {
+        sinty.SourceViewFrom(self.View()).SetShowLineNumbers(self.Settings().GetBoolean("show-line-numbers"))
+        sinty.SourceViewFrom(self.View()).SetHighlightCurrentLine(self.Settings().GetBoolean("highlight-current-line"))
+        SourceTextRightMargin(self.View(), self.Settings().GetBoolean("show-right-margin"), values.IntOfU32(self.Settings().GetUint("right-margin-position")))
+        sinty.SourceViewFrom(self.View()).SetTabWidth(values.IntOfU32(self.Settings().GetUint("tab-width")))
+        sinty.SourceViewFrom(self.View()).SetInsertSpaces(self.Settings().GetBoolean("use-spaces"))
     }
 
     fn ApplyDefaults(self) void {
@@ -354,6 +371,9 @@ struct EditorTab implements cells.Handle<EditorTab> {
         if key == "auto-save" || key == "auto-save-interval" {
             self.SetupAutosave()
         }
+        if key == "show-line-numbers" || key == "highlight-current-line" || key == "show-right-margin" || key == "right-margin-position" || key == "tab-width" || key == "use-spaces" {
+            self.ApplyViewSettings()
+        }
     }
 
     fn UpdateWrapMode(self) void {
@@ -365,65 +385,8 @@ struct EditorTab implements cells.Handle<EditorTab> {
     }
 
     fn UpdateColorScheme(self) void {
-        const sm = unported("editor_tab:239", "function GtkSource.StyleSchemeManager.get_default")
         const id = self.Settings().GetString("color-scheme") if !self.Settings().IsNull() else "auto"
-        const sintyTheme = unported("editor_tab:244", "function Singularity.Core.TerminalThemes.get_by_id")
-        if !sintyTheme.IsNone() {
-            const schemeId = "sinty-" + id
-            self.EnsureSintyScheme(id, schemeId, sm)
-            const scheme = unported("editor_tab:248", "call GtkSource.StyleSchemeManager.get_scheme on GtkSource.StyleSchemeManager")
-            if !scheme.IsNone() {
-                unported("editor_tab:249", "call Sit.TextBuffer.set_style_scheme on Sit.TextBuffer")
-                return
-            }
-        }
-        const found = unported("editor_tab:253", "call GtkSource.StyleSchemeManager.get_scheme on GtkSource.StyleSchemeManager")
-        const scheme = found if !found.IsNone() else unported("editor_tab:254", "call GtkSource.StyleSchemeManager.get_scheme on GtkSource.StyleSchemeManager")
-        if !scheme.IsNone() {
-            unported("editor_tab:255", "call Sit.TextBuffer.set_style_scheme on Sit.TextBuffer")
-        }
-    }
-
-    fn EnsureSintyScheme(self, id String, schemeId String, sm Unported_GtkSource_StyleSchemeManager) void {
-        const dir = values.JoinPath([values.HomeDirectory(), ".local", "share", "gtksourceview-5", "styles"])
-        const path = values.JoinPath([strings.Copy(dir), schemeId + ".xml"])
-        const needsWrite = id == "auto" || !values.FileExists(path)
-        if !needsWrite return
-        const xml = unported("editor_tab:272", "function Singularity.Core.TerminalThemes.get_source_scheme_xml")
-        if xml == "" return
-        var failure Option<values.Fault> = .None
-        while true {
-            discard values.MakeDirectories(dir)
-            const done = values.WriteFile(path, values.OctetsOfText(xml)) else fault {
-                failure = .Some(fault)
-                break
-            }
-            discard done
-            const paths = unported("editor_tab:280", "call GtkSource.StyleSchemeManager.get_search_path on GtkSource.StyleSchemeManager").Copy()
-            var found = false
-            for p in paths.Items() {
-                if p == dir {
-                    found = true
-                    break
-                }
-            }
-            if !found {
-                const newPaths = values.TextsFilled(paths.Size() + 1, "")
-                newPaths.Set(0, strings.Copy(dir))
-                for i in range(0, paths.Size(), 1) {
-                    newPaths.Set(i + 1, paths.At(i))
-                }
-                unported("editor_tab:288", "call GtkSource.StyleSchemeManager.set_search_path on GtkSource.StyleSchemeManager")
-            }
-            unported("editor_tab:290", "call GtkSource.StyleSchemeManager.force_rescan on GtkSource.StyleSchemeManager")
-            break
-        }
-        match failure {
-            Some(e): {
-                values.Warn("Failed to write Singularity scheme '" + schemeId + "': " + e.Message)
-            }
-            None: {}
-        }
+        SourceTextSetScheme(self.Buffer(), id)
     }
 
     fn RefreshScheme(self) void {
@@ -452,14 +415,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
 
     fn UpdateWhitespace(self) void {
         if self.Settings().IsNull() return
-        const sd = unported("editor_tab:315", "call Sit.TextView.get_space_drawer on Sit.TextView")
-        const show = self.Settings().GetBoolean("show-whitespace")
-        if show {
-            unported("editor_tab:318", "call GtkSource.SpaceDrawer.set_types_for_locations on GtkSource.SpaceDrawer")
-            unported("editor_tab:321", "assignment to GtkSource.SpaceDrawer.enable_matrix")
-        } else {
-            unported("editor_tab:323", "assignment to GtkSource.SpaceDrawer.enable_matrix")
-        }
+        SourceTextShowSpaces(self.View(), self.Settings().GetBoolean("show-whitespace"))
     }
 
     fn SetupAutosave(self) void {
@@ -541,8 +497,12 @@ struct EditorTab implements cells.Handle<EditorTab> {
         if !self.File().IsNative() return true
         var failure Option<values.Fault> = .None
         while true {
-            const info = unported("editor_tab:400", "call GLib.File.query_info on GLib.File?")
-            return unported("editor_tab:401", "call GLib.FileInfo.get_size on GLib.FileInfo") > EditorTabSyncLoadLimit()
+            const got = platform.QueryInfo(self.File(), true) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const info = got.Clone()
+            return info.GetSize() > EditorTabSyncLoadLimit()
         }
         match failure {
             Some(e): {
@@ -559,7 +519,11 @@ struct EditorTab implements cells.Handle<EditorTab> {
         self.View().SetEditable(false)
         var failure Option<values.Fault> = .None
         while true {
-            const text = unported("editor_tab:412", "function Singularity.Async.run")
+            const got = ProgramsReadText(source) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const text = strings.Copy(got)
             if self.File().Same(source) {
                 self.ApplyLoaded(text)
             }
@@ -594,11 +558,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
 
     fn DetectLanguage(self) void {
         if self.File().IsNull() return
-        const lm = unported("editor_tab:445", "function GtkSource.LanguageManager.get_default")
-        const lang = unported("editor_tab:446", "call GtkSource.LanguageManager.guess_language on GtkSource.LanguageManager")
-        if !lang.IsNone() {
-            unported("editor_tab:447", "call Sit.TextBuffer.set_language on Sit.TextBuffer")
-        }
+        const lang = SourceTextChooseLanguage(self.Buffer(), cells.OrEmpty(self.File().GetBasename()))
         if !self.TsHighlighter().IsNull() {
             self.TsHighlighter().Detach()
             self.SetTsHighlighter(NoTsHighlighter())
@@ -619,7 +579,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
         } else {
             sinty.SetSourceBufferHighlighted(self.Buffer(), true)
         }
-        self.SetIsMarkdown(!lang.IsNone() && unported("editor_tab:478", "member GtkSource.Language.id of GtkSource.Language?") == "markdown" || strings.EndsWith(values.Down(cells.OrEmpty(self.File().GetBasename())), ".md") || strings.EndsWith(values.Down(cells.OrEmpty(self.File().GetBasename())), ".markdown"))
+        self.SetIsMarkdown(!lang.IsNone() && cells.IsText(lang, "markdown") || strings.EndsWith(values.Down(cells.OrEmpty(self.File().GetBasename())), ".md") || strings.EndsWith(values.Down(cells.OrEmpty(self.File().GetBasename())), ".markdown"))
         if self.IsMarkdown() {
             self.SetMdParser(NewParser())
             const owner = self.Clone()
@@ -627,25 +587,29 @@ struct EditorTab implements cells.Handle<EditorTab> {
         }
     }
 
-    fn StartLsp(self, lang Unported_GtkSource_Language_) void {
+    fn StartLsp(self, lang Option<String>) void {
         if !self.Lsp().IsNull() {
             self.Lsp().Detach()
             self.SetLsp(NoLspDocument())
         }
-        if lang.IsNone() || LspManagerGetDefault().SpecFor(.Some(unported("editor_tab:492", "member GtkSource.Language.id of GtkSource.Language?")), self.File()).IsNull() {
+        if lang.IsNone() || LspManagerGetDefault().SpecFor(lang, self.File()).IsNull() {
             self.EmitLspChanged(self)
             return
         }
-        self.SetLsp(NewLspDocument(self, unported("editor_tab:496", "member GtkSource.Language.id of GtkSource.Language?")))
+        self.SetLsp(NewLspDocument(self, cells.OrEmpty(lang)))
         const owner = self.Clone()
         discard self.Lsp().OnDiagnosticsChanged(fn() void capture($owner) {
             owner.EmitLspChanged(owner)
         })
         const owner2 = self.Clone()
         fibers.Start(fn() void capture($owner2) {
-            owner2.Lsp().Attach()
-            owner2.EmitLspChanged(owner2)
+            owner2.AttachLsp(owner2.Lsp())
         })
+    }
+
+    fn AttachLsp(self, started LspDocument) void {
+        started.Attach()
+        self.EmitLspChanged(self)
     }
 
     fn ToggleMdPreview(self) void {
@@ -662,18 +626,18 @@ struct EditorTab implements cells.Handle<EditorTab> {
     }
 
     fn ShowMdPreview(self) void {
-        if self.MdPreview().IsNone() {
-            self.SetMdPreview(.Some(unported("editor_tab:519", "new Sit.WebView (Sit.WebView)")))
-            unported("editor_tab:520", "assignment to Sit.Widget.hexpand")
-            unported("editor_tab:521", "assignment to Sit.Widget.vexpand")
-            unported("editor_tab:522", "call Sit.Widget.add_css_class on Sit.WebView?")
+        if self.MdPreview().IsNull() {
+            self.SetMdPreview(NewWebPage())
             const scroll = sit.NewScrolledWindow()
-            scroll.SetChild(unported("editor_tab:524", "widget from Sit.WebView?"))
+            scroll.SetChild(self.MdPreview().Root())
             discard self.ViewStack().AddNamed(scroll, "preview")
-            unported("editor_tab:526", "signal Sit.Widget.realize")
+            const owner = self.Clone()
+            discard self.MdPreview().Root().OnRealize(fn() void capture($owner) {
+                owner.UpdateMdPreview()
+            })
         }
         self.ViewStack().SetVisibleChildName("preview")
-        if unported("editor_tab:531", "call Sit.Widget.get_realized on Sit.WebView?") {
+        if self.MdPreview().Root().GetRealized() {
             self.UpdateMdPreview()
         }
     }
@@ -689,7 +653,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
     }
 
     fn UpdateMdPreview(self) void {
-        if self.MdPreview().IsNone() || !self.IsMarkdown() return
+        if self.MdPreview().IsNull() || !self.IsMarkdown() return
         if self.MdParser().IsNull() {
             self.SetMdParser(NewParser())
         }
@@ -711,17 +675,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
             }
             None: {}
         }
-        var failure2 Option<values.Fault> = .None
-        while true {
-            unported("editor_tab:559", "call WebKit.WebView.load_html on WebKit.WebView")
-            break
-        }
-        match failure2 {
-            Some(e): {
-                values.Warn("md load_html threw: " + e.Message)
-            }
-            None: {}
-        }
+        self.MdPreview().Show(cells.OrEmpty(html))
     }
 
     fn Save(self) void {
@@ -732,11 +686,15 @@ struct EditorTab implements cells.Handle<EditorTab> {
         if !self.Lsp().IsNull() && !self.Settings().IsNull() && self.Settings().GetBoolean("format-on-save") && self.Lsp().CanFormat() {
             const owner = self.Clone()
             fibers.Start(fn() void capture($owner) {
-                owner.Lsp().Format()
-                owner.WriteToDisk()
+                owner.FormatAndWrite()
             })
             return
         }
+        self.WriteToDisk()
+    }
+
+    fn FormatAndWrite(self) void {
+        self.Lsp().Format()
         self.WriteToDisk()
     }
 
@@ -761,9 +719,9 @@ struct EditorTab implements cells.Handle<EditorTab> {
                 self.Lsp().Saved()
             }
             self.EmitSaved()
-            const window = unported("editor_tab:591", "cast from Sit.Root? to Singularity.Widgets.Window?")
-            if !window.IsNone() {
-                CloudActionsSyncBack(values.Must(window), self.File())
+            const window = EditWindowOf(self.base().GetRoot())
+            if !window.IsNull() {
+                CloudActionsSyncBack(window.base().Window, self.File())
             }
             break
         }
@@ -820,10 +778,10 @@ struct EditorTab implements cells.Handle<EditorTab> {
         le = step.At
         const lineText = sit.TextBufferRangeText(self.Buffer(), ls, le, false)
         self.Buffer().BeginUserAction()
-        const added = "\n" + lineText
-        const offset = le.GetOffset()
-        sit.TextBufferInsertAt(self.Buffer(), le, added)
-        le = sit.TextBufferIterAtOffset(self.Buffer(), offset + cells.CharCount(added))
+        const offset = sit.TextIterOffset(le)
+        const inserted = "\n" + lineText
+        sit.TextBufferInsertAt(self.Buffer(), le, inserted)
+        le = sit.TextBufferIterAtOffset(self.Buffer(), offset + cells.CharCount(inserted))
         self.Buffer().EndUserAction()
     }
 
@@ -913,10 +871,10 @@ struct EditorTab implements cells.Handle<EditorTab> {
         be = sit.TextBufferIterAtOffset(self.Buffer(), offset)
         const step7 = sinty.TextBufferIterAtLine(self.Buffer(), lineB)
         bs = step7.At
-        const added = textA
-        const offset2 = bs.GetOffset()
-        sit.TextBufferInsertAt(self.Buffer(), bs, added)
-        bs = sit.TextBufferIterAtOffset(self.Buffer(), offset2 + cells.CharCount(added))
+        const offset2 = sit.TextIterOffset(bs)
+        const inserted = textA
+        sit.TextBufferInsertAt(self.Buffer(), bs, inserted)
+        bs = sit.TextBufferIterAtOffset(self.Buffer(), offset2 + cells.CharCount(inserted))
         const step8 = sinty.TextBufferIterAtLine(self.Buffer(), lineA)
         asValue = step8.At
         ae = asValue
@@ -928,10 +886,10 @@ struct EditorTab implements cells.Handle<EditorTab> {
         ae = sit.TextBufferIterAtOffset(self.Buffer(), offset3)
         const step10 = sinty.TextBufferIterAtLine(self.Buffer(), lineA)
         asValue = step10.At
-        const added2 = textB
-        const offset4 = asValue.GetOffset()
-        sit.TextBufferInsertAt(self.Buffer(), asValue, added2)
-        asValue = sit.TextBufferIterAtOffset(self.Buffer(), offset4 + cells.CharCount(added2))
+        const offset4 = sit.TextIterOffset(asValue)
+        const inserted2 = textB
+        sit.TextBufferInsertAt(self.Buffer(), asValue, inserted2)
+        asValue = sit.TextBufferIterAtOffset(self.Buffer(), offset4 + cells.CharCount(inserted2))
         self.Buffer().EndUserAction()
     }
 
@@ -991,27 +949,28 @@ struct EditorTab implements cells.Handle<EditorTab> {
                     ce = sit.TextBufferIterAtOffset(self.Buffer(), offset)
                 }
             } else {
-                const added = cells.OrEmpty(prefix)
-                const offset = li.GetOffset()
-                sit.TextBufferInsertAt(self.Buffer(), li, added)
-                li = sit.TextBufferIterAtOffset(self.Buffer(), offset + cells.CharCount(added))
+                const offset = sit.TextIterOffset(li)
+                const inserted = cells.OrEmpty(prefix)
+                sit.TextBufferInsertAt(self.Buffer(), li, inserted)
+                li = sit.TextBufferIterAtOffset(self.Buffer(), offset + cells.CharCount(inserted))
             }
         }
         self.Buffer().EndUserAction()
     }
 
     fn CommentPrefix(self) Option<String> {
-        const lang = unported("editor_tab:761", "call Sit.TextBuffer.get_language on Sit.TextBuffer")
+        const lang = SourceTextLanguage(self.Buffer())
         if lang.IsNone() return .Some("# ")
-        const subject = unported("editor_tab:763", "member GtkSource.Language.id of GtkSource.Language?")
-        if subject == "c" || subject == "cpp" || subject == "chdr" || subject == "java" || subject == "javascript" || subject == "typescript" || subject == "rust" || subject == "go" || subject == "vala" || subject == "swift" || subject == "kotlin" || subject == "csharp" || subject == "php" {
+        if cells.IsText(lang, "c") || cells.IsText(lang, "cpp") || cells.IsText(lang, "chdr") || cells.IsText(lang, "java") || cells.IsText(lang, "javascript") || cells.IsText(lang, "typescript") || cells.IsText(lang, "rust") || cells.IsText(lang, "go") || cells.IsText(lang, "vala") || cells.IsText(lang, "swift") || cells.IsText(lang, "kotlin") || cells.IsText(lang, "csharp") || cells.IsText(lang, "php") {
             return .Some("// ")
         }
-        if subject == "python" || subject == "ruby" || subject == "sh" || subject == "bash" || subject == "perl" || subject == "yaml" || subject == "cmake" || subject == "r" || subject == "julia" {
+        if cells.IsText(lang, "python") || cells.IsText(lang, "ruby") || cells.IsText(lang, "sh") || cells.IsText(lang, "bash") || cells.IsText(lang, "perl") || cells.IsText(lang, "yaml") || cells.IsText(lang, "cmake") || cells.IsText(lang, "r") || cells.IsText(lang, "julia") {
             return .Some("# ")
         }
-        if subject == "lua" || subject == "sql" || subject == "haskell" return .Some("-- ")
-        if subject == "lisp" || subject == "scheme" return .Some("; ")
+        if cells.IsText(lang, "lua") || cells.IsText(lang, "sql") || cells.IsText(lang, "haskell") {
+            return .Some("-- ")
+        }
+        if cells.IsText(lang, "lisp") || cells.IsText(lang, "scheme") return .Some("; ")
         return .Some("# ")
     }
 
@@ -1070,7 +1029,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
     }
 
     fn SetMinimapVisible(self, v bool) void {
-        unported("editor_tab:832", "assignment to Sit.Widget.visible")
+        ShapeShow(self.Minimap(), v)
     }
 
     fn AddToRecent(self) void {
@@ -1084,8 +1043,8 @@ struct EditorTab implements cells.Handle<EditorTab> {
             }
         }
         var result = cells.TextsOf([strings.Copy(uri)])
-        for r in upd.Items() {
-            result.Add(strings.Copy(r))
+        for r2 in upd.Items() {
+            result.Add(strings.Copy(r2))
         }
         if result.Size() > 10 {
             result = result.Slice(0, 10)
@@ -1097,13 +1056,16 @@ struct EditorTab implements cells.Handle<EditorTab> {
     fn InstallFoldShortcuts(self) void {
         if self.FoldShortcutsInstalled() return
         self.SetFoldShortcutsInstalled(true)
-        const sc = sit.NewShortcutController()
-        sc.SetScope(sit.ShortcutScope.Local)
-        self.View().AddController(sc)
-        const foldAction = unported("editor_tab:870", "new Sit.CallbackAction (Sit.CallbackAction)")
-        sc.AddShortcut(sit.NewShortcut(values.Must(unported("editor_tab:875", "function Sit.ShortcutTrigger.parse_string")), foldAction))
-        const unfoldAllAction = unported("editor_tab:878", "new Sit.CallbackAction (Sit.CallbackAction)")
-        sc.AddShortcut(sit.NewShortcut(values.Must(unported("editor_tab:883", "function Sit.ShortcutTrigger.parse_string")), unfoldAllAction))
+        const owner = self.Clone()
+        ShapeShortcut(self.View().AsWidget(), "<Control>minus", false, NewPlain(fn() void capture($owner) {
+            owner.FoldAtCursor()
+        }))
+        const owner2 = self.Clone()
+        ShapeShortcut(self.View().AsWidget(), "<Control>equal", false, NewPlain(fn() void capture($owner2) {
+            if !owner2.TsFolding().IsNull() {
+                owner2.TsFolding().UnfoldAll()
+            }
+        }))
     }
 
     fn FoldAtCursor(self) void {
@@ -1155,12 +1117,12 @@ fn NoEditorTab() EditorTab { EditorTab { native = .None cell = cells.NullCell<ed
 fn editorTabFields() editorTabData {
 
     editorTabData {
-        minimap = .None
+        minimap = sit.NoWidget()
         fontProvider = .None
         settings = appcore.NoSettings()
         autosaveId = 0
         viewStack = .None
-        mdPreview = .None
+        mdPreview = NoWebPage()
         mdUpdateId = 0
         mdParser = NoParser()
         tsHighlighter = NoTsHighlighter()
@@ -1189,6 +1151,7 @@ fn editorTabFields() editorTabData {
         closeDiscardEvent = cells.NewSignal<EditorTab>()
         closeCancelEvent = cells.NewSignal<EditorTab>()
         outlineChangedEvent = cells.NewSignal<EditorTab>()
+        noticeEvent = cells.NewSignal<String>()
     }
 }
 
@@ -1215,9 +1178,9 @@ fn NewEditorTab(file platform.File, settings appcore.Settings) EditorTab {
     scroll.SetHexpand(true)
     scroll.SetVexpand(true)
     made.SetBuffer(sit.NewTextBuffer(.None))
-    unported("editor_tab:92", "assignment to Sit.TextBuffer.highlight_matching_brackets")
-    made.SetView(sinty.NewSourceViewWithBuffer(made.Buffer()))
-    unported("editor_tab:95", "call GtkSource.Completion.add_provider on GtkSource.Completion")
+    SourceTextMatchBrackets(made.Buffer())
+    made.SetView(sinty.NewSourceViewWithBuffer(made.Buffer()).View)
+    SourceTextCompleteSnippets(made.View())
     made.View().SetMonospace(true)
     sinty.SourceViewFrom(made.View()).SetAutoIndent(true)
     sinty.SourceViewFrom(made.View()).SetSmartBackspace(true)
@@ -1240,11 +1203,11 @@ fn NewEditorTab(file platform.File, settings appcore.Settings) EditorTab {
         owner.RefreshTitle()
         owner.EmitStateChanged(owner)
     })
-    made.SetMinimap(unported("editor_tab:120", "new GtkSource.Map (GtkSource.Map)"))
-    unported("editor_tab:121", "call GtkSource.Map.set_view on GtkSource.Map")
-    unported("editor_tab:122", "assignment to Sit.Widget.width_request")
-    unported("editor_tab:123", "assignment to Sit.Widget.visible")
-    editorRow.Append(unported("editor_tab:124", "widget from GtkSource.Map"))
+    made.SetMinimap(SourceTextMinimap(made.View()))
+    const place = made.Minimap()
+    place.SetSizeRequest(120, place.GetSizeRequest()[1])
+    made.Minimap().SetVisible(false)
+    editorRow.Append(made.Minimap())
     discard made.ViewStack().AddNamed(editorRow, "editor")
     made.base().Append(made.ViewStack())
     made.SetFindBar(NewFindBar())
@@ -1255,7 +1218,7 @@ fn NewEditorTab(file platform.File, settings appcore.Settings) EditorTab {
     })
     made.base().Append(made.FindBar().base())
     made.SetFontProvider(sit.NewCssProvider())
-    made.View().AddStyleProvider(made.FontProvider(), unported("editor_tab:138", "constant Sit.STYLE_PROVIDER_PRIORITY_APPLICATION"))
+    made.View().AddStyleProvider(made.FontProvider(), 600)
     if !settings.IsNull() {
         made.BindSettings()
     } else {

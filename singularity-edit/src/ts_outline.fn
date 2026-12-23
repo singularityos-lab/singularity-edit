@@ -6,6 +6,7 @@ import sinty.values
 import sit
 import std.format
 import std.text as strings
+import treesitter
 
 enum OutlineKind {
     Function
@@ -153,161 +154,88 @@ fn NewOutlineEntry(kind OutlineKind, name String, line i32, startByte u32) Outli
     made
 }
 
-struct tsOutlineData {
-    made bool
-}
-
-struct TsOutline implements cells.Handle<TsOutline> {
-    cell cells.Cell<tsOutlineData>
-
-    fn Clone(self) TsOutline { TsOutline { cell = self.cell.Clone() } }
-
-    fn Same(self, other TsOutline) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
-}
-
-fn NoTsOutline() TsOutline { TsOutline { cell = cells.NullCell<tsOutlineData>() } }
-
-fn tsOutlineFields() tsOutlineData {
-
-    tsOutlineData {
-        made = true
-    }
-}
-
-fn freshTsOutline() TsOutline {
-
-    TsOutline { cell = cells.NewCell(tsOutlineFields()) }
-}
-
-fn NewTsOutline() TsOutline {
-    const made = freshTsOutline()
-    made
-}
-
 @threadlocal
-var tsOutlineTagsCacheKept cells.Map<String, Unported_TS_Query> = cells.NullMap<String, Unported_TS_Query>()
+var tsOutlineTags cells.Map<String, treesitter.Query> = cells.NullMap<String, treesitter.Query>()
 
-fn TsOutlineTagsCache() cells.Map<String, Unported_TS_Query> { tsOutlineTagsCacheKept.With(fn(value cells.Map<String, Unported_TS_Query>) cells.Map<String, Unported_TS_Query> { value.Clone() }) }
-
-fn SetTsOutlineTagsCache(fresh cells.Map<String, Unported_TS_Query>) void {
-    tsOutlineTagsCacheKept.Edit(fn(&value cells.Map<String, Unported_TS_Query>) void capture(fresh) { value = fresh.Clone() })
-}
-
-fn TsOutlineExtract(def TsLanguageDef, tree Unported_TS_Tree, bufferText String) cells.List<OutlineEntry> {
+/// Finds the definitions of a parsed text, in the order of their lines.
+fn TsOutlineExtract(def TsLanguageDef, tree treesitter.Tree, source String) cells.List<OutlineEntry> {
     const result = cells.Handles<OutlineEntry>()
-    const tagsQ = TsOutlineGetOrLoadTagsQuery(def)
-    if tagsQ.IsNone() return cells.Handles<OutlineEntry>()
-    const qc = unported("ts_outline:53", "new TS.QueryCursor (TS.QueryCursor)")
-    unported("ts_outline:54", "call TS.QueryCursor.exec on TS.QueryCursor")
-    var matchValue = unported("", "no empty value for TS.QueryMatch")
-    while unported("ts_outline:57", "call TS.QueryCursor.next_match on TS.QueryCursor") {
-        var nameText Option<String> = .None
+    const query = outlineTagsQuery(def) else { return result }
+    const cursor = treesitter.RunQuery(query, tree)
+    while cursor.NextMatch() {
+        var name Option<String> = .None
         var line = -1
-        var startB u32 = 0
+        var start u32 = 0
         var kind = OutlineKind.Other
-        var hasDef = false
-        var i u16 = 0
-        while i32.From(i) < i32.From(unported("ts_outline:64", "member TS.QueryMatch.capture_count of TS.QueryMatch")) {
-            const cap = unported("ts_outline:65", "member TS.QueryMatch.captures of TS.QueryMatch").At(i32.From(i))
-            var nlen u32 = 0
-            const cname = unported("ts_outline:67", "call TS.Query.capture_name_for_id on TS.Query?")
-            if false {
-                i = values.UshortOfI32(i32.From(i) + 1)
+        var defined = false
+        var index u32 = 0
+        while index < cursor.CaptureCount() {
+            const found = cursor.CaptureAt(index)
+            index += 1
+            const role = query.CaptureName(found.Index)
+            if role == "name" {
+                if found.StartByte < found.EndByte && values.IntOfU32(found.EndByte) <= cells.Length(source) {
+                    name = .Some(TsNodeText(found, source))
+                }
                 continue
             }
-            if cname == "name" {
-                const sb = unported("ts_outline:71", "call TS.Node.start_byte on TS.Node")
-                const eb = unported("ts_outline:72", "call TS.Node.end_byte on TS.Node")
-                if sb < eb && values.IntOfU32(eb) <= cells.Length(bufferText) {
-                    nameText = .Some(cells.Substring(values.TextFrom(values.OctetsOfText(bufferText), values.IntOfU32(sb)), 0, values.IntOfI64(i64.From(values.SubU32(eb, sb)))))
-                }
-            } else {
-                if strings.StartsWith(cname, "definition.") {
-                    hasDef = true
-                    const k = cells.Substring(cname, cells.Length("definition."), -1)
-                    kind = TsOutlineKindFromString(k)
-                    line = values.IntOfU32(unported("ts_outline:81", "member TS.Point.row of TS.Point"))
-                    startB = unported("ts_outline:82", "call TS.Node.start_byte on TS.Node")
-                } else {
-                    if strings.StartsWith(cname, "reference.") {
-                    }
-                }
-            }
-            i = values.UshortOfI32(i32.From(i) + 1)
+            if !strings.StartsWith(role, "definition.") continue
+            defined = true
+            kind = outlineKindNamed(cells.Substring(role, 11, -1))
+            line = values.IntOfU32(found.StartPoint.Row)
+            start = found.StartByte
         }
-        if hasDef && !nameText.IsNone() {
-            result.Add(NewOutlineEntry(kind, cells.OrEmpty(nameText), line, startB))
-        }
+        const known = name else { continue }
+        if defined { result.Add(NewOutlineEntry(kind, known, line, start)) }
     }
-    result.Sort(fn(a OutlineEntry, b OutlineEntry) i32 {
-        a.Line() - b.Line()
-    })
-    return unported("ts_outline:95", "call GLib.GenericArray.steal on GLib.GenericArray<Singularity.Apps.OutlineEntry>")
+    result.Sort(fn(left OutlineEntry, right OutlineEntry) i32 { left.Line() - right.Line() })
+    result
 }
 
-fn TsOutlineKindFromString(s String) OutlineKind {
-    if s == "function" return OutlineKind.Function
-    if s == "method" return OutlineKind.Method
-    if s == "class" return OutlineKind.Class
-    if s == "struct" return OutlineKind.Struct
-    if s == "interface" return OutlineKind.Interface
-    if s == "enum" return OutlineKind.Enum
-    if s == "module" return OutlineKind.Module
-    if s == "constant" return OutlineKind.Constant
-    if s == "macro" return OutlineKind.Macro
-    if s == "variable" return OutlineKind.Variable
-    if s == "type" return OutlineKind.Struct
-    return OutlineKind.Other
+fn outlineKindNamed(name String) OutlineKind {
+    if name == "function" return OutlineKind.Function
+    if name == "method" return OutlineKind.Method
+    if name == "class" return OutlineKind.Class
+    if name == "struct" return OutlineKind.Struct
+    if name == "interface" return OutlineKind.Interface
+    if name == "enum" return OutlineKind.Enum
+    if name == "module" return OutlineKind.Module
+    if name == "constant" return OutlineKind.Constant
+    if name == "macro" return OutlineKind.Macro
+    if name == "variable" return OutlineKind.Variable
+    if name == "type" return OutlineKind.Struct
+    OutlineKind.Other
 }
 
-fn TsOutlineGetOrLoadTagsQuery(def TsLanguageDef) Unported_TS_Query_ {
-    if TsOutlineTagsCache().IsNull() {
-        SetTsOutlineTagsCache(cells.TextMap<Unported_TS_Query>(fn(value Unported_TS_Query) Unported_TS_Query { value }))
+fn outlineTagsQuery(def TsLanguageDef) Option<treesitter.Query> {
+    var cache = tsOutlineTags.With(fn(kept cells.Map<String, treesitter.Query>) cells.Map<String, treesitter.Query> { kept.Clone() })
+    if cache.IsNull() {
+        cache = cells.TextMap<treesitter.Query>(fn(query treesitter.Query) treesitter.Query { query.Clone() })
+        tsOutlineTags.Edit(fn(&kept cells.Map<String, treesitter.Query>) void capture(cache) { kept = cache.Clone() })
     }
-    const q Unported_TS_Query_ = .Some(values.ValueOr<Unported_TS_Query>(TsOutlineTagsCache().Get(def.Name()), unported("", "no empty value for TS.Query")))
-    if !q.IsNone() return q
-    var roots = cells.Texts()
-    roots.Add(values.JoinPath([values.UserDataDirectory(), "singularity-edit", "queries"]))
-    for d in values.SystemDataDirectories().Items() {
-        roots.Add(values.JoinPath([strings.Copy(d), "singularity-edit", "queries"]))
+    match cache.Get(def.Name()) {
+        Some(known): { return .Some(known) }
+        None: {}
     }
-    roots.Add("/usr/share/singularity-edit/queries")
-    roots.Add("/usr/local/share/singularity-edit/queries")
-    for root in roots.Items() {
-        const p = values.JoinPath([strings.Copy(root), def.Name(), "tags.scm"])
-        if !values.FileExists(p) continue
-        var contents Option<String> = .None
-        var failure Option<values.Fault> = .None
-        while true {
-            const got = values.ReadFile(p) else fault {
-                failure = .Some(fault)
-                break
-            }
-            contents = .Some(got.Text())
-            break
-        }
-        match failure {
-            Some(e): {
-                values.Warn("ts: tags " + p + ": " + e.Message)
-                return .None
-            }
-            None: {}
-        }
-        var errOff u32 = 0
-        var errType = unported("ts_outline:140", "enum value TS.QueryError.None")
-        const built = unported("ts_outline:141", "new TS.Query (TS.Query)")
-        if !errType.Same(unported("ts_outline:144", "enum value TS.QueryError.None")) {
-            values.Warn("ts: tags " + p + " rejected at byte " + format.U32(errOff) + " (err " + format.I32(unported("ts_outline:146", "cast from TS.QueryError to int")) + ")")
+    for root in TsQueryRoots().Items() {
+        const path = values.JoinPath([root, def.Name(), "tags.scm"])
+        if !values.FileExists(path) continue
+        const read = values.ReadFile(path) else problem {
+            values.Warn("ts: tags " + path + ": " + problem.Message)
             return .None
         }
-        TsOutlineTagsCache().Set(def.Name(), built)
-        return .Some(values.ValueOr<Unported_TS_Query>(TsOutlineTagsCache().Get(def.Name()), unported("", "no empty value for TS.Query")))
+        match treesitter.NewQuery(def.Language(), read.Text()) {
+            Ok(query): {
+                cache.Set(def.Name(), query.Clone())
+                return .Some(query)
+            }
+            Err(problem): {
+                values.Warn("ts: tags " + path + " rejected at byte " + format.U32(problem.Offset) + " (err " + values.FormatLong(i64.From(problem.Code), "%d") + ")")
+                return .None
+            }
+        }
     }
-    return .None
+    .None
 }
 
 struct outlinePanelData {
@@ -469,7 +397,8 @@ fn NewOutlinePanel() OutlinePanel {
     made.Stack().SetTransitionDuration(120)
     made.Stack().SetHexpand(true)
     made.Stack().SetVexpand(true)
-    unported("ts_outline:206", "assignment to Sit.Widget.height_request")
+    const place = made.Stack()
+    place.SetSizeRequest(place.GetSizeRequest()[0], 180)
     made.SetEmptyLabel(sit.NewLabel(i18n.Tr("No symbols in this file")))
     made.EmptyLabel().AddCssClass("dim-label")
     made.EmptyLabel().SetValign(sit.Align.Center)

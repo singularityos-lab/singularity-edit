@@ -1,6 +1,7 @@
 package main
 
 import sinty.cells
+import sinty.i18n
 import sinty.values
 
 struct agentKeysData {
@@ -38,22 +39,6 @@ fn NewAgentKeys() AgentKeys {
     made
 }
 
-@threadlocal
-var agentKeysSchemaValueKept Unported_Secret_Schema_ = .None
-
-fn AgentKeysSchemaValue() Unported_Secret_Schema_ { agentKeysSchemaValueKept.With(fn(value Unported_Secret_Schema_) Unported_Secret_Schema_ { value }) }
-
-fn SetAgentKeysSchemaValue(fresh Unported_Secret_Schema_) void {
-    agentKeysSchemaValueKept.Edit(fn(&value Unported_Secret_Schema_) void capture(fresh) { value = fresh })
-}
-
-fn AgentKeysSchema() Unported_Secret_Schema {
-    if AgentKeysSchemaValue().IsNone() {
-        SetAgentKeysSchemaValue(.Some(unported("agents_agent_keys:8", "new Secret.Schema (Secret.Schema)")))
-    }
-    return values.Must(AgentKeysSchemaValue())
-}
-
 fn AgentKeysDefaultVariable(agent AgentEntry) String {
     if agent.KeyVariable() != "" return agent.KeyVariable()
     const subject = agent.IdValue()
@@ -65,26 +50,18 @@ fn AgentKeysDefaultVariable(agent AgentEntry) String {
 }
 
 fn AgentKeysLookup(agentId String) Option<String> {
-    var failure Option<values.Fault> = .None
-    while true {
-        return .Some(unported("agents_agent_keys:26", "function Secret.password_lookup"))
-    }
-    match failure {
-        Some(e): {
-            return .None
-        }
-        None: {}
-    }
-    panic("not reached")
+    return KeyVaultRead(agentId)
 }
 
 fn AgentKeysStore(agent AgentEntry, variable String, valueValue String) Result<bool, values.Fault> {
-    unported("agents_agent_keys:33", "function Secret.password_store")
+    const done = KeyVaultStore(agent.IdValue(), i18n.Fill1(i18n.Tr("Edit key for %s"), agent.Name()), variable + "=" + valueValue) else fault { return .Err(fault) }
+    discard done
     .Ok(true)
 }
 
 fn AgentKeysForget(agentId String) Result<bool, values.Fault> {
-    unported("agents_agent_keys:38", "function Secret.password_clear")
+    const done = KeyVaultForget(agentId) else fault { return .Err(fault) }
+    discard done
     .Ok(true)
 }
 

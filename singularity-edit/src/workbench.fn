@@ -72,7 +72,7 @@ fn NoPaletteAction() PaletteAction { PaletteAction { cell = cells.NullCell<palet
 
 fn NewPaletteAction($run fn() void) PaletteAction { PaletteAction { cell = cells.NewCell<paletteActionData>(paletteActionData { run = run }) } }
 
-fn runPaletteAction(action fn() void) void { action() }
+fn runPaletteAction(call fn() void) void { call() }
 
 struct workbenchViewData {
     id String
@@ -150,7 +150,7 @@ fn NewWorkbenchView(id String, title String, region WorkbenchRegion, widget sit.
 
 struct workbenchRegionHostData {
     header Option<sit.Box>
-    tabs Option<sinty.SidebarTabs>
+    tabs sinty.SidebarTabs
     singleTitle Option<sit.Label>
     stack Option<sit.Stack>
     inspector Option<sinty.InspectorPanel>
@@ -177,9 +177,9 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
 
     fn SetHeader(self, value sit.Box) void { self.cell.Edit(fn(&data workbenchRegionHostData) void capture(value) { data.header = .Some(value) }) }
 
-    fn Tabs(self) Option<sinty.SidebarTabs> { cells.Read(self.cell, fn(data workbenchRegionHostData) Option<sinty.SidebarTabs> { data.tabs }) }
+    fn Tabs(self) sinty.SidebarTabs { cells.Read(self.cell, fn(data workbenchRegionHostData) sinty.SidebarTabs { data.tabs.Clone() }) }
 
-    fn SetTabs(self, value Option<sinty.SidebarTabs>) void { self.cell.Edit(fn(&data workbenchRegionHostData) void capture(value) { data.tabs = value }) }
+    fn SetTabs(self, value sinty.SidebarTabs) void { self.cell.Edit(fn(&data workbenchRegionHostData) void capture(value) { data.tabs = value.Clone() }) }
 
     fn SingleTitle(self) sit.Label { cells.Read(self.cell, fn(data workbenchRegionHostData) sit.Label { values.Must(data.singleTitle) }) }
 
@@ -241,7 +241,7 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
             if self.Views().Size() == 1 {
                 values.Must(self.Inspector()).SetPage(viewValue.IdValue())
             }
-            unported("workbench:102", "assignment to Sit.Widget.visible")
+            ShapeShow(values.Must(self.Inspector()).Switcher, self.Views().Size() > 1)
             return
         }
         discard self.Stack().AddNamed(viewValue.WidgetValue(), viewValue.IdValue())
@@ -267,17 +267,17 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
             break
         }
         if !self.Inspector().IsNone() {
-            unported("workbench:118", "assignment to Sit.Widget.visible")
+            ShapeShow(values.Must(self.Inspector()).Switcher, self.Views().Size() > 1)
         } else {
             self.RebuildTabs()
         }
     }
 
     fn RebuildTabs(self) void {
-        if !self.Tabs().IsNone() {
+        if !self.Tabs().IsNull() {
             self.Header().Remove(values.Must(self.Tabs()))
         }
-        self.SetTabs(.None)
+        self.SetTabs(unported("", "no empty value for Singularity.Widgets.SidebarTabs?"))
         const many = self.Views().Size() > 1
         self.Header().SetVisible(many)
         self.SingleTitle().SetVisible(!many && self.Views().Size() == 1)
@@ -285,20 +285,20 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
             self.SingleTitle().SetLabel(self.Views().At(0).Title())
         }
         if !many return
-        self.SetTabs(.Some(sinty.NewSidebarTabs(.None)))
-        unported("workbench:131", "assignment to Sit.Widget.margin_bottom")
+        self.SetTabs(sinty.NewSidebarTabs(.None))
+        ShapeChips(self.Tabs(), 8 if self.Region() == WorkbenchRegion.Sidebar else 0)
         if self.Region() == WorkbenchRegion.Panel {
-            unported("workbench:133", "assignment to Sit.Box.homogeneous")
-            unported("workbench:134", "assignment to Sit.Widget.hexpand")
-            unported("workbench:135", "assignment to Sit.Widget.halign")
             self.SingleTitle().SetVisible(true)
             self.SingleTitle().SetLabel("")
         }
         for viewValue in self.Views().Items() {
-            unported("workbench:140", "call Singularity.Widgets.BubbleSwitcher.add_option on Singularity.Widgets.SidebarTabs?")
+            values.Must(self.Tabs()).Switcher.AddOption(viewValue.IdValue(), viewValue.Title())
         }
-        unported("workbench:141", "call Singularity.Widgets.BubbleSwitcher.set_active on Singularity.Widgets.SidebarTabs?")
-        unported("workbench:142", "signal Singularity.Widgets.BubbleSwitcher.selected")
+        values.Must(self.Tabs()).Switcher.SetActive(self.Stack().GetVisibleChildName())
+        const owner = self.Clone()
+        discard values.Must(self.Tabs()).Switcher.OnSelected(fn(name String) void capture($owner) {
+            owner.Stack().SetVisibleChildName(name)
+        })
         self.Header().Prepend(values.Must(self.Tabs()))
     }
 
@@ -309,8 +309,8 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
         }
         if self.Stack().GetChildByName(id).IsNone() return
         self.Stack().SetVisibleChildName(id)
-        if !self.Tabs().IsNone() {
-            unported("workbench:153", "call Singularity.Widgets.BubbleSwitcher.set_active on Singularity.Widgets.SidebarTabs?")
+        if !self.Tabs().IsNull() {
+            values.Must(self.Tabs()).Switcher.SetActive(id)
         }
     }
 }
@@ -321,7 +321,7 @@ fn workbenchRegionHostFields() workbenchRegionHostData {
 
     workbenchRegionHostData {
         header = .None
-        tabs = .None
+        tabs = unported("", "no empty value for Singularity.Widgets.SidebarTabs?")
         singleTitle = .None
         stack = .None
         inspector = .None
@@ -344,14 +344,14 @@ fn NewWorkbenchRegionHost(region WorkbenchRegion) WorkbenchRegionHost {
     made.base().AddCssClass("edit-region")
     made.base().AddCssClass(made.RegionClass())
     if made.Region() == WorkbenchRegion.Inspector {
-        made.SetInspector(.Some(unported("workbench:52", "NewInspectorPanel wants width i32, insetHeader bool")))
+        made.SetInspector(.Some(sinty.NewInspectorPanel(360, false)))
         values.Must(made.Inspector()).Widget.SetVexpand(true)
         const owner = made.Clone()
         discard values.Must(made.Inspector()).OnPageChosen(fn(name String) void capture($owner) {
             values.Must(owner.Inspector()).SetPage(name)
         })
         made.base().Append(values.Must(made.Inspector()).Widget)
-        return
+        return made
     }
     made.SetHeader(sit.NewBox(sit.Orientation.Horizontal, 6))
     made.Header().AddCssClass("edit-region-header")
@@ -682,7 +682,8 @@ fn NewWorkbench() Workbench {
         owner.InspectorRevealer().SetRevealChild(false)
     })
     made.Panel().base().SetVexpand(false)
-    unported("workbench:220", "assignment to Sit.Widget.height_request")
+    const place = made.Panel().base()
+    place.SetSizeRequest(place.GetSizeRequest()[0], 210)
     made.SetPanelRevealer(sit.NewRevealer())
     made.PanelRevealer().SetVexpand(false)
     made.PanelRevealer().SetTransitionType(sit.RevealerTransitionType.SlideUp)

@@ -1,0 +1,267 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.values
+import sit
+import std.text as strings
+import texts
+
+/// Gives the line marks of a category their icon and tooltip.
+fn LineMarksDefine(target sit.TextView, category String, icon String, priority i32, note LineNote) void {
+    const source = sinty.SourceViewFrom(target)
+    sinty.SetSourceLineMarks(source, true)
+    if note.IsNull() {
+        sinty.SetSourceMarkIcon(source, category, icon, priority, .None)
+        return
+    }
+    const held = note.Clone()
+    sinty.SetSourceMarkIcon(source, category, icon, priority, .Some(fn(line i32) String capture($held) {
+        cells.OrEmpty(held.Call(line))
+    }))
+}
+
+/// Marks a line.
+fn LineMarksAdd(buffer sit.TextBuffer, category String, line i32) void {
+    sinty.AddSourceMark(buffer, category, sinty.TextBufferIterAtLine(buffer, line).At)
+}
+
+/// Removes every mark of a category.
+fn LineMarksRemove(buffer sit.TextBuffer, category String) void {
+    sinty.RemoveSourceMarks(buffer, sit.TextBufferStartIter(buffer), sit.TextBufferEndIter(buffer), category)
+}
+
+/// Removes the marks of a category on a line.
+fn LineMarksRemoveLine(buffer sit.TextBuffer, category String, line i32) void {
+    const start = sinty.TextBufferIterAtLine(buffer, line).At
+    const end = if sit.TextIterEndsLine(start) { start } else { sit.TextIterForwardToLineEnd(start).At }
+    sinty.RemoveSourceMarks(buffer, start, end, category)
+}
+
+/// Returns the lines with a mark of a category.
+fn LineMarksLines(buffer sit.TextBuffer, category String) cells.List<i32> {
+    const lines = cells.Ints()
+    sinty.SourceMarkLines(buffer, category).Each(fn(_ i32, line i32) void capture(lines) { lines.Add(line) })
+    lines
+}
+
+/// Runs a call when the primary button is pressed on the marks beside a line.
+fn LineMarksOnActivated(target sit.TextView, run LineTaken) void {
+    const held = run.Clone()
+    sinty.OnSourceMarkActivated(sinty.SourceViewFrom(target), fn(line i32, button u32) void capture($held) {
+        if button == 1 { held.Call(line) }
+    })
+}
+
+/// Returns the id of the language of a text, or nothing for plain text.
+fn SourceTextLanguage(buffer sit.TextBuffer) Option<String> {
+    const id = sinty.SourceBufferLanguage(buffer)
+    if id == "" return .None
+    .Some(id)
+}
+
+/// Returns the name of the language of a text for people.
+fn SourceTextLanguageName(buffer sit.TextBuffer) Option<String> {
+    const id = sinty.SourceBufferLanguage(buffer)
+    if id == "" return .None
+    const catalog = sinty.SourceLanguages()
+    const at = catalog.Find(id)
+    if at < 0 return .Some(id)
+    .Some(catalog.NameAt(at))
+}
+
+/// Picks the language that fits a file name and returns its id.
+fn SourceTextChooseLanguage(buffer sit.TextBuffer, name String) Option<String> {
+    const id = sinty.SetSourceBufferLanguageForFile(buffer, name)
+    if id == "" return .None
+    .Some(id)
+}
+
+/// Highlights the bracket that matches the one at the cursor.
+fn SourceTextMatchBrackets(target sit.TextView) void { sinty.SetSourceMatchingBrackets(sinty.SourceViewFrom(target), true) }
+
+/// Offers the snippets of the language while typing.
+fn SourceTextCompleteSnippets(target sit.TextView) void { sinty.AddSourceSnippetCompletion(sinty.SourceViewFrom(target)) }
+
+/// Colours a text with a terminal theme, a style scheme, or the classic scheme when neither has the id.
+fn SourceTextSetScheme(buffer sit.TextBuffer, id String) void {
+    const theme = sinty.SourceSchemeXml(id)
+    if theme != "" {
+        sinty.SetSourceBufferStyleSchemeXml(buffer, theme)
+        return
+    }
+    match sinty.SourceStyleSchemeById(id) {
+        Some(_): sinty.SetSourceBufferStyleScheme(buffer, id)
+        None: sinty.SetSourceBufferStyleScheme(buffer, "classic")
+    }
+}
+
+/// Draws the spaces and tabs of a text.
+fn SourceTextShowSpaces(target sit.TextView, shown bool) void { sinty.SetSourceSpacesVisible(sinty.SourceViewFrom(target), shown) }
+
+/// Draws the right margin at a column.
+fn SourceTextRightMargin(target sit.TextView, shown bool, column i32) void {
+    const source = sinty.SourceViewFrom(target)
+    sinty.SetSourceRightMarginVisible(source, shown)
+    sinty.SetSourceRightMargin(source, column)
+}
+
+/// Adds text with a tag at the end of a buffer.
+fn SourceTextInsertTagged(buffer sit.TextBuffer, added String, tag String) void {
+    const offset = sit.TextIterOffset(sit.TextBufferEndIter(buffer))
+    sit.TextBufferInsertAt(buffer, sit.TextBufferEndIter(buffer), added)
+    sit.TextBufferApplyTagByName(buffer, tag, sit.TextBufferIterAtOffset(buffer, offset), sit.TextBufferEndIter(buffer))
+}
+
+/// Finds the place of a text under a point; false when there is no text.
+fn SourceTextPlaceAt(target sit.TextView, x i32, y i32, &place sit.TextIter) bool {
+    const found = sit.TextViewIterAtLocation(target, x, y) else { return false }
+    place = found
+    true
+}
+
+/// Goes to the next place where any tag starts or ends.
+fn SourceTextToTagChange(from sit.TextIter, &place sit.TextIter) bool {
+    const found = sit.TextIterForwardToAnyTagToggle(from) else {
+        place = from
+        return false
+    }
+    place = found
+    true
+}
+
+/// The small picture of a text, hidden at first.
+fn SourceTextMinimap(target sit.TextView) sit.WidgetRef {
+    const map = sinty.NewSourceMap(sinty.SourceViewFrom(target))
+    const root = map.Root.AsWidget()
+    const size = root.GetSizeRequest()
+    root.SetSizeRequest(120, size[1])
+    root.SetVisible(false)
+    discard sinty.OnSourceStyleScheme(target.GetBuffer(), fn() void capture(map) { map.Restyle() })
+    root
+}
+
+fn dataFolders(leaf String) texts.List {
+    var folders = texts.NewList()
+    folders.Append(values.JoinPath([values.UserDataDirectory(), "singularity-edit", strings.Copy(leaf)]))
+    for folder in values.SystemDataDirectories().Items() {
+        folders.Append(values.JoinPath([folder, "singularity-edit", strings.Copy(leaf)]))
+    }
+    folders
+}
+
+/// Adds the language definitions and snippets of the editor before those of the system.
+fn SourceTextSetupFolders() void {
+    var languages = dataFolders("language-specs")
+    const known = sinty.SourceLanguageFolders()
+    for index in range(0, known.Len(), 1) { languages.Append(strings.Copy(known.At(index))) }
+    sinty.SetSourceLanguageFolders(languages)
+    var snippets = dataFolders("snippets")
+    const others = sinty.SourceSnippetFolders()
+    for index in range(0, others.Len(), 1) { snippets.Append(strings.Copy(others.At(index))) }
+    sinty.SetSourceSnippetFolders(snippets)
+}
+
+/// Runs a call when what can be undone, redone or copied changes.
+fn SourceTextOnEdits(buffer sit.TextBuffer, run Plain) u64 {
+    const undo = run.Clone()
+    const selected = run.Clone()
+    const history = buffer.OnUndoStateChanged(fn() void capture($undo) { undo.Call() })
+    const selection = buffer.OnMarkSet(fn(_place sit.TextIter, _mark sit.TextMark) void capture($selected) { selected.Call() })
+    KeepHandlers(history, selection)
+}
+
+struct textSearchData {
+    search sinty.SourceSearch
+
+    fn drop(&self) void { self.search.Close() }
+}
+
+/// Finds and replaces in one text, with every match highlighted.
+struct TextSearch implements cells.Handle<TextSearch> {
+    cell cells.Cell<textSearchData>
+
+    fn Clone(self) TextSearch { TextSearch { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextSearch) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    /// Sets what is searched and how.
+    fn Options(self, wanted String, matchCase bool, words bool, pattern bool, around bool) void {
+        self.cell.With(fn(data textSearchData) void capture(wanted, matchCase, words, pattern, around) {
+            data.search.SetSettings(sinty.SourceSearchSettings {
+                Text = strings.Copy(wanted)
+                CaseSensitive = matchCase
+                WholeWords = words
+                Regex = pattern
+                Wrap = around
+            })
+        })
+    }
+
+    /// Counts the matches.
+    fn Count(self) i32 { cells.Read(self.cell, fn(data textSearchData) i32 { data.search.Count() }) }
+
+    /// Finds the next match from a place.
+    fn Forward(self, from sit.TextIter, &start sit.TextIter, &end sit.TextIter) bool {
+        const found = cells.Read(self.cell, fn(data textSearchData) Option<sinty.SourceMatch> capture(from) { data.search.Forward(from) }) else {
+            return false
+        }
+        start = found.Start
+        end = found.End
+        true
+    }
+
+    /// Finds the match before a place.
+    fn Backward(self, from sit.TextIter, &start sit.TextIter, &end sit.TextIter) bool {
+        const found = cells.Read(self.cell, fn(data textSearchData) Option<sinty.SourceMatch> capture(from) { data.search.Backward(from) }) else {
+            return false
+        }
+        start = found.Start
+        end = found.End
+        true
+    }
+
+    /// Replaces one match.
+    fn Replace(self, start sit.TextIter, end sit.TextIter, replacement String) Result<bool, values.Fault> {
+        const done = cells.Read(self.cell, fn(data textSearchData) Result<bool, String> capture(start, end, replacement) {
+            match data.search.Replace(start, end, replacement) {
+                Ok(changed): .Ok(changed)
+                Err(problem): .Err(strings.Copy(problem.Message))
+            }
+        })
+        match done {
+            Ok(changed): .Ok(changed)
+            Err(message): .Err(values.NewFault("GLib.RegexError.REPLACE", message))
+        }
+    }
+
+    /// Replaces every match and returns how many there were.
+    fn ReplaceAll(self, replacement String) Result<u32, values.Fault> {
+        const done = cells.Read(self.cell, fn(data textSearchData) Result<i32, String> capture(replacement) {
+            match data.search.ReplaceAll(replacement) {
+                Ok(count): .Ok(count)
+                Err(problem): .Err(strings.Copy(problem.Message))
+            }
+        })
+        match done {
+            Ok(count): .Ok(values.UintOfI32(count))
+            Err(message): .Err(values.NewFault("GLib.RegexError.REPLACE", message))
+        }
+    }
+}
+
+fn NoTextSearch() TextSearch { TextSearch { cell = cells.NullCell<textSearchData>() } }
+
+/// Searches a text.
+fn NewTextSearch(buffer sit.TextBuffer) TextSearch {
+    const search = sinty.NewSourceSearch(buffer, sinty.SourceSearchSettings {
+        Text = ""
+        CaseSensitive = false
+        WholeWords = false
+        Regex = false
+        Wrap = true
+    })
+    TextSearch { cell = cells.NewCell<textSearchData>(textSearchData { search = search }) }
+}

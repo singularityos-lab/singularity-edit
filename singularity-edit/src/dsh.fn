@@ -99,7 +99,7 @@ struct Dsh implements cells.Handle<Dsh> {
                 break
             }
             const plain = strings.Copy(got)
-            if !unported("dsh:78", "in on string") return plain
+            if !strings.Contains(plain, "\\/") return plain
             const got2 = self.EscapedPattern().ReplaceLiteral(plain, 0, values.Replaced(self.HostRoot(), "/", "\\/")) else fault {
                 failure = .Some(fault)
                 break
@@ -139,24 +139,7 @@ struct Dsh implements cells.Handle<Dsh> {
 
     fn HasProgram(self, name String) bool {
         if self.Programs().Has(name) return values.ValueOr<bool>(self.Programs().Get(name), false)
-        var found = false
-        var failure Option<values.Fault> = .None
-        while true {
-            var status = 0
-            unported("dsh:106", "function GLib.Process.spawn_sync")
-            found = unported("dsh:108", "function GLib.Process.if_exited") && unported("dsh:108", "function GLib.Process.exit_status") == 0
-            break
-        }
-        match failure {
-            Some(raised): {
-                if raised.Matches("GLib.SpawnError") {
-                    const e = raised.Clone()
-                    found = false
-                } else {
-                }
-            }
-            None: {}
-        }
+        const found = ProgramsStatus(cells.TextsOf([self.Program(), "-c", "command -v " + DshQuote(name)])) == 0
         self.Programs().Set(name, found)
         return found
     }
@@ -214,10 +197,10 @@ fn DshGetDefault() Dsh {
     SetDshProbed(true)
     var root = values.EnvironmentText("SINGULARITY_EDIT_DSH_ROOT")
     if root.IsNone() {
-        if !unported("dsh:38", "function Singularity.Runtime.is_sinty_os") return NoDsh()
+        if !ProgramsOnSinty() return NoDsh()
         root = .Some(values.JoinPath([values.HomeDirectory(), ".local", "share", "ush", "layers", "persistent", "dev-home"]))
     }
-    const program = unported("dsh:41", "function GLib.Environment.find_program_in_path")
+    const program = ProgramsFind(cells.Or(values.EnvironmentText("SINGULARITY_EDIT_DSH"), "dsh"))
     if program.IsNone() || !values.IsDirectory(cells.OrEmpty(root)) return NoDsh()
     SetDshInstance(NewDsh(cells.OrEmpty(program), cells.OrEmpty(root), values.HomeDirectory()))
     return DshInstance()

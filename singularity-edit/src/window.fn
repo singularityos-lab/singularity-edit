@@ -12,13 +12,64 @@ import sit
 import std.format
 import std.text as strings
 
+struct tabLinksData {
+    stateValue u64
+    cursor u64
+    server u64
+}
+
+struct TabLinks implements cells.Handle<TabLinks> {
+    cell cells.Cell<tabLinksData>
+
+    fn Clone(self) TabLinks { TabLinks { cell = self.cell.Clone() } }
+
+    fn Same(self, other TabLinks) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn State(self) u64 { cells.Read(self.cell, fn(data tabLinksData) u64 { data.stateValue }) }
+
+    fn SetState(self, value u64) void { self.cell.Edit(fn(&data tabLinksData) void capture(value) { data.stateValue = value }) }
+
+    fn Cursor(self) u64 { cells.Read(self.cell, fn(data tabLinksData) u64 { data.cursor }) }
+
+    fn SetCursor(self, value u64) void { self.cell.Edit(fn(&data tabLinksData) void capture(value) { data.cursor = value }) }
+
+    fn Server(self) u64 { cells.Read(self.cell, fn(data tabLinksData) u64 { data.server }) }
+
+    fn SetServer(self, value u64) void { self.cell.Edit(fn(&data tabLinksData) void capture(value) { data.server = value }) }
+}
+
+fn NoTabLinks() TabLinks { TabLinks { cell = cells.NullCell<tabLinksData>() } }
+
+fn tabLinksFields() tabLinksData {
+
+    tabLinksData {
+        stateValue = 0
+        cursor = 0
+        server = 0
+    }
+}
+
+fn freshTabLinks() TabLinks {
+
+    TabLinks { cell = cells.NewCell(tabLinksFields()) }
+}
+
+fn NewTabLinks() TabLinks {
+    const made = freshTabLinks()
+    made
+}
+
 struct weakEditWindow {
-    base sinty.AppWindow
+    native Option<sinty.AppWindow>
     cell cells.Weak<editWindowData>
 
-    fn Clone(self) weakEditWindow { weakEditWindow { base = self.base cell = self.cell.Clone() } }
+    fn Clone(self) weakEditWindow { weakEditWindow { native = self.native cell = self.cell.Clone() } }
 
-    fn Get(self) EditWindow { EditWindow { base = self.base cell = self.cell.Get() } }
+    fn Get(self) EditWindow { EditWindow { native = self.native cell = self.cell.Get() } }
 }
 
 struct editWindowData {
@@ -44,7 +95,7 @@ struct editWindowData {
     outlineTabHandler u64
     outlineObservedTab EditorTab
     rootOverlay Option<sit.Overlay>
-    palette sinty.CommandPalette
+    palette Option<sinty.CommandPalette>
     editorBox Option<sit.Box>
     bubbleBar Option<sinty.HoverControls>
     tabChips Option<sinty.ChipBar>
@@ -54,7 +105,8 @@ struct editWindowData {
     chipCounter u32
     suppressChipSync bool
     sessionOwner bool
-    tabContainer sinty.TabContainer
+    tabLinks cells.Map<EditorTab, TabLinks>
+    tabContainer Option<sinty.TabContainer>
     workbench Workbench
     debugStripRevealer Option<sit.Revealer>
     debug DebugController
@@ -65,10 +117,10 @@ struct editWindowData {
 }
 
 struct EditWindow implements cells.Handle<EditWindow> {
-    base sinty.AppWindow
+    native Option<sinty.AppWindow>
     cell cells.Cell<editWindowData>
 
-    fn Clone(self) EditWindow { EditWindow { base = self.base cell = self.cell.Clone() } }
+    fn Clone(self) EditWindow { EditWindow { native = self.native cell = self.cell.Clone() } }
 
     fn Same(self, other EditWindow) bool { self.cell.Same(other.cell) }
 
@@ -76,7 +128,9 @@ struct EditWindow implements cells.Handle<EditWindow> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Weak(self) weakEditWindow { weakEditWindow { base = self.base cell = self.cell.Weak() } }
+    fn base(self) sinty.AppWindow { values.Must(self.native) }
+
+    fn Weak(self) weakEditWindow { weakEditWindow { native = self.native cell = self.cell.Weak() } }
 
     fn Problems(self) ProblemsView { cells.Read(self.cell, fn(data editWindowData) ProblemsView { data.problems.Clone() }) }
 
@@ -166,9 +220,9 @@ struct EditWindow implements cells.Handle<EditWindow> {
 
     fn SetRootOverlay(self, value sit.Overlay) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.rootOverlay = .Some(value) }) }
 
-    fn Palette(self) sinty.CommandPalette { cells.Read(self.cell, fn(data editWindowData) sinty.CommandPalette { data.palette }) }
+    fn Palette(self) sinty.CommandPalette { cells.Read(self.cell, fn(data editWindowData) sinty.CommandPalette { values.Must(data.palette) }) }
 
-    fn SetPalette(self, value sinty.CommandPalette) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.palette = value }) }
+    fn SetPalette(self, value sinty.CommandPalette) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.palette = .Some(value) }) }
 
     fn EditorBox(self) sit.Box { cells.Read(self.cell, fn(data editWindowData) sit.Box { values.Must(data.editorBox) }) }
 
@@ -206,9 +260,13 @@ struct EditWindow implements cells.Handle<EditWindow> {
 
     fn SetSessionOwner(self, value bool) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.sessionOwner = value }) }
 
-    fn TabContainer(self) sinty.TabContainer { cells.Read(self.cell, fn(data editWindowData) sinty.TabContainer { data.tabContainer }) }
+    fn TabLinks(self) cells.Map<EditorTab, TabLinks> { cells.Read(self.cell, fn(data editWindowData) cells.Map<EditorTab, TabLinks> { data.tabLinks.Clone() }) }
 
-    fn SetTabContainer(self, value sinty.TabContainer) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.tabContainer = value }) }
+    fn SetTabLinks(self, value cells.Map<EditorTab, TabLinks>) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.tabLinks = value.Clone() }) }
+
+    fn TabContainer(self) sinty.TabContainer { cells.Read(self.cell, fn(data editWindowData) sinty.TabContainer { values.Must(data.tabContainer) }) }
+
+    fn SetTabContainer(self, value sinty.TabContainer) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.tabContainer = .Some(value) }) }
 
     fn Workbench(self) Workbench { cells.Read(self.cell, fn(data editWindowData) Workbench { data.workbench.Clone() }) }
 
@@ -274,11 +332,11 @@ struct EditWindow implements cells.Handle<EditWindow> {
     }
 
     fn BuildUi(self) void {
-        self.base.SetTitle(i18n.Tr("Edit"))
-        self.base.Window.SetDefaultSize(1100, 700)
+        self.base().SetTitle(i18n.Tr("Edit"))
+        self.base().Window.SetDefaultSize(1100, 700)
         self.RootStack().SetTransitionDuration(180)
         const wp = sinty.NewWelcomePage("", "", "")
-        unported("window:97", "assignment to Singularity.Widgets.WelcomePage.app_icon_name")
+        ShapeAppIcon(wp, "dev.sinty.edit")
         wp.SetTitle(i18n.Tr("Edit"))
         wp.SetSubtitle(i18n.Tr("No file open"))
         const owner = self.Clone()
@@ -306,8 +364,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
         self.EditorBox().SetHexpand(true)
         self.EditorBox().SetVexpand(true)
         self.SetTabContainer(sinty.NewTabContainer())
-        unported("window:135", "assignment to Sit.Widget.hexpand")
-        unported("window:136", "assignment to Sit.Widget.vexpand")
+        ShapeFill(self.TabContainer().AsWidget())
         self.EditorBox().Append(self.TabContainer())
         self.SetOutlinePanel(NewOutlinePanel())
         const owner4 = self.Clone()
@@ -367,19 +424,28 @@ struct EditWindow implements cells.Handle<EditWindow> {
         self.PeopleBtn().SetChild(peopleBox)
         self.PeopleBtn().SetVisible(false)
         const peoplePop = sit.NewPopover()
-        unported("window:195", "signal Sit.Widget.show")
+        const owner8 = self.Clone()
+        ShapeOnShow(peoplePop, NewPlain(fn() void capture($owner8, peoplePop) {
+            owner8.FillPeople(peoplePop)
+        }))
         self.PeopleBtn().SetPopover(peoplePop)
         discard self.Workbench().AddStatusItem(self.PeopleBtn().AsWidget(), StatusAlign.End, .Some(i18n.Tr("People")))
-        const owner8 = self.Clone()
-        discard EditCollabGetDefault().OnChanged(fn() void capture($owner8) {
-            owner8.SyncPeople()
+        const owner9 = self.Clone()
+        discard EditCollabGetDefault().OnChanged(fn() void capture($owner9) {
+            owner9.SyncPeople()
         })
         self.SetStatusbar(NewStatusBar())
         self.Statusbar().AttachItems(self.Workbench().StatusStart(), self.Workbench().StatusEnd())
-        const owner9 = self.Clone()
-        discard self.Statusbar().OnOutlineToggled(fn() void capture($owner9) { discard owner9.OnOutlineToggled() })
+        const owner10 = self.Clone()
+        discard self.Statusbar().OnOutlineToggled(fn() void capture($owner10) { discard owner10.OnOutlineToggled() })
         if !self.Settings().IsNull() {
-            unported("window:204", "call GLib.Settings.bind on GLib.Settings?")
+            self.Statusbar().base().SetVisible(self.Settings().GetBoolean("show-statusbar"))
+            const owner11 = self.Clone()
+            discard self.Settings().OnChanged("", fn(k String) void capture($owner11) {
+                if k == "show-statusbar" {
+                    owner11.Statusbar().base().SetVisible(owner11.Settings().GetBoolean("show-statusbar"))
+                }
+            })
         }
         self.EditorBox().Append(self.Statusbar().base())
         self.SetDebugStripRevealer(sit.NewRevealer())
@@ -392,64 +458,64 @@ struct EditWindow implements cells.Handle<EditWindow> {
         discard self.RootStack().AddNamed(workspace, "editor")
         self.RootStack().SetVisibleChildName("welcome")
         self.SetPalette(sinty.NewCommandPalette())
-        const owner10 = self.Clone()
-        discard self.Palette().OnCloseRequested(fn() void capture($owner10) { discard owner10.HidePalette() })
-        self.RootOverlay().AddOverlay(self.Palette().Root)
-        self.base.SetContent(self.RootOverlay())
-        const palSc = sit.NewShortcutController()
-        palSc.SetScope(sit.ShortcutScope.Managed)
-        palSc.AddShortcut(sit.NewShortcut(values.Must(unported("window:232", "function Sit.ShortcutTrigger.parse_string")), unported("window:233", "new Sit.CallbackAction (Sit.CallbackAction)")))
-        unported("window:234", "cast from Singularity.Apps.EditWindow to Sit.Widget").AddController(palSc)
-        self.SetFileBrowser(NewFileBrowserPane(self))
         const owner11 = self.Clone()
-        discard self.FileBrowser().OnProjectCloseRequested(fn() void capture($owner11) { discard owner11.CloseFolder() })
-        self.base.SetSidebarWidth(288)
-        self.base.SetSidebar(self.Workbench().Sidebar().base())
+        discard self.Palette().OnCloseRequested(fn() void capture($owner11) { discard owner11.HidePalette() })
+        self.RootOverlay().AddOverlay(self.Palette().Root)
+        self.base().SetContent(self.RootOverlay())
+        const owner12 = self.Clone()
+        ShapeShortcut(self.RootOverlay().AsWidget(), "<Control>p", true, NewPlain(fn() void capture($owner12) {
+            owner12.OpenPalette()
+        }))
+        self.SetFileBrowser(NewFileBrowserPane(self))
+        const owner13 = self.Clone()
+        discard self.FileBrowser().OnProjectCloseRequested(fn() void capture($owner13) { discard owner13.CloseFolder() })
+        self.base().SetSidebarWidth(288)
+        self.base().SetSidebar(self.Workbench().Sidebar().base())
         self.Workbench().RegisterView(NewWorkbenchView("files", i18n.Tr("Files"), WorkbenchRegion.Sidebar, self.FileBrowser().base().AsWidget(), 0))
         self.SetSearch(NewProjectSearchView(self))
-        const owner12 = self.Clone()
-        discard self.Search().OnOpenLocation(fn(p String, l i32, c i32) void capture($owner12) {
-            discard owner12.OpenFile(platform.FileForPath(p), l, c)
+        const owner14 = self.Clone()
+        discard self.Search().OnOpenLocation(fn(p String, l i32, c i32) void capture($owner14) {
+            discard owner14.OpenFile(platform.FileForPath(p), l, c)
         })
         self.Workbench().RegisterView(NewWorkbenchView("search", i18n.Tr("Search"), WorkbenchRegion.Sidebar, self.Search().base().AsWidget(), 10))
         self.SetTasks(NewTasksView())
-        const owner13 = self.Clone()
-        discard self.Tasks().OnOpenLocation(fn(p String, l i32, c i32) void capture($owner13) {
-            discard owner13.OpenFile(platform.FileForPath(p), l, c)
+        const owner15 = self.Clone()
+        discard self.Tasks().OnOpenLocation(fn(p String, l i32, c i32) void capture($owner15) {
+            discard owner15.OpenFile(platform.FileForPath(p), l, c)
         })
         self.Workbench().RegisterView(NewWorkbenchView("tasks", i18n.Tr("Tasks"), WorkbenchRegion.Panel, self.Tasks().base().AsWidget(), 20))
-        self.base.SetSidebarVisible(self.SidebarVisible())
+        self.base().SetSidebarVisible(self.SidebarVisible())
         self.SetupToolbar()
-        const owner14 = self.Clone()
-        discard self.TabContainer().OnPageAdded(fn(value1 sit.WidgetRef, value2 u32) void capture($owner14) { discard owner14.OnPageAdded(value1, value2) })
-        const owner15 = self.Clone()
-        discard self.TabContainer().OnPageRemoved(fn(value1 sit.WidgetRef, value2 u32) void capture($owner15) { discard owner15.OnPageRemoved(value1, value2) })
         const owner16 = self.Clone()
-        discard self.TabContainer().OnSwitchPage(fn(value1 sit.WidgetRef, value2 u32) void capture($owner16) { discard owner16.OnPageSwitched(.Some(value1), value2) })
+        discard self.TabContainer().OnPageAdded(fn(value1 sit.WidgetRef, value2 u32) void capture($owner16) { discard owner16.OnPageAdded(value1, value2) })
+        const owner17 = self.Clone()
+        discard self.TabContainer().OnPageRemoved(fn(value1 sit.WidgetRef, value2 u32) void capture($owner17) { discard owner17.OnPageRemoved(value1, value2) })
+        const owner18 = self.Clone()
+        discard self.TabContainer().OnSwitchPage(fn(value1 sit.WidgetRef, value2 u32) void capture($owner18) { discard owner18.OnPageSwitched(.Some(value1), value2) })
     }
 
     fn SetupToolbar(self) void {
-        const sidebarBtn = self.base.AddBubbleIcon("sidebar-show-symbolic", "Toggle Sidebar (Ctrl+B)", fn() void {
+        const sidebarBtn = self.base().AddBubbleIcon("sidebar-show-symbolic", "Toggle Sidebar (Ctrl+B)", fn() void {
 
         })
         sidebarBtn.SetActionName("app.toggle-sidebar")
-        const newBtn = self.base.AddBubbleIcon("document-new-symbolic", "New (Ctrl+N)", fn() void {
+        const newBtn = self.base().AddBubbleIcon("document-new-symbolic", "New (Ctrl+N)", fn() void {
 
         })
         newBtn.SetActionName("app.new-file")
-        const openBtn = self.base.AddBubbleIcon("document-open-symbolic", "Open (Ctrl+O)", fn() void {
+        const openBtn = self.base().AddBubbleIcon("document-open-symbolic", "Open (Ctrl+O)", fn() void {
 
         })
         openBtn.SetActionName("app.open")
-        const saveBtn = self.base.AddBubbleIcon("document-save-symbolic", "Save (Ctrl+S)", fn() void {
+        const saveBtn = self.base().AddBubbleIcon("document-save-symbolic", "Save (Ctrl+S)", fn() void {
 
         })
         saveBtn.SetActionName("app.save")
-        const shareBtn = self.base.AddBubbleIcon("singularity-share-symbolic", i18n.Tr("Share"), fn() void {
+        const shareBtn = self.base().AddBubbleIcon("singularity-share-symbolic", i18n.Tr("Share"), fn() void {
 
         })
         shareBtn.SetActionName("app.share")
-        self.SetMdBtn(.Some(self.base.AddBubbleIcon("view-dual-symbolic", "Markdown Preview", fn() void {
+        self.SetMdBtn(.Some(self.base().AddBubbleIcon("view-dual-symbolic", "Markdown Preview", fn() void {
 
         })))
         values.Must(self.MdBtn()).SetActionName("app.toggle-md-preview")
@@ -458,9 +524,9 @@ struct EditWindow implements cells.Handle<EditWindow> {
         discard self.TabContainer().Notebook.OnNotify("page", fn() void capture($owner) {
             owner.SyncMdBtnVisibility()
         })
-        const owner2 = self.Clone()
-        discard self.TabContainer().Notebook.OnSwitchPage(fn(page sit.WidgetRef, idx u32) void capture($owner2) {
-            const owner2 = owner2.Clone()
+        const owner3 = self.Clone()
+        discard self.TabContainer().Notebook.OnSwitchPage(fn(page sit.WidgetRef, idx u32) void capture($owner3) {
+            const owner2 = owner3.Clone()
             discard sit.AddIdle(200, fn() bool capture($owner2) {
                 owner2.SyncMdBtnVisibility()
                 owner2.SyncPeople()
@@ -480,41 +546,41 @@ struct EditWindow implements cells.Handle<EditWindow> {
         self.SetTabToChip(cells.NewMap<EditorTab, String>(fn(value EditorTab) EditorTab { value.Clone() }, fn(left EditorTab, right EditorTab) bool { left.Same(right) }, fn(value EditorTab) u64 { value.Id() }, fn(value String) String { strings.Copy(value) }))
         self.SetChipToTab(cells.TextMap<EditorTab>(fn(value EditorTab) EditorTab { value.Clone() }))
         self.SetMarkdownHandlers(cells.NewMap<EditorTab, u64>(fn(value EditorTab) EditorTab { value.Clone() }, fn(left EditorTab, right EditorTab) bool { left.Same(right) }, fn(value EditorTab) u64 { value.Id() }, fn(value u64) u64 { value }))
-        const owner3 = self.Clone()
-        discard values.Must(self.TabChips()).OnActivated(fn(id String) void capture($owner3) {
-            if owner3.SuppressChipSync() return
-            const t = values.ValueOr<EditorTab>(owner3.ChipToTab().Get(id), NoEditorTab())
-            if !t.IsNull() {
-                const idx = owner3.TabContainer().Notebook.PageNum(t.base())
-                if idx >= 0 {
-                    owner3.TabContainer().Notebook.SetCurrentPage(idx)
-                }
-            }
-        })
         const owner4 = self.Clone()
-        discard values.Must(self.TabChips()).OnClosed(fn(id String) void capture($owner4) {
+        discard values.Must(self.TabChips()).OnActivated(fn(id String) void capture($owner4) {
+            if owner4.SuppressChipSync() return
             const t = values.ValueOr<EditorTab>(owner4.ChipToTab().Get(id), NoEditorTab())
             if !t.IsNull() {
-                owner4.RequestCloseTab(t)
+                const idx = owner4.TabContainer().Notebook.PageNum(t.base())
+                if idx >= 0 {
+                    owner4.TabContainer().Notebook.SetCurrentPage(idx)
+                }
             }
         })
         const owner5 = self.Clone()
-        discard values.Must(self.TabChips()).OnDetached(fn(id String) void capture($owner5) {
+        discard values.Must(self.TabChips()).OnClosed(fn(id String) void capture($owner5) {
             const t = values.ValueOr<EditorTab>(owner5.ChipToTab().Get(id), NoEditorTab())
             if !t.IsNull() {
-                owner5.App().DetachTab(owner5, t)
+                owner5.RequestCloseTab(t)
             }
         })
         const owner6 = self.Clone()
-        discard values.Must(self.TabChips()).OnReordered(fn(ids cells.List<String>) void capture($owner6) {
-            owner6.SetSuppressChipSync(true)
+        discard values.Must(self.TabChips()).OnDetached(fn(id String) void capture($owner6) {
+            const t = values.ValueOr<EditorTab>(owner6.ChipToTab().Get(id), NoEditorTab())
+            if !t.IsNull() {
+                owner6.App().DetachTab(owner6, t)
+            }
+        })
+        const owner7 = self.Clone()
+        discard values.Must(self.TabChips()).OnReordered(fn(ids cells.List<String>) void capture($owner7) {
+            owner7.SetSuppressChipSync(true)
             for i in range(0, ids.Size(), 1) {
-                const t = values.ValueOr<EditorTab>(owner6.ChipToTab().Get(ids.At(i)), NoEditorTab())
+                const t = values.ValueOr<EditorTab>(owner7.ChipToTab().Get(ids.At(i)), NoEditorTab())
                 if !t.IsNull() {
-                    owner6.TabContainer().Notebook.ReorderChild(t.base(), i)
+                    owner7.TabContainer().Notebook.ReorderChild(t.base(), i)
                 }
             }
-            owner6.SetSuppressChipSync(false)
+            owner7.SetSuppressChipSync(false)
         })
         self.EditorBox().Append(values.Must(self.TabChips()).Root)
     }
@@ -535,27 +601,32 @@ struct EditWindow implements cells.Handle<EditWindow> {
 
     fn AttachTab(self, tab EditorTab) void {
         self.TabContainer().AddTab(tab.base(), tab.Title())
+        const links = NewTabLinks()
         const owner = self.Clone()
-        discard tab.OnStateChanged(fn(value1 EditorTab) void capture($owner) { discard owner.OnTabStateChanged(value1) })
+        links.SetState(tab.OnStateChanged(fn(value1 EditorTab) void capture($owner) { discard owner.OnTabStateChanged(value1) }))
         const owner2 = self.Clone()
-        discard tab.OnCursorChanged(fn(value1 EditorTab) void capture($owner2) { discard owner2.OnTabCursorChanged(value1) })
+        links.SetCursor(tab.OnCursorChanged(fn(value1 EditorTab) void capture($owner2) { discard owner2.OnTabCursorChanged(value1) }))
         const owner3 = self.Clone()
-        discard tab.OnLspChanged(fn(value1 EditorTab) void capture($owner3) { discard owner3.OnTabLspChanged(value1) })
+        links.SetServer(tab.OnLspChanged(fn(value1 EditorTab) void capture($owner3) { discard owner3.OnTabLspChanged(value1) }))
+        self.TabLinks().Set(tab, links.Clone())
         self.OnTabLspChanged(tab)
         DebugManagerGetDefault().Install(tab)
-        unported("window:363", "signal Sit.TextView.line_mark_activated")
+        const tab2 = tab.Clone()
+        LineMarksOnActivated(tab.View(), NewLineTaken(fn(line i32) void capture($tab2) {
+            DebugManagerGetDefault().Toggle(tab2, line)
+        }))
         self.EmitDocumentAdded(tab)
         const owner4 = self.Clone()
-        const handler = tab.base().OnNotify("is-markdown", fn() void capture($owner4) {
+        const handler = tab.OnNotify("is-markdown", fn() void capture($owner4) {
             owner4.SyncMdBtnVisibility()
         })
         self.MarkdownHandlers().Set(tab, handler)
         self.TabContainer().Notebook.SetCurrentPage(self.TabContainer().Notebook.PageNum(tab.base()))
-        const tab2 = tab.Clone()
+        const tab3 = tab.Clone()
         const owner5 = self.Clone()
-        discard sit.AddIdle(200, fn() bool capture($tab2, $owner5) {
-            if tab2.base().GetRoot().Same(owner5) {
-                discard tab2.View().GrabFocus()
+        discard sit.AddIdle(200, fn() bool capture($tab3, $owner5) {
+            if tab3.base().GetRoot().Same(owner5) {
+                discard tab3.View().GrabFocus()
             }
             return false
         })
@@ -566,9 +637,13 @@ struct EditWindow implements cells.Handle<EditWindow> {
     }
 
     fn DisconnectTab(self, tab EditorTab) void {
-        unported("window:381", "signal disconnect")
-        unported("window:382", "signal disconnect")
-        unported("window:383", "signal disconnect")
+        const links = values.ValueOr<TabLinks>(self.TabLinks().Get(tab), NoTabLinks())
+        if !links.IsNull() {
+            tab.DisconnectHandler(links.State())
+            tab.DisconnectHandler(links.Cursor())
+            tab.DisconnectHandler(links.Server())
+            discard self.TabLinks().Unset(tab)
+        }
         self.Problems().Untrack(tab)
         DebugManagerGetDefault().Capture(tab)
         self.EmitDocumentRemoved(tab)
@@ -586,7 +661,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
         self.TabContainer().RemoveTab(tab.base())
         if self.TabContainer().Notebook.GetNPages() == 0 {
             self.RootStack().SetVisibleChildName("welcome")
-            self.base.SetTitle(i18n.Tr("Edit"))
+            self.base().SetTitle(i18n.Tr("Edit"))
         }
         return true
     }
@@ -603,7 +678,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
     }
 
     fn GetToplevel(self) sit.Window {
-        return self.base.Window
+        return self.base().Window
     }
 
     fn GetActiveDocument(self) EditorTab {
@@ -612,7 +687,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
 
     fn OpenFolder(self, dir platform.File) void {
         self.FileBrowser().OpenProject(dir)
-        self.base.SetSidebarVisible(true)
+        self.base().SetSidebarVisible(true)
         self.SetSidebarVisible(true)
         self.Workbench().ShowView("files")
         const tab = self.GetCurrentTab()
@@ -643,7 +718,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
     fn OpenFolderDialog(self, start platform.File) void {
         const dsh = DshGetDefault()
         const owner = self.Clone()
-        AskFolder(self.base.Window, platform.FileForPath(dsh.HostRoot()) if !dsh.IsNull() else platform.NoFile(), start.Clone() if !start.IsNull() else self.ProjectFolder(), NewFileChosen(fn(file platform.File) void capture($owner) {
+        AskFolder(self.base().Window, platform.FileForPath(dsh.HostRoot()) if !dsh.IsNull() else platform.NoFile(), start.Clone() if !start.IsNull() else self.ProjectFolder(), NewFileChosen(fn(file platform.File) void capture($owner) {
             owner.OpenFolder(file)
         }))
     }
@@ -654,7 +729,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
         var dir = tab.File().GetParent() if !tab.IsNull() && !tab.File().IsNull() else self.FileBrowser().CurrentDir()
         const start = dir.Clone()
         while !dir.IsNull() {
-            if dir.GetChild(".git").QueryExists() return dir
+            if dir.GetChild(".git").QueryExists() return dir.Clone()
             dir = dir.GetParent()
         }
         return start
@@ -683,7 +758,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
     }
 
     fn NotifyUser(self, message String) void {
-        self.base.AddToast(sinty.NewToast(message))
+        self.base().AddLiveToast(sinty.NewLiveToast(message))
     }
 
     fn SetOverlayStrip(self, widget Option<sit.WidgetRef>) void {
@@ -694,7 +769,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
     fn OpenFileDialog(self, folder platform.File) void {
         const dsh = DshGetDefault()
         const owner = self.Clone()
-        AskFile(self.base.Window, platform.FileForPath(dsh.HostRoot()) if !dsh.IsNull() else platform.NoFile(), folder, NewFileChosen(fn(file platform.File) void capture($owner) {
+        AskFile(self.base().Window, platform.FileForPath(dsh.HostRoot()) if !dsh.IsNull() else platform.NoFile(), folder, NewFileChosen(fn(file platform.File) void capture($owner) {
             owner.AddTab(file)
         }))
     }
@@ -807,7 +882,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
                 arr.Add(t.Clone())
             }
         }
-        return unported("window:566", "call GLib.GenericArray.steal on GLib.GenericArray<Singularity.Apps.EditorTab>")
+        return arr.Copy()
     }
 
     fn RequestCloseTab(self, tab EditorTab) void {
@@ -855,7 +930,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
         self.TabContainer().RemoveTab(tab.base())
         if self.TabContainer().Notebook.GetNPages() == 0 {
             self.RootStack().SetVisibleChildName("welcome")
-            self.base.SetTitle(i18n.Tr("Edit"))
+            self.base().SetTitle(i18n.Tr("Edit"))
         }
     }
 
@@ -965,16 +1040,16 @@ struct EditWindow implements cells.Handle<EditWindow> {
         box.Append(title)
         box.Append(entry)
         pop.SetChild(box)
-        const tab2 = tab.Clone()
-        const owner = self.Clone()
-        discard entry.OnActivate(fn() void capture(entry, pop, $tab2, $owner) {
+        const tab3 = tab.Clone()
+        const owner2 = self.Clone()
+        discard entry.OnActivate(fn() void capture(entry, pop, $tab3, $owner2) {
             const name = cells.Strip(entry.GetText())
             pop.Popdown()
             if name == "" return
-            const utf8 = tab2.Lsp().Client().Utf8Positions()
-            const tab2 = tab2.Clone()
+            const utf8 = tab3.Lsp().Client().Utf8Positions()
+            const tab2 = tab3.Clone()
             const name2 = strings.Copy(name)
-            const owner = owner.Clone()
+            const owner = owner2.Clone()
             fibers.Start(fn() void capture($tab2, $name2, $owner, utf8) {
                 const outcome = tab2.Lsp().Rename(name2)
                 const editValue = outcome.Clone()
@@ -993,16 +1068,16 @@ struct EditWindow implements cells.Handle<EditWindow> {
     fn QuickFix(self) void {
         const tab = self.GetCurrentTab()
         if tab.IsNull() || tab.Lsp().IsNull() return
-        const tab2 = tab.Clone()
+        const tab4 = tab.Clone()
         const owner = self.Clone()
-        fibers.Start(fn() void capture($tab2, $owner) {
-            const outcome = tab2.Lsp().CodeActions()
+        fibers.Start(fn() void capture($tab4, $owner) {
+            const outcome = tab4.Lsp().CodeActions()
             const actions = outcome.Clone()
             if actions.IsNull() || actions.GetLength() == 0 {
                 owner.NotifyUser(i18n.Tr("No quick fixes here"))
                 return
             }
-            const pop = owner.CursorPopover(tab2)
+            const pop = owner.CursorPopover(tab4)
             const list = sit.NewBox(sit.Orientation.Vertical, 0)
             list.SetMarginBottom(4)
             list.SetMarginTop(list.GetMarginBottom())
@@ -1017,12 +1092,12 @@ struct EditWindow implements cells.Handle<EditWindow> {
                 label.SetEllipsize(sit.EllipsizeMode.End)
                 label.SetMaxWidthChars(60)
                 btn.SetChild(label)
-                const tab2 = tab2.Clone()
-                const actionValue2 = actionValue.Clone()
-                discard btn.OnClicked(fn() void capture(pop, $tab2, $actionValue2) {
+                const tab3 = tab4.Clone()
+                const actionValue3 = actionValue.Clone()
+                discard btn.OnClicked(fn() void capture(pop, $tab3, $actionValue3) {
                     pop.Popdown()
-                    const tab2 = tab2.Clone()
-                    const actionValue2 = actionValue2.Clone()
+                    const tab2 = tab3.Clone()
+                    const actionValue2 = actionValue3.Clone()
                     fibers.Start(fn() void capture($tab2, $actionValue2) {
                         tab2.Lsp().RunCodeAction(actionValue2)
                     })
@@ -1052,7 +1127,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
         box.SetMarginTop(box.GetMarginBottom())
         box.SetMarginEnd(box.GetMarginTop())
         box.SetMarginStart(box.GetMarginEnd())
-        unported("window:754", "assignment to Sit.Widget.width_request")
+        box.SetSizeRequest(260, box.GetSizeRequest()[1])
         if d.IsNull() {
             pop.SetChild(box)
             return
@@ -1061,10 +1136,9 @@ struct EditWindow implements cells.Handle<EditWindow> {
             const row = sit.NewBox(sit.Orientation.Horizontal, 8)
             const avatar = sit.NewLabel(values.Up(cells.Substring(name, 0, 2)) if cells.Length(name) >= 2 else values.Up(name))
             avatar.AddCssClass("edit-collab-avatar")
-            const css = sit.NewCssProvider()
             const palette = cells.TextsOf(["#d97757", "#2a78d6", "#2ea043", "#8957e5", "#d4a72c", "#e5534b", "#0f9d9a"])
-            css.LoadFromString("label { background-color: " + palette.At(values.IntOfU32(unported("window:765", "call through GLib.str_hash") % values.UintOfI32(palette.Size()))) + "; }")
-            avatar.AddStyleProvider(css, unported("window:766", "constant Sit.STYLE_PROVIDER_PRIORITY_USER") + 4)
+            const cssText = "label { background-color: " + palette.At(values.IntOfU32(ProgramsNameHash(name) % values.UintOfI32(palette.Size()))) + "; }"
+            ShapePaint(avatar.AsWidget(), cssText)
             row.Append(avatar)
             const label = sit.NewLabel(name)
             label.SetXalign(0)
@@ -1088,12 +1162,16 @@ struct EditWindow implements cells.Handle<EditWindow> {
         const invite = sit.NewButtonWithLabel(i18n.Tr("Invite"))
         invite.AddCssClass("pill")
         const d2 = d.Clone()
-        discard invite.OnClicked(fn() void capture(pop, $d2) {
+        const owner2 = self.Clone()
+        discard invite.OnClicked(fn() void capture(pop, $d2, $owner2) {
             pop.Popdown()
-            unported("window:789", "call Singularity.Collab.Session.pick_and_share on Singularity.Collab.Session")
+            const owner = owner2.Clone()
+            d2.Session().PickAndShare(owner2.PeopleBtn().AsWidget(), NewPersonTaken(fn(person String) void capture($owner) {
+                owner.NotifyUser(i18n.Fill1(i18n.Tr("Invitation sent to %s"), person))
+            }))
         })
         actions.Append(invite)
-        const stop = sit.NewButtonWithLabel(i18n.Tr("Stop Sharing") if unported("window:792", "member Singularity.Collab.Session.hosting of Singularity.Collab.Session") else i18n.Tr("Leave"))
+        const stop = sit.NewButtonWithLabel(i18n.Tr("Stop Sharing") if d.Session().Hosting() else i18n.Tr("Leave"))
         stop.AddCssClass("pill")
         stop.AddCssClass("destructive-action")
         const tab2 = tab.Clone()
@@ -1192,7 +1270,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
         goBtn.AddCssClass("suggested-action")
         box.Append(goBtn)
         pop.SetChild(box)
-        pop.SetParent(self.base.ToolBar())
+        pop.SetParent(self.base().ToolBar())
         const tab2 = tab.Clone()
         discard goBtn.OnClicked(fn() void capture($tab2, spin, pop) {
             tab2.GotoLine(values.IntOfF64(spin.GetValue()))
@@ -1230,7 +1308,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
 
     fn ToggleSidebar(self) void {
         self.SetSidebarVisible(!self.SidebarVisible())
-        self.base.SetSidebarVisible(self.SidebarVisible())
+        self.base().SetSidebarVisible(self.SidebarVisible())
         if self.SessionOwner() && !self.Settings().IsNull() {
             discard self.Settings().SetBoolean("sidebar-visible", self.SidebarVisible())
         }
@@ -1255,18 +1333,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
     }
 
     fn ShowPreferences(self) void {
-        var failure Option<values.Fault> = .None
-        while true {
-            const shell = unported("window:939", "function GLib.Bus.get_proxy_sync")
-            unported("window:941", "call Singularity.Shell.ShellService.open_app_settings on Singularity.Shell.ShellService?")
-            break
-        }
-        match failure {
-            Some(e): {
-                values.Warn("Failed to open settings: " + e.Message)
-            }
-            None: {}
-        }
+        ShapeOpenAppSettings("dev.sinty.edit")
     }
 
     fn RefreshAllSchemes(self) void {
@@ -1296,7 +1363,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
             self.SaveSession()
             return false
         }
-        const dlg = sinty.NewConfirmDialog(unported("window:973", "cast from Singularity.Apps.EditApp to Sit.Application"), "Save Changes?", "dialog-warning-symbolic", "Some documents have never been saved. Save them first, or discard all changes." if hasUnsavedNew else "You have unsaved changes in one or more tabs.", "Discard All", sinty.ConfirmActionStyle.Destructive)
+        const dlg = sinty.NewConfirmDialog(self.App().GetHostApplication(), "Save Changes?", "dialog-warning-symbolic", "Some documents have never been saved. Save them first, or discard all changes." if hasUnsavedNew else "You have unsaved changes in one or more tabs.", "Discard All", sinty.ConfirmActionStyle.Destructive)
         if !hasUnsavedNew {
             dlg.SetSecondary("Save All", sinty.ConfirmActionStyle.Suggested)
         }
@@ -1350,7 +1417,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
                     owner.DoCloseTab(t)
                 }
             }
-            owner.base.Window.Close()
+            owner.base().Window.Close()
         })
         dlg.Present()
         return true
@@ -1523,7 +1590,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
             for uri in self.Settings().GetStrv("recent-folders").Items() {
                 const dir = platform.FileForUri(uri)
                 if !self.ProjectFolder().IsNull() && dir.Equal(self.ProjectFolder()) continue
-                if !unported("window:1186", "call GLib.File.query_file_type on GLib.File").Same(unported("window:1186", "enum value GLib.FileType.DIRECTORY")) continue
+                if platform.QueryFileKind(dir, true) != platform.FileKind.Directory continue
                 const owner4 = self.Clone()
                 const dir2 = dir.Clone()
                 items.Add(NewPaletteCommand("folder-symbolic", cells.OrEmpty(dir.GetBasename()), dir.GetPath(), .None, .Some(i18n.Tr("Recent Folder")), NewPaletteAction(fn() void capture($owner4, $dir2) {
@@ -1577,7 +1644,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
         })))
         const owner15 = self.Clone()
         items.Add(NewPaletteCommand("view-fullscreen-symbolic", "Toggle Fullscreen", .None, .Some("F11"), .Some("Command"), NewPaletteAction(fn() void capture($owner15) {
-            owner15.base.ToggleFullscreen()
+            owner15.base().ToggleFullscreen()
         })))
         const owner16 = self.Clone()
         items.Add(NewPaletteCommand("edit-find-symbolic", "Find", .None, .Some("Ctrl+F"), .Some("Command"), NewPaletteAction(fn() void capture($owner16) {
@@ -1687,13 +1754,13 @@ struct EditWindow implements cells.Handle<EditWindow> {
                 owner21.TabContainer().Notebook.SetCurrentPage(idx)
             })))
         }
-        return unported("window:1320", "call GLib.GenericArray.steal on GLib.GenericArray<Singularity.Edit.PaletteCommand>")
+        return items.Copy()
     }
 
     fn UpdateTitle(self) void {
         const tab = self.GetCurrentTab()
         const app = cells.Or(self.ProjectFolder().GetBasename(), i18n.Tr("Edit")) if !self.ProjectFolder().IsNull() else i18n.Tr("Edit")
-        self.base.SetTitle(tab.Title() + " - " + app if !tab.IsNull() else strings.Copy(app))
+        self.base().SetTitle(tab.Title() + " - " + app if !tab.IsNull() else strings.Copy(app))
     }
 
     fn RestoreSession(self) void {
@@ -1702,7 +1769,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
         const active = self.Settings().GetInt("session-active")
         const sidebarPath = self.Settings().GetString("sidebar-path")
         const sidebarVis = self.Settings().GetBoolean("sidebar-visible")
-        self.base.SetSidebarVisible(sidebarVis)
+        self.base().SetSidebarVisible(sidebarVis)
         self.SetSidebarVisible(sidebarVis)
         if sidebarPath != "" && !false {
             const f = platform.FileForUri(sidebarPath)
@@ -1713,7 +1780,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
         const project = self.Settings().GetString("project-folder")
         if project != "" {
             const p = platform.FileForUri(project)
-            if unported("window:1349", "call GLib.File.query_file_type on GLib.File").Same(unported("window:1349", "enum value GLib.FileType.DIRECTORY")) {
+            if platform.QueryFileKind(p, true) == platform.FileKind.Directory {
                 self.FileBrowser().OpenProject(p)
                 self.UpdateTitle()
             }
@@ -1768,23 +1835,23 @@ struct EditWindow implements cells.Handle<EditWindow> {
         const tabs = data.GetChildValue(3)
         const active = data.GetChildValue(4).GetInt32()
         if project != "" {
-            const p = unported("window:1404", "function Singularity.Migration.local_file")
-            if unported("window:1405", "call GLib.File.query_file_type on GLib.File").Same(unported("window:1405", "enum value GLib.FileType.DIRECTORY")) {
+            const p = MigratedFile(project)
+            if platform.QueryFileKind(p, true) == platform.FileKind.Directory {
                 self.OpenFolder(p)
             }
         }
         if dir != "" {
-            const d = unported("window:1408", "function Singularity.Migration.local_file")
-            if unported("window:1409", "call GLib.File.query_file_type on GLib.File").Same(unported("window:1409", "enum value GLib.FileType.DIRECTORY")) {
+            const d = MigratedFile(dir)
+            if platform.QueryFileKind(d, true) == platform.FileKind.Directory {
                 self.FileBrowser().NavigateTo(d)
             }
         }
         self.SetSidebarVisible(sidebar)
-        self.base.SetSidebarVisible(sidebar)
+        self.base().SetSidebarVisible(sidebar)
         var i u64 = 0
         while i < values.UlongOfI32(tabs.NChildren()) {
             const path = tabs.GetChildValue(values.IntOfU64(i)).GetString()
-            self.AttachTab(NewEditorTab(unported("window:1415", "function Singularity.Migration.local_file") if path != "" else platform.NoFile(), self.Settings()))
+            self.AttachTab(NewEditorTab(MigratedFile(path) if path != "" else platform.NoFile(), self.Settings()))
             i = values.AddU64(i, 1)
         }
         const n = self.TabContainer().Notebook.GetNPages()
@@ -1834,7 +1901,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
     }
 }
 
-fn NoEditWindow() EditWindow { EditWindow { base = sinty.AppWindow { Window = "" } cell = cells.NullCell<editWindowData>() } }
+fn NoEditWindow() EditWindow { EditWindow { native = .None cell = cells.NullCell<editWindowData>() } }
 
 fn editWindowFields() editWindowData {
 
@@ -1861,7 +1928,7 @@ fn editWindowFields() editWindowData {
         outlineTabHandler = 0
         outlineObservedTab = NoEditorTab()
         rootOverlay = .None
-        palette = sinty.CommandPalette { Root = "" }
+        palette = .None
         editorBox = .None
         bubbleBar = .None
         tabChips = .None
@@ -1871,7 +1938,8 @@ fn editWindowFields() editWindowData {
         chipCounter = 0
         suppressChipSync = false
         sessionOwner = true
-        tabContainer = sinty.TabContainer { Box = "" TabScroll = "" TabBar = "" Notebook = "" }
+        tabLinks = cells.NewMap<EditorTab, TabLinks>(fn(value EditorTab) EditorTab { value.Clone() }, fn(left EditorTab, right EditorTab) bool { left.Same(right) }, fn(value EditorTab) u64 { value.Id() }, fn(value TabLinks) TabLinks { value.Clone() })
+        tabContainer = .None
         workbench = NoWorkbench()
         debugStripRevealer = .None
         debug = NoDebugController()
@@ -1884,24 +1952,12 @@ fn editWindowFields() editWindowData {
 
 fn freshEditWindow() EditWindow {
     const base = unported("window.vala", "base widget Singularity.Widgets.Window")
-    EditWindow { base = base cell = cells.NewCell(editWindowFields()) }
+    EditWindow { native = .Some(base) cell = cells.NewCell(editWindowFields()) }
 }
 
-fn NewEditWindow(app EditApp, settings appcore.Settings, restoreSession bool) EditWindow {
+fn NewEditWindow(app EditApp, settings appcore.Settings, sessionOwner bool, restoreSession bool) EditWindow {
     const made = freshEditWindow()
-    unported("window:62", "new void (Singularity.Apps.EditWindow.with_session)")
-    made
-}
-
-fn NewEditWindowMigrated(app EditApp, settings appcore.Settings, sessionOwner bool) EditWindow {
-    const made = freshEditWindow()
-    unported("window:66", "new void (Singularity.Apps.EditWindow.with_session)")
-    made
-}
-
-fn NewEditWindowWithSession(app EditApp, settings appcore.Settings, sessionOwner bool, restoreSession bool) EditWindow {
-    const made = freshEditWindow()
-    made.base.Window.SetApplication(app.Clone())
+    made.base().Window.SetApplication(app.Clone())
     made.SetApp(app.Clone())
     made.SetSettings(settings.Clone())
     made.SetSessionOwner(sessionOwner)
@@ -1912,16 +1968,16 @@ fn NewEditWindowWithSession(app EditApp, settings appcore.Settings, sessionOwner
     const closeAct = sit.NewSimpleAction("close", .None)
     const owner = made.Clone()
     const chosen = fn(parameter appcore.Variant) void capture($owner) {
-        owner.base.Window.Close()
+        owner.base().Window.Close()
     }
     discard closeAct.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-    values.Must(made.base.Window.AsApplicationWindow()).AddAction(closeAct)
+    values.Must(made.base().Window.AsApplicationWindow()).AddAction(closeAct)
     const owner2 = made.Clone()
-    discard made.base.Window.OnNotify("fullscreened", fn() void capture($owner2) {
+    discard made.base().Window.OnNotify("fullscreened", fn() void capture($owner2) {
         owner2.App().SyncDocumentActions()
     })
     const owner3 = made.Clone()
-    discard made.base.Window.OnCloseRequest(fn() bool capture($owner3) { owner3.OnCloseRequest() })
+    discard made.base().Window.OnCloseRequest(fn() bool capture($owner3) { owner3.OnCloseRequest() })
     if restoreSession {
         made.RestoreSession()
     }

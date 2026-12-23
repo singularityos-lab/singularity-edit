@@ -217,10 +217,10 @@ struct LspManager implements cells.Handle<LspManager> {
         for spec in list.Items() {
             if !dsh.IsNull() {
                 if spec.Name() == "tsc" || !dsh.HasProgram(spec.Argv().At(0)) continue
-                return spec
+                return spec.Clone()
             }
-            if unported("lsp_lsp_manager:75", "function GLib.Environment.find_program_in_path").IsNone() continue
-            if self.Usable(spec, file) return spec
+            if ProgramsFind(spec.Argv().At(0)).IsNone() continue
+            if self.Usable(spec, file) return spec.Clone()
         }
         return NoLspServerSpec()
     }
@@ -333,7 +333,7 @@ struct LspManager implements cells.Handle<LspManager> {
         path.SetStringMember("path", cells.OrEmpty(tsserver))
         const obj = jsondoc.NewObject()
         obj.SetObjectMember("tsserver", path)
-        return unported("lsp_lsp_manager:187", "call Json.Node.init_object on Json.Node")
+        return LspDocumentObjNode(obj)
     }
 
     fn OnNotification(self, client LspClient, method String, prm jsondoc.Node) void {
@@ -348,7 +348,8 @@ struct LspManager implements cells.Handle<LspManager> {
     }
 
     fn Shutdown(self) void {
-        for c in unported("lsp_lsp_manager:226", "call GLib.HashTable.get_values on GLib.HashTable<string,Singularity.Apps.LspClient>").Items() {
+        for cKey in self.Clients().Keys().Items() {
+            const c = values.ValueOr<LspClient>(self.Clients().Get(cKey), NoLspClient())
             c.Stop()
         }
         self.Clients().Clear()
@@ -413,25 +414,10 @@ fn LspManagerGetDefault() LspManager {
 }
 
 fn LspManagerTscMajor() i32 {
-    var failure Option<values.Fault> = .None
-    while true {
-        var output Option<String> = .None
-        var status = 0
-        unported("lsp_lsp_manager:97", "function GLib.Process.spawn_sync")
-        const parts = cells.Split(cells.Strip(cells.OrEmpty(output)), " ", 0)
-        return numeric.ParseInt(cells.Split(parts.At(1), ".", 0).At(0)) if parts.Size() >= 2 else 0
-    }
-    match failure {
-        Some(raised): {
-            if raised.Matches("GLib.SpawnError") {
-                const e = raised.Clone()
-                return 0
-            } else {
-            }
-        }
-        None: {}
-    }
-    panic("not reached")
+    const output = ProgramsOutput(cells.TextsOf(["tsc", "--version"]))
+    if output.IsNone() return 0
+    const parts = cells.Split(cells.Strip(cells.OrEmpty(output)), " ", 0)
+    return numeric.ParseInt(cells.Split(parts.At(1), ".", 0).At(0)) if parts.Size() >= 2 else 0
 }
 
 fn LspManagerLanguageIdFor(language String) String {
@@ -464,24 +450,15 @@ fn LspManagerFindTsserver(root String, program String) Option<String> {
         if lib.GetChild("tsserver.js").QueryExists() return lib.GetPath()
         dir = dir.GetParent()
     }
-    const bin = unported("lsp_lsp_manager:197", "function GLib.Environment.find_program_in_path")
+    const bin = ProgramsFind(program)
     if bin.IsNone() return .None
     var real = cells.CopyOption(bin)
-    var failure Option<values.Fault> = .None
-    while true {
-        real = .Some(readLink(cells.OrEmpty(bin)))
+    const target = ProgramsLinkTarget(cells.OrEmpty(bin))
+    if !target.IsNone() {
+        real = cells.CopyOption(target)
         if !strings.StartsWith(cells.OrEmpty(real), "/") {
             real = .Some(values.JoinPath([values.DirectoryName(cells.OrEmpty(bin)), cells.OrEmpty(real)]))
         }
-        break
-    }
-    match failure {
-        Some(raised): {
-            if raised.Matches("GLib.FileError") {
-            } else {
-            }
-        }
-        None: {}
     }
     var nodeModules = platform.FileForPath(cells.OrEmpty(real)).GetParent()
     while !nodeModules.IsNull() && !cells.IsText(nodeModules.GetBasename(), "node_modules") {

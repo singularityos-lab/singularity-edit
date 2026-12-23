@@ -1,0 +1,163 @@
+package main
+
+import sinty.cells
+import std.text as strings
+
+struct textChangeData {
+    kind i32
+    start i32
+    count i32
+    oldStart i32
+    oldLines cells.List<String>
+}
+
+struct TextChange implements cells.Handle<TextChange> {
+    cell cells.Cell<textChangeData>
+
+    fn Clone(self) TextChange { TextChange { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextChange) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Kind(self) i32 { cells.Read(self.cell, fn(data textChangeData) i32 { data.kind }) }
+
+    fn SetKind(self, value i32) void { self.cell.Edit(fn(&data textChangeData) void capture(value) { data.kind = value }) }
+
+    fn Start(self) i32 { cells.Read(self.cell, fn(data textChangeData) i32 { data.start }) }
+
+    fn SetStart(self, value i32) void { self.cell.Edit(fn(&data textChangeData) void capture(value) { data.start = value }) }
+
+    fn Count(self) i32 { cells.Read(self.cell, fn(data textChangeData) i32 { data.count }) }
+
+    fn SetCount(self, value i32) void { self.cell.Edit(fn(&data textChangeData) void capture(value) { data.count = value }) }
+
+    fn OldStart(self) i32 { cells.Read(self.cell, fn(data textChangeData) i32 { data.oldStart }) }
+
+    fn SetOldStart(self, value i32) void { self.cell.Edit(fn(&data textChangeData) void capture(value) { data.oldStart = value }) }
+
+    fn OldLines(self) cells.List<String> { cells.Read(self.cell, fn(data textChangeData) cells.List<String> { data.oldLines.Clone() }) }
+
+    fn SetOldLines(self, value cells.List<String>) void { self.cell.Edit(fn(&data textChangeData) void capture(value) { data.oldLines = value.Clone() }) }
+}
+
+fn NoTextChange() TextChange { TextChange { cell = cells.NullCell<textChangeData>() } }
+
+fn textChangeFields() textChangeData {
+
+    textChangeData {
+        kind = 0
+        start = 0
+        count = 0
+        oldStart = 0
+        oldLines = cells.Texts()
+    }
+}
+
+fn freshTextChange() TextChange {
+
+    TextChange { cell = cells.NewCell(textChangeFields()) }
+}
+
+fn NewTextChange() TextChange {
+    const made = freshTextChange()
+    made
+}
+
+struct repoFileData {
+    path String
+    group String
+    stateValue String
+}
+
+struct RepoFile implements cells.Handle<RepoFile> {
+    cell cells.Cell<repoFileData>
+
+    fn Clone(self) RepoFile { RepoFile { cell = self.cell.Clone() } }
+
+    fn Same(self, other RepoFile) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data repoFileData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data repoFileData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Group(self) String { cells.Read(self.cell, fn(data repoFileData) String { strings.Copy(data.group) }) }
+
+    fn SetGroup(self, value String) void { self.cell.Edit(fn(&data repoFileData) void capture(value) { data.group = strings.Copy(value) }) }
+
+    fn State(self) String { cells.Read(self.cell, fn(data repoFileData) String { strings.Copy(data.stateValue) }) }
+
+    fn SetState(self, value String) void { self.cell.Edit(fn(&data repoFileData) void capture(value) { data.stateValue = strings.Copy(value) }) }
+}
+
+fn NoRepoFile() RepoFile { RepoFile { cell = cells.NullCell<repoFileData>() } }
+
+fn repoFileFields() repoFileData {
+
+    repoFileData {
+        path = ""
+        group = ""
+        stateValue = ""
+    }
+}
+
+fn freshRepoFile() RepoFile {
+
+    RepoFile { cell = cells.NewCell(repoFileFields()) }
+}
+
+fn NewRepoFile() RepoFile {
+    const made = freshRepoFile()
+    made
+}
+
+struct repoStateData {
+    branch String
+    files cells.List<RepoFile>
+}
+
+struct RepoState implements cells.Handle<RepoState> {
+    cell cells.Cell<repoStateData>
+
+    fn Clone(self) RepoState { RepoState { cell = self.cell.Clone() } }
+
+    fn Same(self, other RepoState) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Branch(self) String { cells.Read(self.cell, fn(data repoStateData) String { strings.Copy(data.branch) }) }
+
+    fn SetBranch(self, value String) void { self.cell.Edit(fn(&data repoStateData) void capture(value) { data.branch = strings.Copy(value) }) }
+
+    fn Files(self) cells.List<RepoFile> { cells.Read(self.cell, fn(data repoStateData) cells.List<RepoFile> { data.files.Clone() }) }
+
+    fn SetFiles(self, value cells.List<RepoFile>) void { self.cell.Edit(fn(&data repoStateData) void capture(value) { data.files = value.Clone() }) }
+}
+
+fn NoRepoState() RepoState { RepoState { cell = cells.NullCell<repoStateData>() } }
+
+fn repoStateFields() repoStateData {
+
+    repoStateData {
+        branch = ""
+        files = cells.Handles<RepoFile>()
+    }
+}
+
+fn freshRepoState() RepoState {
+
+    RepoState { cell = cells.NewCell(repoStateFields()) }
+}
+
+fn NewRepoState() RepoState {
+    const made = freshRepoState()
+    made
+}

@@ -2,7 +2,6 @@ package main
 
 import sinty
 import sinty.cells
-import sinty.collections
 import sinty.fibers
 import sinty.i18n
 import sinty.numeric
@@ -11,15 +10,11 @@ import sinty.values
 import sit
 import std.format
 import std.text as strings
-import texts
-
-struct gitGutterHunkActivated {
-    line i32
-    iter sit.TextIter
-}
 
 struct editGitPluginData {
     host EditApp
+    addedId u64
+    removedId u64
     attached cells.List<GitWorkspace>
 }
 
@@ -39,6 +34,14 @@ struct EditGitPlugin implements cells.Handle<EditGitPlugin> {
 
     fn SetHost(self, value EditApp) void { self.cell.Edit(fn(&data editGitPluginData) void capture(value) { data.host = value.Clone() }) }
 
+    fn AddedId(self) u64 { cells.Read(self.cell, fn(data editGitPluginData) u64 { data.addedId }) }
+
+    fn SetAddedId(self, value u64) void { self.cell.Edit(fn(&data editGitPluginData) void capture(value) { data.addedId = value }) }
+
+    fn RemovedId(self) u64 { cells.Read(self.cell, fn(data editGitPluginData) u64 { data.removedId }) }
+
+    fn SetRemovedId(self, value u64) void { self.cell.Edit(fn(&data editGitPluginData) void capture(value) { data.removedId = value }) }
+
     fn Attached(self) cells.List<GitWorkspace> { cells.Read(self.cell, fn(data editGitPluginData) cells.List<GitWorkspace> { data.attached.Clone() }) }
 
     fn SetAttached(self, value cells.List<GitWorkspace>) void { self.cell.Edit(fn(&data editGitPluginData) void capture(value) { data.attached = value.Clone() }) }
@@ -49,15 +52,15 @@ struct EditGitPlugin implements cells.Handle<EditGitPlugin> {
             self.Attach(ws)
         }
         const owner = self.Clone()
-        discard host.OnWorkspaceAdded(fn(value1 EditWindow) void capture($owner) { discard owner.Attach(value1) })
+        self.SetAddedId(host.OnWorkspaceAdded(fn(value1 EditWindow) void capture($owner) { discard owner.Attach(value1) }))
         const owner2 = self.Clone()
-        discard host.OnWorkspaceRemoved(fn(value1 EditWindow) void capture($owner2) { discard owner2.Detach(value1) })
+        self.SetRemovedId(host.OnWorkspaceRemoved(fn(value1 EditWindow) void capture($owner2) { discard owner2.Detach(value1) }))
     }
 
     fn Deactivate(self) void {
         if !self.Host().IsNull() {
-            unported("git_git_plugin:28", "signal disconnect")
-            unported("git_git_plugin:29", "signal disconnect")
+            self.Host().DisconnectHandler(self.AddedId())
+            self.Host().DisconnectHandler(self.RemovedId())
         }
         for g in self.Attached().Items() {
             g.DisposeAll()
@@ -93,6 +96,8 @@ fn editGitPluginFields() editGitPluginData {
 
     editGitPluginData {
         host = NoEditApp()
+        addedId = 0
+        removedId = 0
         attached = cells.Handles<GitWorkspace>()
     }
 }
@@ -121,8 +126,11 @@ struct gitWorkspaceData {
     branchLabel Option<sit.Label>
     countsLabel Option<sit.Label>
     popover Option<sit.Popover>
-    repo Option<sinty.GitRepo>
-    report Option<sinty.GitStatusReport>
+    repo Repo
+    report RepoState
+    docAdded u64
+    docRemoved u64
+    docActive u64
     docs cells.Map<EditorTab, GitDocument>
     commitCmd PaletteCommand
     openCmd PaletteCommand
@@ -162,13 +170,25 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
 
     fn SetPopover(self, value sit.Popover) void { self.cell.Edit(fn(&data gitWorkspaceData) void capture(value) { data.popover = .Some(value) }) }
 
-    fn Repo(self) Option<sinty.GitRepo> { cells.Read(self.cell, fn(data gitWorkspaceData) Option<sinty.GitRepo> { data.repo.Clone() }) }
+    fn Repo(self) Repo { cells.Read(self.cell, fn(data gitWorkspaceData) Repo { data.repo.Clone() }) }
 
-    fn SetRepo(self, value Option<sinty.GitRepo>) void { self.cell.Edit(fn(&data gitWorkspaceData) void capture(value) { data.repo = value.Clone() }) }
+    fn SetRepo(self, value Repo) void { self.cell.Edit(fn(&data gitWorkspaceData) void capture(value) { data.repo = value.Clone() }) }
 
-    fn Report(self) Option<sinty.GitStatusReport> { cells.Read(self.cell, fn(data gitWorkspaceData) Option<sinty.GitStatusReport> { data.report }) }
+    fn Report(self) RepoState { cells.Read(self.cell, fn(data gitWorkspaceData) RepoState { data.report.Clone() }) }
 
-    fn SetReport(self, value Option<sinty.GitStatusReport>) void { self.cell.Edit(fn(&data gitWorkspaceData) void capture(value) { data.report = value }) }
+    fn SetReport(self, value RepoState) void { self.cell.Edit(fn(&data gitWorkspaceData) void capture(value) { data.report = value.Clone() }) }
+
+    fn DocAdded(self) u64 { cells.Read(self.cell, fn(data gitWorkspaceData) u64 { data.docAdded }) }
+
+    fn SetDocAdded(self, value u64) void { self.cell.Edit(fn(&data gitWorkspaceData) void capture(value) { data.docAdded = value }) }
+
+    fn DocRemoved(self) u64 { cells.Read(self.cell, fn(data gitWorkspaceData) u64 { data.docRemoved }) }
+
+    fn SetDocRemoved(self, value u64) void { self.cell.Edit(fn(&data gitWorkspaceData) void capture(value) { data.docRemoved = value }) }
+
+    fn DocActive(self) u64 { cells.Read(self.cell, fn(data gitWorkspaceData) u64 { data.docActive }) }
+
+    fn SetDocActive(self, value u64) void { self.cell.Edit(fn(&data gitWorkspaceData) void capture(value) { data.docActive = value }) }
 
     fn Docs(self) cells.Map<EditorTab, GitDocument> { cells.Read(self.cell, fn(data gitWorkspaceData) cells.Map<EditorTab, GitDocument> { data.docs.Clone() }) }
 
@@ -187,13 +207,14 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
     fn SetRefreshId(self, value u32) void { self.cell.Edit(fn(&data gitWorkspaceData) void capture(value) { data.refreshId = value }) }
 
     fn DisposeAll(self) void {
-        unported("git_git_plugin:84", "signal disconnect")
-        unported("git_git_plugin:85", "signal disconnect")
-        unported("git_git_plugin:86", "signal disconnect")
+        self.Workspace().DisconnectHandler(self.DocAdded())
+        self.Workspace().DisconnectHandler(self.DocRemoved())
+        self.Workspace().DisconnectHandler(self.DocActive())
         self.Workspace().GetWorkbench().RemoveStatusItem(self.Button().AsWidget())
         self.Workspace().GetWorkbench().UnregisterCommand(self.CommitCmd())
         self.Workspace().GetWorkbench().UnregisterCommand(self.OpenCmd())
-        for g in unported("git_git_plugin:90", "call GLib.HashTable.get_values on GLib.HashTable<Singularity.Apps.EditorTab,EditGit.GitDocument>").Items() {
+        for gKey in self.Docs().Keys().Items() {
+            const g = values.ValueOr<GitDocument>(self.Docs().Get(gKey), NoGitDocument())
             g.Detach()
         }
         self.Docs().Clear()
@@ -217,7 +238,10 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
         self.Button().SetVisible(false)
         self.SetPopover(sit.NewPopover())
         self.Popover().AddCssClass("edit-git-popover")
-        unported("git_git_plugin:110", "signal Sit.Widget.show")
+        const owner = self.Clone()
+        ShapeOnShow(self.Popover(), NewPlain(fn() void capture($owner) {
+            owner.FillPopover()
+        }))
         self.Button().SetPopover(self.Popover())
         discard self.Workspace().GetWorkbench().AddStatusItem(self.Button().AsWidget(), StatusAlign.Start, .Some(i18n.Tr("Source Control")))
     }
@@ -227,26 +251,26 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
         const g = NewGitDocument(d, self)
         self.Docs().Set(d, g.Clone())
         const owner = self.Clone()
-        discard d.OnSaved(fn() void capture($owner) { discard owner.QueueRefresh() })
+        g.SetSavedId(d.OnSaved(fn() void capture($owner) { discard owner.QueueRefresh() }))
     }
 
     fn RemoveDoc(self, d EditorTab) void {
         const g = values.ValueOr<GitDocument>(self.Docs().Get(d), NoGitDocument())
         if !g.IsNull() {
             g.Detach()
+            d.DisconnectHandler(g.SavedId())
         }
         discard self.Docs().Unset(d)
-        unported("git_git_plugin:126", "signal disconnect")
     }
 
     fn QueueRefresh(self) void {
         if self.RefreshId() != 0 {
             discard sit.RemoveSource(self.RefreshId())
         }
-        const owner = self.Clone()
-        self.SetRefreshId(sit.AddTimeout(0, 250, fn() bool capture($owner) {
-            owner.SetRefreshId(0)
-            const owner = owner.Clone()
+        const owner2 = self.Clone()
+        self.SetRefreshId(sit.AddTimeout(0, 250, fn() bool capture($owner2) {
+            owner2.SetRefreshId(0)
+            const owner = owner2.Clone()
             fibers.Start(fn() void capture($owner) {
                 owner.Refresh()
             })
@@ -260,23 +284,24 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
             self.Button().SetVisible(false)
             return
         }
-        const top = unported("git_git_plugin:144", "function Singularity.Git.GitRepo.discover")
+        const top = RepoDiscover(cells.OrEmpty(root.GetPath()))
         if top.IsNone() {
-            self.SetRepo(.None)
+            self.SetRepo(NoRepo())
             self.Button().SetVisible(false)
             return
         }
-        if self.Repo().IsNone() || !cells.IsText(top, values.Must(self.Repo()).Path) {
-            self.SetRepo(.Some(sinty.NewGitRepo(cells.OrEmpty(top))))
+        if self.Repo().IsNull() || !cells.IsText(top, self.Repo().Path()) {
+            self.SetRepo(NewRepo(cells.OrEmpty(top)))
         }
-        self.SetReport(.Some(unported("git_git_plugin:151", "Status wants done fn(GitStatusReport) void")))
-        const changed = unported("git_git_plugin:152", "member Gee.AbstractCollection.size of #col.Vec<sinty.GitFileChange>") + unported("git_git_plugin:152", "member Gee.AbstractCollection.size of #col.Vec<sinty.GitFileChange>") + unported("git_git_plugin:152", "member Gee.AbstractCollection.size of #col.Vec<sinty.GitFileChange>")
-        self.BranchLabel().SetLabel(values.Must(self.Report()).Branch)
+        self.SetReport(self.Repo().State())
+        const changed = self.ReportCount()
+        self.BranchLabel().SetLabel(self.Report().Branch())
         self.CountsLabel().SetVisible(changed > 0)
         self.CountsLabel().SetMarkup("<span foreground=\"#d4a72c\">" + format.I32(changed) + "</span>")
         self.Button().SetTooltipText(i18n.Fill1(i18n.TrN("%d changed file", "%d changed files", changed), format.I32(changed)) if changed > 0 else i18n.Tr("No changes"))
         self.Button().SetVisible(true)
-        for g in unported("git_git_plugin:158", "call GLib.HashTable.get_values on GLib.HashTable<Singularity.Apps.EditorTab,EditGit.GitDocument>").Items() {
+        for gKey in self.Docs().Keys().Items() {
+            const g = values.ValueOr<GitDocument>(self.Docs().Get(gKey), NoGitDocument())
             const g2 = g.Clone()
             fibers.Start(fn() void capture($g2) {
                 g2.Reload()
@@ -284,13 +309,23 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
         }
     }
 
-    fn RepoFor(self, file platform.File) Option<sinty.GitRepo> {
+    fn RepoFor(self, file platform.File) Repo {
         const parent = file.GetParent()
-        if parent.IsNull() || parent.GetPath().IsNone() return .None
-        const top = unported("git_git_plugin:164", "function Singularity.Git.GitRepo.discover")
-        if top.IsNone() return .None
-        if !self.Repo().IsNone() && cells.IsText(top, values.Must(self.Repo()).Path) return self.Repo()
-        return .Some(sinty.NewGitRepo(cells.OrEmpty(top)))
+        if parent.IsNull() || parent.GetPath().IsNone() return NoRepo()
+        const top = RepoDiscover(cells.OrEmpty(parent.GetPath()))
+        if top.IsNone() return NoRepo()
+        if !self.Repo().IsNull() && cells.IsText(top, self.Repo().Path()) return self.Repo()
+        return NewRepo(cells.OrEmpty(top))
+    }
+
+    fn ReportCount(self) i32 {
+        var n = 0
+        for f in self.Report().Files().Items() {
+            if f.Group() != "conflict" {
+                n += 1
+            }
+        }
+        return n
     }
 
     fn FillPopover(self) void {
@@ -299,12 +334,12 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
         box.SetMarginStart(box.GetMarginEnd())
         box.SetMarginBottom(6)
         box.SetMarginTop(box.GetMarginBottom())
-        unported("git_git_plugin:185", "assignment to Sit.Widget.width_request")
+        box.SetSizeRequest(340, box.GetSizeRequest()[1])
         const head = sit.NewBox(sit.Orientation.Horizontal, 6)
         const title = sit.NewLabel("")
         title.SetXalign(0)
         title.SetHexpand(true)
-        title.SetMarkup("<b>" + cells.EscapeMarkup(values.Must(self.Report()).Branch if !self.Report().IsNone() else "") + "</b>")
+        title.SetMarkup("<b>" + cells.EscapeMarkup(self.Report().Branch() if !self.Report().IsNull() else "") + "</b>")
         head.Append(title)
         const open = sit.NewButtonFromIconName("dev.sinty.git")
         open.AddCssClass("flat")
@@ -338,12 +373,35 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
             return
         }
         const list = sit.NewBox(sit.Orientation.Vertical, 2)
-        const all = cells.NewList<sinty.GitFileChange>(fn(value sinty.GitFileChange) sinty.GitFileChange { value.Clone() }, fn(left sinty.GitFileChange, right sinty.GitFileChange) bool { false })
-        if !self.Report().IsNone() {
-            all.AddAll(values.Must(self.Report()).Conflicts)
-            all.AddAll(values.Must(self.Report()).Staged)
-            unported("git_git_plugin:226", "foreach over #col.Vec<sinty.GitFileChange>")
-            all.AddAll(values.Must(self.Report()).Untracked)
+        const all = cells.Handles<RepoFile>()
+        if !self.Report().IsNull() {
+            for f in self.Report().Files().Items() {
+                if f.Group() == "conflict" {
+                    all.Add(f.Clone())
+                }
+            }
+            for f2 in self.Report().Files().Items() {
+                if f2.Group() == "staged" {
+                    all.Add(f2.Clone())
+                }
+            }
+            for f3 in self.Report().Files().Items() {
+                if f3.Group() != "unstaged" continue
+                var dup = false
+                for s in self.Report().Files().Items() {
+                    if s.Group() == "staged" && s.Path() == f3.Path() {
+                        dup = true
+                    }
+                }
+                if !dup {
+                    all.Add(f3.Clone())
+                }
+            }
+            for f4 in self.Report().Files().Items() {
+                if f4.Group() == "untracked" {
+                    all.Add(f4.Clone())
+                }
+            }
         }
         var shown = 0
         for change in all.Items() {
@@ -354,22 +412,22 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
             row.AddCssClass("flat")
             const r = sit.NewBox(sit.Orientation.Horizontal, 8)
             const letter = sit.NewLabel("")
-            letter.SetMarkup(GitWorkspaceLetterMarkup(change.State))
+            letter.SetMarkup(GitWorkspaceLetterMarkup(change.State()))
             letter.SetWidthChars(2)
             r.Append(letter)
-            const name = sit.NewLabel(change.Path)
+            const name = sit.NewLabel(change.Path())
             name.SetXalign(0)
             name.SetHexpand(true)
             name.SetEllipsize(sit.EllipsizeMode.Start)
             r.Append(name)
             row.SetChild(r)
-            const p = change.Path
+            const p = change.Path()
             const owner2 = self.Clone()
             const p2 = strings.Copy(p)
             discard row.OnClicked(fn() void capture($owner2, $p2) {
                 owner2.Popover().Popdown()
-                if !owner2.Repo().IsNone() {
-                    discard owner2.Workspace().OpenFile(platform.FileForPath(values.JoinPath([values.Must(owner2.Repo()).Path, strings.Copy(p2)])), -1, -1)
+                if !owner2.Repo().IsNull() {
+                    discard owner2.Workspace().OpenFile(platform.FileForPath(values.JoinPath([owner2.Repo().Path(), strings.Copy(p2)])), -1, -1)
                 }
             })
             list.Append(row)
@@ -398,22 +456,19 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
                     commit.Click()
                 }
             })
-            const owner2 = self.Clone()
-            discard commit.OnClicked(fn() void capture(message, $owner2) {
+            const owner3 = self.Clone()
+            discard commit.OnClicked(fn() void capture(message, $owner3) {
                 const text = cells.Strip(message.GetText())
-                owner2.Popover().Popdown()
-                for d in owner2.Workspace().Documents().Items() {
+                owner3.Popover().Popdown()
+                for d in owner3.Workspace().Documents().Items() {
                     if d.GetModified() {
                         d.Save()
                     }
                 }
-                const owner2 = owner2.Clone()
+                const owner2 = owner3.Clone()
                 const text2 = strings.Copy(text)
                 fibers.Start(fn() void capture($owner2, $text2) {
-                    unported("git_git_plugin:280", "CommitAll wants message String, done fn(GitResult) void")
-                    const r =
-                    owner2.Workspace().NotifyUser(i18n.Fill1(i18n.Tr("Committed to %s"), values.Must(owner2.Report()).Branch) if r.Ok else cells.Strip(r.StderrText))
-                    owner2.QueueRefresh()
+                    owner2.CommitText(text2)
                 })
             })
             box.Append(commit)
@@ -425,19 +480,24 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
         self.Popover().SetChild(box)
     }
 
+    fn CommitText(self, text String) void {
+        const problem = self.Repo().CommitAll(text)
+        self.Workspace().NotifyUser(i18n.Fill1(i18n.Tr("Committed to %s"), self.Report().Branch()) if problem.IsNone() else cells.Strip(cells.OrEmpty(problem)))
+        self.QueueRefresh()
+    }
+
     fn OpenInGit(self) void {
         if !GitAppInstalled() {
             self.OpenStore()
             return
         }
-        const info = unported("git_git_plugin:300", "new GLib.DesktopAppInfo (GLib.DesktopAppInfo)")
-        const list = cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { false })
-        if !self.Repo().IsNone() {
-            list.Add(platform.FileForPath(values.Must(self.Repo()).Path))
-        }
         var failure Option<values.Fault> = .None
         while true {
-            unported("git_git_plugin:304", "call GLib.AppInfo.launch on GLib.DesktopAppInfo")
+            const done = ProgramsOpenWith(GitApp(), platform.FileForPath(self.Repo().Path()) if !self.Repo().IsNull() else platform.NoFile()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
             break
         }
         match failure {
@@ -451,8 +511,12 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
     fn OpenStore(self) void {
         var failure Option<values.Fault> = .None
         while true {
-            if !unported("git_git_plugin:312", "function GLib.Environment.find_program_in_path").IsNone() {
-                unported("git_git_plugin:313", "function GLib.Process.spawn_command_line_async")
+            if !ProgramsFind("singularity-store").IsNone() {
+                const done = ProgramsStart(cells.TextsOf(["singularity-store", "--search", "Git"]), .None) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
             } else {
                 self.Workspace().NotifyUser(i18n.Tr("Install Singularity Git to manage this repository"))
             }
@@ -477,8 +541,11 @@ fn gitWorkspaceFields() gitWorkspaceData {
         branchLabel = .None
         countsLabel = .None
         popover = .None
-        repo = .None
-        report = .None
+        repo = NoRepo()
+        report = NoRepoState()
+        docAdded = 0
+        docRemoved = 0
+        docActive = 0
         docs = cells.NewMap<EditorTab, GitDocument>(fn(value EditorTab) EditorTab { value.Clone() }, fn(left EditorTab, right EditorTab) bool { left.Same(right) }, fn(value EditorTab) u64 { value.Id() }, fn(value GitDocument) GitDocument { value.Clone() })
         commitCmd = NoPaletteCommand()
         openCmd = NoPaletteCommand()
@@ -499,14 +566,14 @@ fn NewGitWorkspace(ws EditWindow) GitWorkspace {
         made.AddDoc(d)
     }
     const owner = made.Clone()
-    discard ws.OnDocumentAdded(fn(value1 EditorTab) void capture($owner) { discard owner.AddDoc(value1) })
+    made.SetDocAdded(ws.OnDocumentAdded(fn(value1 EditorTab) void capture($owner) { discard owner.AddDoc(value1) }))
     const owner2 = made.Clone()
-    discard ws.OnDocumentRemoved(fn(value1 EditorTab) void capture($owner2) { discard owner2.RemoveDoc(value1) })
+    made.SetDocRemoved(ws.OnDocumentRemoved(fn(value1 EditorTab) void capture($owner2) { discard owner2.RemoveDoc(value1) }))
     const owner3 = made.Clone()
-    discard ws.OnActiveDocumentChanged(fn() void capture($owner3) { discard owner3.QueueRefresh() })
-    const owner4 = made.Clone()
-    made.SetCommitCmd(NewPaletteCommand("singularity-git-branch-symbolic", i18n.Tr("Git: Commit All Changes"), .None, .None, .Some(i18n.Tr("Git")), NewPaletteAction(fn() void capture($owner4) {
-        const owner4 = owner4.Clone()
+    made.SetDocActive(ws.OnActiveDocumentChanged(fn() void capture($owner3) { discard owner3.QueueRefresh() }))
+    const owner5 = made.Clone()
+    made.SetCommitCmd(NewPaletteCommand("singularity-git-branch-symbolic", i18n.Tr("Git: Commit All Changes"), .None, .None, .Some(i18n.Tr("Git")), NewPaletteAction(fn() void capture($owner5) {
+        const owner4 = owner5.Clone()
         discard sit.AddTimeout(0, 150, fn() bool capture($owner4) {
             if owner4.Button().GetVisible() {
                 owner4.Popover().Popup()
@@ -514,9 +581,9 @@ fn NewGitWorkspace(ws EditWindow) GitWorkspace {
             return false
         })
     })))
-    const owner5 = made.Clone()
-    made.SetOpenCmd(NewPaletteCommand("dev.sinty.git", i18n.Tr("Git: Open Repository in Git"), .None, .None, .Some(i18n.Tr("Git")), NewPaletteAction(fn() void capture($owner5) {
-        owner5.OpenInGit()
+    const owner6 = made.Clone()
+    made.SetOpenCmd(NewPaletteCommand("dev.sinty.git", i18n.Tr("Git: Open Repository in Git"), .None, .None, .Some(i18n.Tr("Git")), NewPaletteAction(fn() void capture($owner6) {
+        owner6.OpenInGit()
     })))
     ws.GetWorkbench().RegisterCommand(made.CommitCmd())
     ws.GetWorkbench().RegisterCommand(made.OpenCmd())
@@ -524,129 +591,13 @@ fn NewGitWorkspace(ws EditWindow) GitWorkspace {
     made
 }
 
-fn GitWorkspaceLetterMarkup(stateValue sinty.GitFileState) String {
-    if stateValue == sinty.GitFileState.Added {
-        return "<span foreground=\"#2ea043\" weight=\"bold\">A</span>"
-    }
-    if stateValue == sinty.GitFileState.Untracked {
-        return "<span foreground=\"#2ea043\" weight=\"bold\">U</span>"
-    }
-    if stateValue == sinty.GitFileState.Deleted {
-        return "<span foreground=\"#e5534b\" weight=\"bold\">D</span>"
-    }
-    if stateValue == sinty.GitFileState.Renamed {
-        return "<span foreground=\"#2a78d6\" weight=\"bold\">R</span>"
-    }
-    if stateValue == sinty.GitFileState.Conflicted {
-        return "<span foreground=\"#e5534b\" weight=\"bold\">!</span>"
-    }
+fn GitWorkspaceLetterMarkup(stateValue String) String {
+    if stateValue == "added" return "<span foreground=\"#2ea043\" weight=\"bold\">A</span>"
+    if stateValue == "untracked" return "<span foreground=\"#2ea043\" weight=\"bold\">U</span>"
+    if stateValue == "deleted" return "<span foreground=\"#e5534b\" weight=\"bold\">D</span>"
+    if stateValue == "renamed" return "<span foreground=\"#2a78d6\" weight=\"bold\">R</span>"
+    if stateValue == "conflicted" return "<span foreground=\"#e5534b\" weight=\"bold\">!</span>"
     return "<span foreground=\"#d4a72c\" weight=\"bold\">M</span>"
-}
-
-struct gitGutterData {
-    kinds cells.Map<u32, i32>
-    hunkActivatedEvent cells.Signal<gitGutterHunkActivated>
-}
-
-struct GitGutter implements cells.Handle<GitGutter> {
-    native Option<Unported_GtkSource_GutterRenderer>
-    cell cells.Cell<gitGutterData>
-
-    fn Clone(self) GitGutter { GitGutter { native = self.native cell = self.cell.Clone() } }
-
-    fn Same(self, other GitGutter) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
-
-    fn base(self) Unported_GtkSource_GutterRenderer { values.Must(self.native) }
-
-    fn Kinds(self) cells.Map<u32, i32> { cells.Read(self.cell, fn(data gitGutterData) cells.Map<u32, i32> { data.kinds.Clone() }) }
-
-    fn SetKinds(self, value cells.Map<u32, i32>) void { self.cell.Edit(fn(&data gitGutterData) void capture(value) { data.kinds = value.Clone() }) }
-
-    fn OnHunkActivated(self, $handler fn(i32, sit.TextIter) void) u64 { cells.Read(self.cell, fn(data gitGutterData) cells.Signal<gitGutterHunkActivated> { data.hunkActivatedEvent.Clone() }).Connect(fn(value gitGutterHunkActivated) void capture($handler) { handler(value.line, value.iter) }) }
-
-    fn EmitHunkActivated(self, line i32, iter sit.TextIter) void { cells.Read(self.cell, fn(data gitGutterData) cells.Signal<gitGutterHunkActivated> { data.hunkActivatedEvent.Clone() }).Emit(gitGutterHunkActivated { line = line iter = iter }) }
-
-    fn ForgetHunkActivated(self, id u64) void { cells.Read(self.cell, fn(data gitGutterData) cells.Signal<gitGutterHunkActivated> { data.hunkActivatedEvent.Clone() }).Disconnect(id) }
-
-    fn DisconnectHandler(self, id u64) void {
-        cells.Read(self.cell, fn(data gitGutterData) cells.Signal<gitGutterHunkActivated> { data.hunkActivatedEvent.Clone() }).Disconnect(id)
-    }
-
-    fn SnapshotLine(self, snapshot sit.Snapshot, lines Unported_GtkSource_GutterLines, line u32) void {
-        if !self.Kinds().Has(line) return
-        const kind = values.ValueOr<i32>(self.Kinds().Get(line), 0)
-        var y = 0
-        var h = 0
-        unported("git_git_plugin:335", "call GtkSource.GutterLines.get_line_yrange on GtkSource.GutterLines")
-        const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
-        if kind.Same(sinty.LineChangeKind.Added) {
-            const parsed = sit.ParseRgba("#2ea043")
-            match parsed {
-                Some(color): { c = color }
-                None: {}
-            }
-            discard parsed.IsSome()
-        } else {
-            if kind.Same(sinty.LineChangeKind.Modified) {
-                const parsed = sit.ParseRgba("#2a78d6")
-                match parsed {
-                    Some(color): { c = color }
-                    None: {}
-                }
-                discard parsed.IsSome()
-            } else {
-                const parsed = sit.ParseRgba("#e5534b")
-                match parsed {
-                    Some(color): { c = color }
-                    None: {}
-                }
-                discard parsed.IsSome()
-            }
-        }
-        const rect = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 }
-        if kind.Same(sinty.LineChangeKind.Deleted) {
-            rect = sit.WidgetBounds { X = 1.0 Y = f64.From(y - 2) Width = 4.0 Height = 4.0 }
-        } else {
-            rect = sit.WidgetBounds { X = 1.0 Y = f64.From(y) Width = 3.0 Height = f64.From(h) }
-        }
-        snapshot.AppendColor(c, rect.X, rect.Y, rect.Width, rect.Height)
-    }
-
-    fn QueryActivatable(self, iter sit.TextIter, area sit.Rectangle) bool {
-        return self.Kinds().Has(values.UintOfI32(sit.TextIterLine(iter)))
-    }
-
-    fn Activate(self, iter sit.TextIter, area sit.Rectangle, button u32, stateValue u32, nPresses i32) void {
-        if button == 1 {
-            self.EmitHunkActivated(sit.TextIterLine(iter), iter)
-        }
-    }
-}
-
-fn NoGitGutter() GitGutter { GitGutter { native = .None cell = cells.NullCell<gitGutterData>() } }
-
-fn gitGutterFields() gitGutterData {
-
-    gitGutterData {
-        kinds = cells.UintMap<i32>(fn(value i32) i32 { value })
-        hunkActivatedEvent = cells.NewSignal<gitGutterHunkActivated>()
-    }
-}
-
-fn freshGitGutter() GitGutter {
-    const base = unported("git_git_plugin.vala", "base widget GtkSource.GutterRenderer")
-    GitGutter { native = .Some(base) cell = cells.NewCell(gitGutterFields()) }
-}
-
-fn NewGitGutter() GitGutter {
-    const made = freshGitGutter()
-    unported("git_git_plugin:327", "assignment to Sit.Widget.width_request")
-    unported("git_git_plugin:328", "call Sit.Widget.add_css_class")
-    made
 }
 
 struct gitDocumentData {
@@ -654,11 +605,12 @@ struct gitDocumentData {
     owner weakGitWorkspace
     head Option<String>
     relpath Option<String>
-    repo Option<sinty.GitRepo>
+    repo Repo
     timer u32
     changedId u64
     loadedId u64
-    changes cells.List<sinty.LineChange>
+    changes cells.List<TextChange>
+    savedId u64
     gutter GitGutter
 }
 
@@ -689,9 +641,9 @@ struct GitDocument implements cells.Handle<GitDocument> {
 
     fn SetRelpath(self, value Option<String>) void { self.cell.Edit(fn(&data gitDocumentData) void capture(value) { data.relpath = cells.CopyOption(value) }) }
 
-    fn Repo(self) Option<sinty.GitRepo> { cells.Read(self.cell, fn(data gitDocumentData) Option<sinty.GitRepo> { data.repo.Clone() }) }
+    fn Repo(self) Repo { cells.Read(self.cell, fn(data gitDocumentData) Repo { data.repo.Clone() }) }
 
-    fn SetRepo(self, value Option<sinty.GitRepo>) void { self.cell.Edit(fn(&data gitDocumentData) void capture(value) { data.repo = value.Clone() }) }
+    fn SetRepo(self, value Repo) void { self.cell.Edit(fn(&data gitDocumentData) void capture(value) { data.repo = value.Clone() }) }
 
     fn Timer(self) u32 { cells.Read(self.cell, fn(data gitDocumentData) u32 { data.timer }) }
 
@@ -705,9 +657,13 @@ struct GitDocument implements cells.Handle<GitDocument> {
 
     fn SetLoadedId(self, value u64) void { self.cell.Edit(fn(&data gitDocumentData) void capture(value) { data.loadedId = value }) }
 
-    fn Changes(self) cells.List<sinty.LineChange> { cells.Read(self.cell, fn(data gitDocumentData) cells.List<sinty.LineChange> { data.changes.Clone() }) }
+    fn Changes(self) cells.List<TextChange> { cells.Read(self.cell, fn(data gitDocumentData) cells.List<TextChange> { data.changes.Clone() }) }
 
-    fn SetChanges(self, value cells.List<sinty.LineChange>) void { self.cell.Edit(fn(&data gitDocumentData) void capture(value) { data.changes = value.Clone() }) }
+    fn SetChanges(self, value cells.List<TextChange>) void { self.cell.Edit(fn(&data gitDocumentData) void capture(value) { data.changes = value.Clone() }) }
+
+    fn SavedId(self) u64 { cells.Read(self.cell, fn(data gitDocumentData) u64 { data.savedId }) }
+
+    fn SetSavedId(self, value u64) void { self.cell.Edit(fn(&data gitDocumentData) void capture(value) { data.savedId = value }) }
 
     fn Gutter(self) GitGutter { cells.Read(self.cell, fn(data gitDocumentData) GitGutter { data.gutter.Clone() }) }
 
@@ -717,9 +673,9 @@ struct GitDocument implements cells.Handle<GitDocument> {
         if self.Timer() != 0 {
             discard sit.RemoveSource(self.Timer())
         }
-        unported("git_git_plugin:384", "call GLib.Object.disconnect on Sit.TextBuffer")
+        ShapeDropHandler(self.Doc().GetBuffer(), self.ChangedId())
         self.Doc().DisconnectHandler(self.LoadedId())
-        unported("git_git_plugin:386", "call GtkSource.Gutter.remove on #sit.WidgetRef?")
+        self.Gutter().Detach()
     }
 
     fn Reload(self) void {
@@ -730,13 +686,14 @@ struct GitDocument implements cells.Handle<GitDocument> {
             return
         }
         self.SetRepo(self.Owner().RepoFor(file))
-        if self.Repo().IsNone() {
+        if self.Repo().IsNull() {
             self.Clear()
             return
         }
-        self.SetRelpath(.Some(values.Must(self.Repo()).Relative(file)))
-        if unported("git_git_plugin:402", "IsTracked wants relative String, done fn(bool) void") {
-            self.SetHead(unported("git_git_plugin:402", "HeadText wants relative String, done fn(Option<String>) void"))
+        self.SetRelpath(self.Repo().Relative(file))
+        const tracked = self.Repo().Tracked(cells.OrEmpty(self.Relpath()))
+        if tracked {
+            self.SetHead(self.Repo().HeadText(cells.OrEmpty(self.Relpath())))
         } else {
             self.SetHead(.Some(""))
         }
@@ -756,9 +713,9 @@ struct GitDocument implements cells.Handle<GitDocument> {
     }
 
     fn Clear(self) void {
-        self.Gutter().Kinds().Clear()
-        unported("git_git_plugin:418", "call Sit.Widget.queue_draw on GtkSource.GutterRenderer")
-        self.SetChanges(cells.NewList<sinty.LineChange>(fn(value sinty.LineChange) sinty.LineChange { value.Clone() }, fn(left sinty.LineChange, right sinty.LineChange) bool { false }))
+        self.Gutter().Clear()
+        self.Gutter().Refresh()
+        self.SetChanges(cells.Handles<TextChange>())
     }
 
     fn Update(self) void {
@@ -768,31 +725,31 @@ struct GitDocument implements cells.Handle<GitDocument> {
         var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         s = sit.TextBufferIterAtOffset(buffer, 0)
         e = sit.TextBufferIterAtOffset(buffer, -1)
-        self.SetChanges(unported("git_git_plugin:427", "function Singularity.Git.LineDiff.compare"))
-        self.Gutter().Kinds().Clear()
+        self.SetChanges(RepoCompare(cells.OrEmpty(self.Head()), sit.TextBufferRangeText(buffer, s, e, false)))
+        self.Gutter().Clear()
         for c in self.Changes().Items() {
-            if c.Kind == sinty.LineChangeKind.Deleted {
-                self.Gutter().Kinds().Set(values.UintOfI32(numeric.MinInt(c.Start, buffer.GetLineCount() - 1)), c.Kind)
+            if c.Kind() == 3 {
+                self.Gutter().Mark(numeric.MinInt(c.Start(), buffer.GetLineCount() - 1), c.Kind())
                 continue
             }
-            var l = c.Start
-            while l < c.Start + c.Count {
-                self.Gutter().Kinds().Set(values.UintOfI32(l), c.Kind)
+            var l = c.Start()
+            while l < c.Start() + c.Count() {
+                self.Gutter().Mark(l, c.Kind())
                 l += 1
             }
         }
-        unported("git_git_plugin:436", "call Sit.Widget.queue_draw on GtkSource.GutterRenderer")
+        self.Gutter().Refresh()
     }
 
-    fn ChangeAt(self, line i32) Option<sinty.LineChange> {
+    fn ChangeAt(self, line i32) TextChange {
         for c in self.Changes().Items() {
-            if c.Kind == sinty.LineChangeKind.Deleted && (line == c.Start || line == c.Start - 1) return .Some(c)
-            if line >= c.Start && line < c.Start + numeric.MaxInt(1, c.Count) return .Some(c)
+            if c.Kind() == 3 && (line == c.Start() || line == c.Start() - 1) return c.Clone()
+            if line >= c.Start() && line < c.Start() + numeric.MaxInt(1, c.Count()) return c.Clone()
         }
-        return .None
+        return NoTextChange()
     }
 
-    fn ShowHunk(self, c sinty.LineChange, at sit.TextIter) void {
+    fn ShowHunk(self, c TextChange, at sit.TextIter) void {
         const viewValue = self.Doc().GetView()
         var r = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
         r = sit.TextViewIterLocation(viewValue, at)
@@ -820,17 +777,19 @@ struct GitDocument implements cells.Handle<GitDocument> {
         box.SetMarginEnd(box.GetMarginTop())
         box.SetMarginStart(box.GetMarginEnd())
         const diff = sinty.NewDiffView()
-        unported("git_git_plugin:467", "assignment to Sit.Widget.height_request")
-        unported("git_git_plugin:468", "assignment to Sit.Widget.width_request")
+        diff.Root.SetSizeRequest(diff.Root.GetSizeRequest()[0], numeric.MinInt(240, 22 * (c.OldLines().Size() + c.Count() + 1) + 12))
+        diff.Root.SetSizeRequest(520, diff.Root.GetSizeRequest()[1])
         const text = cells.NewWriter()
-        text.Append("@@ -" + format.I32(c.OldStart + 1) + " +" + format.I32(c.Start + 1) + " @@\n")
-        unported("git_git_plugin:471", "foreach over #texts.List")
+        text.Append("@@ -" + format.I32(c.OldStart() + 1) + " +" + format.I32(c.Start() + 1) + " @@\n")
+        for l in c.OldLines().Items() {
+            text.Append("-" + l + "\n")
+        }
         const buffer = self.Doc().GetBuffer()
-        var l = c.Start
-        while l < c.Start + c.Count {
+        var l2 = c.Start()
+        while l2 < c.Start() + c.Count() {
             var ls = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
             var le = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-            const step = sinty.TextBufferIterAtLine(buffer, l)
+            const step = sinty.TextBufferIterAtLine(buffer, l2)
             ls = step.At
             le = ls
             if !sit.TextIterEndsLine(le) {
@@ -838,7 +797,7 @@ struct GitDocument implements cells.Handle<GitDocument> {
                 le = step2.At
             }
             text.Append("+" + sit.TextBufferRangeText(buffer, ls, le, false) + "\n")
-            l += 1
+            l2 += 1
         }
         diff.ShowDiff(text.Text())
         box.Append(diff.Root)
@@ -856,37 +815,40 @@ struct GitDocument implements cells.Handle<GitDocument> {
         pop.Popup()
     }
 
-    fn RevertChange(self, c sinty.LineChange) void {
+    fn RevertChange(self, c TextChange) void {
         const buffer = self.Doc().GetBuffer()
         var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        if c.Start >= buffer.GetLineCount() {
+        if c.Start() >= buffer.GetLineCount() {
             s = sit.TextBufferIterAtOffset(buffer, -1)
         } else {
-            const step = sinty.TextBufferIterAtLine(buffer, c.Start)
+            const step = sinty.TextBufferIterAtLine(buffer, c.Start())
             s = step.At
         }
-        if c.Count > 0 {
-            if c.Start + c.Count >= buffer.GetLineCount() {
+        if c.Count() > 0 {
+            if c.Start() + c.Count() >= buffer.GetLineCount() {
                 e = sit.TextBufferIterAtOffset(buffer, -1)
             } else {
-                const step = sinty.TextBufferIterAtLine(buffer, c.Start + c.Count)
+                const step = sinty.TextBufferIterAtLine(buffer, c.Start() + c.Count())
                 e = step.At
             }
         } else {
             e = s
         }
         const restored = cells.NewWriter()
-        unported("git_git_plugin:506", "foreach over #texts.List")
+        for l in c.OldLines().Items() {
+            restored.Append(l)
+            restored.AppendChar(10)
+        }
         buffer.BeginUserAction()
         const offset = sit.TextIterOffset(s)
         sit.TextBufferDeleteRange(buffer, s, e)
         s = sit.TextBufferIterAtOffset(buffer, offset)
         e = sit.TextBufferIterAtOffset(buffer, offset)
-        const added = restored.Text()
-        const offset2 = s.GetOffset()
-        sit.TextBufferInsertAt(buffer, s, added)
-        s = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(added))
+        const offset2 = sit.TextIterOffset(s)
+        const inserted = restored.Text()
+        sit.TextBufferInsertAt(buffer, s, inserted)
+        s = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(inserted))
         buffer.EndUserAction()
     }
 }
@@ -900,11 +862,12 @@ fn gitDocumentFields() gitDocumentData {
         owner = NoGitWorkspace().Weak()
         head = .None
         relpath = .None
-        repo = .None
+        repo = NoRepo()
         timer = 0
         changedId = 0
         loadedId = 0
-        changes = cells.NewList<sinty.LineChange>(fn(value sinty.LineChange) sinty.LineChange { value.Clone() }, fn(left sinty.LineChange, right sinty.LineChange) bool { false })
+        changes = cells.Handles<TextChange>()
+        savedId = 0
         gutter = NoGitGutter()
     }
 }
@@ -919,27 +882,25 @@ fn NewGitDocument(doc EditorTab, owner GitWorkspace) GitDocument {
     made.SetDoc(doc.Clone())
     made.SetOwner(owner.Clone())
     const viewValue = doc.GetView()
-    made.SetGutter(NewGitGutter())
-    unported("git_git_plugin:372", "call GtkSource.Gutter.insert on #sit.WidgetRef?")
     const owner2 = made.Clone()
-    discard made.Gutter().OnHunkActivated(fn(line i32, iter sit.TextIter) void capture($owner2) {
+    made.SetGutter(NewGitGutter(viewValue, NewHunkTaken(fn(line i32, iter sit.TextIter) void capture($owner2) {
         const c = owner2.ChangeAt(line)
-        if !c.IsNone() {
-            owner2.ShowHunk(values.Must(c), iter)
+        if !c.IsNull() {
+            owner2.ShowHunk(c, iter)
         }
-    })
+    })))
     const owner3 = made.Clone()
-    made.SetChangedId(doc.GetBuffer().OnChanged(fn() void capture($owner3) { discard owner3.Schedule() }))
-    const owner4 = made.Clone()
-    made.SetLoadedId(doc.OnLoaded(fn() void capture($owner4) {
-        const owner4 = owner4.Clone()
+    made.SetChangedId(KeepHandler(doc.GetBuffer().OnChanged(fn() void capture($owner3) { discard owner3.Schedule() })))
+    const owner5 = made.Clone()
+    made.SetLoadedId(doc.OnLoaded(fn() void capture($owner5) {
+        const owner4 = owner5.Clone()
         fibers.Start(fn() void capture($owner4) {
             owner4.Reload()
         })
     }))
-    const owner5 = made.Clone()
-    fibers.Start(fn() void capture($owner5) {
-        owner5.Reload()
+    const owner6 = made.Clone()
+    fibers.Start(fn() void capture($owner6) {
+        owner6.Reload()
     })
     made
 }
@@ -947,5 +908,5 @@ fn NewGitDocument(doc EditorTab, owner GitWorkspace) GitDocument {
 fn GitApp() String { "dev.sinty.git" }
 
 fn GitAppInstalled() bool {
-    return !unported("git_git_plugin:12", "new GLib.DesktopAppInfo (GLib.DesktopAppInfo)").IsNull()
+    return !ProgramsDesktopCommand(GitApp()).IsNone()
 }

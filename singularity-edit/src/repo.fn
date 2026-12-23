@@ -1,0 +1,151 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.collections as col
+import sinty.fibers
+import sinty.platform
+import std.text as strings
+import texts
+
+struct repoData {
+    path String
+    held sinty.GitRepo
+}
+
+/// A Git repository; its calls pause the running work until Git answers.
+struct Repo implements cells.Handle<Repo> {
+    cell cells.Cell<repoData>
+
+    fn Clone(self) Repo { Repo { cell = self.cell.Clone() } }
+
+    fn Same(self, other Repo) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data repoData) String { strings.Copy(data.path) }) }
+
+    fn held(self) sinty.GitRepo { cells.Read(self.cell, fn(data repoData) sinty.GitRepo { data.held.Clone() }) }
+
+    /// Returns the branch and the changed files.
+    fn State(self) RepoState {
+        const repo = self.held()
+        fibers.Await<RepoState>(fn(answer fibers.Answer<RepoState>) void capture(repo) {
+            const given = answer.Clone()
+            repo.Status(fn(report sinty.GitStatusReport) void capture($given) { given.Give(repoState(report)) })
+        })
+    }
+
+    /// Tells whether Git follows a file.
+    fn Tracked(self, name String) bool {
+        const repo = self.held()
+        fibers.Await<bool>(fn(answer fibers.Answer<bool>) void capture(repo, name) {
+            const given = answer.Clone()
+            repo.IsTracked(name, fn(tracked bool) void capture($given) { given.Give(tracked) })
+        })
+    }
+
+    /// Returns a file as the last commit has it, or nothing.
+    fn HeadText(self, name String) Option<String> {
+        const repo = self.held()
+        fibers.Await<Option<String>>(fn(answer fibers.Answer<Option<String>>) void capture(repo, name) {
+            const given = answer.Clone()
+            repo.HeadText(name, fn(content Option<String>) void capture($given) { given.Give(cells.CopyOption(content)) })
+        })
+    }
+
+    /// Commits every change; returns what Git reported when it failed.
+    fn CommitAll(self, message String) Option<String> {
+        const repo = self.held()
+        fibers.Await<Option<String>>(fn(answer fibers.Answer<Option<String>>) void capture(repo, message) {
+            const given = answer.Clone()
+            repo.CommitAll(message, fn(result sinty.GitResult) void capture($given) {
+                if result.Ok { given.Give(.None) } else { given.Give(.Some(cells.Strip(result.StderrText))) }
+            })
+        })
+    }
+
+    /// Returns the path of a file inside the repository.
+    fn Relative(self, file platform.File) Option<String> {
+        const path = file.GetPath() else { return .None }
+        .Some(self.held().Relative(path))
+    }
+}
+
+fn NoRepo() Repo { Repo { cell = cells.NullCell<repoData>() } }
+
+/// The repository at a folder.
+fn NewRepo(path String) Repo {
+    Repo { cell = cells.NewCell<repoData>(repoData { path = strings.Copy(path) held = sinty.NewGitRepo(path) }) }
+}
+
+fn repoState(report sinty.GitStatusReport) RepoState {
+    const state = NewRepoState()
+    state.SetBranch(strings.Copy(report.Branch))
+    addRepoFiles(state, "conflict", report.Conflicts)
+    addRepoFiles(state, "staged", report.Staged)
+    addRepoFiles(state, "unstaged", report.Unstaged)
+    addRepoFiles(state, "untracked", report.Untracked)
+    state
+}
+
+fn addRepoFiles(state RepoState, group String, changes col.Vec<sinty.GitFileChange>) void {
+    const files = state.Files()
+    changes.Each(fn(_ i32, change sinty.GitFileChange) void capture(files, group) {
+        const file = NewRepoFile()
+        file.SetPath(strings.Copy(change.Path))
+        file.SetGroup(strings.Copy(group))
+        file.SetState(repoFileState(change.State))
+        files.Add(file)
+    })
+}
+
+fn repoFileState(state sinty.GitFileState) String {
+    match state {
+        Untracked: "untracked"
+        Modified: "modified"
+        Added: "added"
+        Deleted: "deleted"
+        Renamed: "renamed"
+        Conflicted: "conflicted"
+        TypeChange: "typechange"
+    }
+}
+
+/// Finds the runs of lines that differ between two texts.
+fn RepoCompare(before String, after String) cells.List<TextChange> {
+    const changes = cells.Handles<TextChange>()
+    sinty.CompareLines(before, after).Each(fn(_ i32, found sinty.LineChange) void capture(changes) {
+        const change = NewTextChange()
+        change.SetKind(match found.Kind {
+            Added: 1
+            Modified: 2
+            Deleted: 3
+        })
+        change.SetStart(found.Start)
+        change.SetCount(found.Count)
+        change.SetOldStart(found.OldStart)
+        change.SetOldLines(linesOf(found.OldLines))
+        changes.Add(change)
+    })
+    changes
+}
+
+fn linesOf(found texts.List) cells.List<String> {
+    const lines = cells.Texts()
+    for index in range(0, found.Len(), 1) { lines.Add(strings.Copy(found.At(index))) }
+    lines
+}
+
+/// Splits a text into lines the way RepoCompare counts them.
+fn RepoSplitLines(content String) cells.List<String> { linesOf(sinty.SplitDiffLines(content)) }
+
+/// Returns the top folder of the repository a folder is in, or nothing.
+fn RepoDiscover(directory String) Option<String> {
+    fibers.Await<Option<String>>(fn(answer fibers.Answer<Option<String>>) void capture(directory) {
+        const given = answer.Clone()
+        sinty.DiscoverGitRepo(directory, fn(top Option<String>) void capture($given) { given.Give(cells.CopyOption(top)) })
+    })
+}

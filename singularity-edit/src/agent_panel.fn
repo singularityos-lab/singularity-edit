@@ -2,18 +2,15 @@ package main
 
 import sinty
 import sinty.cells
-import sinty.drawing
 import sinty.fibers
 import sinty.i18n
 import sinty.jsondoc
 import sinty.numeric
 import sinty.platform
-import sinty.streams
 import sinty.values
 import sit
 import std.format
 import std.text as strings
-import texts
 
 struct agentPanelData {
     workspace weakEditWindow
@@ -249,7 +246,8 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
         self.Input().SetTopMargin(4)
         self.Input().SetLeftMargin(4)
         self.Input().SetRightMargin(4)
-        unported("agents_agent_panel:192", "assignment to Sit.Widget.height_request")
+        const place = self.Input()
+        place.SetSizeRequest(place.GetSizeRequest()[0], 52)
         const keys = sit.NewEventControllerKey()
         const owner4 = self.Clone()
         discard keys.OnKeyPressed(fn(val u32, code u32, stateValue u32) bool capture($owner4) {
@@ -274,14 +272,20 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
         self.AgentBtn().AddCssClass("flat")
         self.AgentBtn().SetTooltipText(i18n.Tr("Agent"))
         const agentPop = sit.NewPopover()
-        unported("agents_agent_panel:216", "signal Sit.Widget.show")
+        const owner5 = self.Clone()
+        ShapeOnShow(agentPop, NewPlain(fn() void capture($owner5, agentPop) {
+            owner5.FillAgents(agentPop)
+        }))
         self.AgentBtn().SetPopover(agentPop)
         row.Append(self.AgentBtn())
         self.SetModeBtn(sit.NewMenuButton())
         self.ModeBtn().AddCssClass("flat")
         self.ModeBtn().SetTooltipText(i18n.Tr("Mode"))
         const modePop = sit.NewPopover()
-        unported("agents_agent_panel:223", "signal Sit.Widget.show")
+        const owner6 = self.Clone()
+        ShapeOnShow(modePop, NewPlain(fn() void capture($owner6, modePop) {
+            owner6.FillModes(modePop)
+        }))
         self.ModeBtn().SetPopover(modePop)
         row.Append(self.ModeBtn())
         const spacer = sit.NewBox(sit.Orientation.Horizontal, 0)
@@ -291,12 +295,12 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
         self.SendBtn().AddCssClass("suggested-action")
         self.SendBtn().AddCssClass("edit-agent-send")
         self.SendBtn().SetTooltipText(i18n.Tr("Send"))
-        const owner5 = self.Clone()
-        discard self.SendBtn().OnClicked(fn() void capture($owner5) {
-            if !owner5.Session().IsNull() && owner5.Session().Busy() {
-                owner5.Stop()
+        const owner7 = self.Clone()
+        discard self.SendBtn().OnClicked(fn() void capture($owner7) {
+            if !owner7.Session().IsNull() && owner7.Session().Busy() {
+                owner7.Stop()
             } else {
-                owner5.Send()
+                owner7.Send()
             }
         })
         row.Append(self.SendBtn())
@@ -527,70 +531,82 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
     }
 
     fn ConnectSession(self, s AgentSession) void {
-        unported("agents_agent_panel:421", "signal GLib.Object.notify")
-        unported("agents_agent_panel:424", "signal GLib.Object.notify")
         const s2 = s.Clone()
         const owner = self.Clone()
-        discard s.OnTextChunk(fn(role String, text String) void capture($s2, $owner) {
+        discard s.OnNotify("status", fn() void capture($s2, $owner) {
             if s2.Same(owner.Session()) {
-                owner.AddText(role, text)
+                owner.SyncStatus()
             }
         })
         const s3 = s.Clone()
         const owner2 = self.Clone()
-        discard s.OnToolAdded(fn(call ToolCall) void capture($s3, $owner2) {
+        discard s.OnNotify("busy", fn() void capture($s3, $owner2) {
             if s3.Same(owner2.Session()) {
-                owner2.AddTool(call)
+                owner2.SyncStatus()
             }
         })
         const s4 = s.Clone()
         const owner3 = self.Clone()
-        discard s.OnPlanChanged(fn(entries jsondoc.Array) void capture($s4, $owner3) {
+        discard s.OnTextChunk(fn(role String, text String) void capture($s4, $owner3) {
             if s4.Same(owner3.Session()) {
-                owner3.ShowPlan(entries)
+                owner3.AddText(role, text)
             }
         })
         const s5 = s.Clone()
         const owner4 = self.Clone()
-        discard s.OnPermissionAsked(fn(req PermissionRequest) void capture($s5, $owner4) {
+        discard s.OnToolAdded(fn(call ToolCall) void capture($s5, $owner4) {
             if s5.Same(owner4.Session()) {
-                owner4.AddPermission(req)
+                owner4.AddTool(call)
             }
         })
         const s6 = s.Clone()
         const owner5 = self.Clone()
-        discard s.OnChangesChanged(fn() void capture($s6, $owner5) {
+        discard s.OnPlanChanged(fn(entries jsondoc.Array) void capture($s6, $owner5) {
             if s6.Same(owner5.Session()) {
-                owner5.SyncReview()
+                owner5.ShowPlan(entries)
             }
         })
         const s7 = s.Clone()
         const owner6 = self.Clone()
-        discard s.OnTurnFinished(fn(reason String) void capture($s7, $owner6) {
-            if !s7.Same(owner6.Session()) return
-            owner6.SetLastRole(.None)
-            owner6.SyncReview()
-            owner6.SyncStatus()
+        discard s.OnPermissionAsked(fn(req PermissionRequest) void capture($s7, $owner6) {
+            if s7.Same(owner6.Session()) {
+                owner6.AddPermission(req)
+            }
         })
         const s8 = s.Clone()
         const owner7 = self.Clone()
-        discard s.OnTouched(fn(path String, line i32) void capture($s8, $owner7) {
+        discard s.OnChangesChanged(fn() void capture($s8, $owner7) {
             if s8.Same(owner7.Session()) {
-                owner7.OnTouched(path, line)
+                owner7.SyncReview()
             }
         })
         const s9 = s.Clone()
         const owner8 = self.Clone()
-        discard s.OnEnded(fn(reason String) void capture($s9, $owner8) {
+        discard s.OnTurnFinished(fn(reason String) void capture($s9, $owner8) {
             if !s9.Same(owner8.Session()) return
-            owner8.AddNote(reason)
-            if s9.NeedsAuth() {
-                owner8.AddSignIn(s9.AuthMethods(), s9.RunsInDsh())
-            }
-            owner8.RemoveFlag()
-            owner8.SetFlag(.None)
+            owner8.SetLastRole(.None)
             owner8.SyncReview()
             owner8.SyncStatus()
+        })
+        const s10 = s.Clone()
+        const owner9 = self.Clone()
+        discard s.OnTouched(fn(path String, line i32) void capture($s10, $owner9) {
+            if s10.Same(owner9.Session()) {
+                owner9.OnTouched(path, line)
+            }
+        })
+        const s11 = s.Clone()
+        const owner10 = self.Clone()
+        discard s.OnEnded(fn(reason String) void capture($s11, $owner10) {
+            if !s11.Same(owner10.Session()) return
+            owner10.AddNote(reason)
+            if s11.NeedsAuth() {
+                owner10.AddSignIn(s11.AuthMethods(), s11.RunsInDsh())
+            }
+            owner10.RemoveFlag()
+            owner10.SetFlag(.None)
+            owner10.SyncReview()
+            owner10.SyncStatus()
         })
     }
 
@@ -697,31 +713,7 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
             return
         }
         const markup = AgentMarkdownToPango(text)
-        var failure Option<values.Fault> = .None
-        while true {
-            var attrs = drawing.NoTextAttributes()
-            var plain Option<String> = .None
-            var accel u32 = 0
-            const got = platform.NewRegex("</?a( [^>]*)?>", 0) else fault {
-                failure = .Some(fault)
-                break
-            }
-            const links = got.Clone()
-            const got2 = links.Replace(markup, 0, "") else fault {
-                failure = .Some(fault)
-                break
-            }
-            unported("agents_agent_panel:553", "ParseMarkup takes only source String, mnemonic bool")
-            l.SetMarkup(markup)
-            break
-        }
-        match failure {
-            Some(e): {
-                l.SetUseMarkup(false)
-                l.SetLabel(text)
-            }
-            None: {}
-        }
+        l.SetMarkup(markup)
     }
 
     fn AddTool(self, call ToolCall) void {
@@ -829,8 +821,8 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
     }
 
     fn OpenTerminalLogin(self, argv cells.List<String>, inDsh bool) void {
-        const info = unported("agents_agent_panel:643", "new GLib.DesktopAppInfo (GLib.DesktopAppInfo)")
-        if info.IsNull() {
+        const info = ProgramsDesktopCommand("dev.sinty.leafs")
+        if info.IsNone() {
             self.Workspace().NotifyUser(i18n.Tr("Install Leafs to sign in from a terminal"))
             return
         }
@@ -839,16 +831,17 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
         if !dsh.IsNull() {
             cmd = dsh.Wrap(argv, .Some(self.ProjectRoot()), cells.NullList<String>())
         }
-        var full = cells.TextsOf([unported("agents_agent_panel:651", "call GLib.AppInfo.get_executable on GLib.DesktopAppInfo"), "--working-directory=" + values.HomeDirectory(), "-e"])
+        var full = cells.TextsOf([cells.OrEmpty(info), "--working-directory=" + values.HomeDirectory(), "-e"])
         for a in cmd.Items() {
             full.Add(strings.Copy(a))
         }
         var failure Option<values.Fault> = .None
         while true {
-            const got = streams.NewSubprocessLauncher(0).Spawnv(full) else fault {
+            const done = ProgramsStart(full, .None) else fault {
                 failure = .Some(fault)
                 break
             }
+            discard done
             break
         }
         match failure {
@@ -931,17 +924,17 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
         const save = sit.NewButtonWithLabel(i18n.Tr("Save and Try Again"))
         save.AddCssClass("pill")
         save.AddCssClass("suggested-action")
-        const owner = self.Clone()
-        const chosen2 = chosen.Clone()
-        discard save.OnClicked(fn() void capture(variable, valueValue, $owner, $chosen2) {
+        const owner2 = self.Clone()
+        const chosen3 = chosen.Clone()
+        discard save.OnClicked(fn() void capture(variable, valueValue, $owner2, $chosen3) {
             const v = cells.Strip(variable.GetText())
             if !AgentKeysValidVariable(v) || valueValue.GetText() == "" {
-                owner.AddNote(i18n.Tr("Enter a variable name made of letters, digits and underscores, and the key"))
+                owner2.AddNote(i18n.Tr("Enter a variable name made of letters, digits and underscores, and the key"))
                 return
             }
-            const chosen2 = chosen2.Clone()
+            const chosen2 = chosen3.Clone()
             const v2 = strings.Copy(v)
-            const owner = owner.Clone()
+            const owner = owner2.Clone()
             fibers.Start(fn() void capture($chosen2, $v2, valueValue, $owner) {
                 const outcome = AgentKeysStore(chosen2, v2, valueValue.GetText())
                 var failure Option<values.Fault> = .None
@@ -967,9 +960,9 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
         row.Append(save)
         const again = sit.NewButtonWithLabel(i18n.Tr("Try Again"))
         again.AddCssClass("pill")
-        const owner2 = self.Clone()
-        discard again.OnClicked(fn() void capture($owner2) {
-            owner2.Retry(.None)
+        const owner3 = self.Clone()
+        discard again.OnClicked(fn() void capture($owner3) {
+            owner3.Retry(.None)
         })
         row.Append(again)
         card.Append(row)
@@ -977,18 +970,18 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
         forget.AddCssClass("flat")
         forget.SetHalign(sit.Align.Start)
         forget.SetVisible(false)
-        const chosen3 = chosen.Clone()
-        fibers.Start(fn() void capture($chosen3, forget) {
-            const outcome = AgentKeysLookup(chosen3.IdValue())
+        const chosen4 = chosen.Clone()
+        fibers.Start(fn() void capture($chosen4, forget) {
+            const outcome = AgentKeysLookup(chosen4.IdValue())
             forget.SetVisible(!outcome.IsNone())
         })
-        const chosen4 = chosen.Clone()
-        const owner3 = self.Clone()
-        discard forget.OnClicked(fn() void capture($chosen4, forget, $owner3) {
-            const chosen4 = chosen4.Clone()
-            const owner3 = owner3.Clone()
-            fibers.Start(fn() void capture($chosen4, forget, $owner3) {
-                const outcome = AgentKeysForget(chosen4.IdValue())
+        const chosen6 = chosen.Clone()
+        const owner5 = self.Clone()
+        discard forget.OnClicked(fn() void capture($chosen6, forget, $owner5) {
+            const chosen5 = chosen6.Clone()
+            const owner4 = owner5.Clone()
+            fibers.Start(fn() void capture($chosen5, forget, $owner4) {
+                const outcome = AgentKeysForget(chosen5.IdValue())
                 var failure Option<values.Fault> = .None
                 while true {
                     const done = outcome else fault {
@@ -997,12 +990,12 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
                     }
                     discard done
                     forget.SetVisible(false)
-                    owner3.AddNote(i18n.Tr("Key removed"))
+                    owner4.AddNote(i18n.Tr("Key removed"))
                     break
                 }
                 match failure {
                     Some(e): {
-                        owner3.AddNote(e.Message)
+                        owner4.AddNote(e.Message)
                     }
                     None: {}
                 }
@@ -1033,14 +1026,14 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
             if !(!c.IsNone()) break
             self.Review().Remove(values.Must(c))
         }
-        const show = !self.Session().IsNull() && unported("agents_agent_panel:795", "call GLib.HashTable.size on GLib.HashTable<string,EditAgents.ChangedFile>") > 0 && (self.Mode() != Mode.Autopilot || !self.Session().Busy())
+        const show = !self.Session().IsNull() && self.Session().ChangedCount() > 0 && (self.Mode() != Mode.Autopilot || !self.Session().Busy())
         const restore = !self.Session().IsNull() && self.Session().HasRestorePoint() && !self.Session().Busy()
         self.Review().SetVisible(show || restore)
         self.ScrollDown()
         if !self.Review().GetVisible() return
         const title = sit.NewLabel("")
         title.SetXalign(0)
-        title.SetMarkup("<b>" + i18n.Fill1(i18n.TrN("%u file changed", "%u files changed", values.IntOfU32(unported("agents_agent_panel:802", "call GLib.HashTable.size on GLib.HashTable<string,EditAgents.ChangedFile>"))), format.U32(unported("agents_agent_panel:802", "call GLib.HashTable.size on GLib.HashTable<string,EditAgents.ChangedFile>"))) + "</b>")
+        title.SetMarkup("<b>" + i18n.Fill1(i18n.TrN("%u file changed", "%u files changed", values.IntOfU32(self.Session().ChangedCount())), format.U32(self.Session().ChangedCount())) + "</b>")
         self.Review().Append(title)
         for path in self.Session().Changes().Keys().Items() {
             const ch = values.ValueOr<ChangedFile>(self.Session().Changes().Get(path), NoChangedFile())
@@ -1089,9 +1082,9 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
             const r = sit.NewButtonWithLabel(i18n.Tr("Restore the project to before Autopilot"))
             r.AddCssClass("flat")
             r.SetHalign(sit.Align.Start)
-            const owner = self.Clone()
-            discard r.OnClicked(fn() void capture($owner) {
-                const owner = owner.Clone()
+            const owner2 = self.Clone()
+            discard r.OnClicked(fn() void capture($owner2) {
+                const owner = owner2.Clone()
                 fibers.Start(fn() void capture($owner) {
                     owner.Session().RestoreProject()
                 })
@@ -1165,9 +1158,8 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
         }
         const label = values.Must(values.Must(self.Flag()).AsLabel())
         label.SetLabel(self.Agent().Name())
-        const p = sit.NewCssProvider()
-        p.LoadFromString("label { background-color: " + AgentColor(self.Agent().IdValue()) + "; }")
-        label.AddStyleProvider(p, unported("agents_agent_panel:893", "constant Sit.STYLE_PROVIDER_PRIORITY_USER") + 4)
+        const pText = "label { background-color: " + AgentColor(self.Agent().IdValue()) + "; }"
+        ShapePaint(label.AsWidget(), pText)
         if self.FlagView().Same(viewValue) && values.Must(self.Flag()).GetParent().Same(viewValue) {
             viewValue.MoveOverlay(values.Must(self.Flag()), r.X + 16, r.Y)
             return
@@ -1317,18 +1309,18 @@ struct ToolCard implements cells.Handle<ToolCard> {
         self.StatusIcon().RemoveCssClass("edit-agent-fail")
         const subject = self.Call().Status()
         if subject == "completed" {
-            unported("agents_agent_panel:958", "assignment to Sit.Image.icon_name")
+            self.StatusIcon().SetFromIconName("object-select-symbolic")
             self.StatusIcon().AddCssClass("edit-agent-ok")
         }
         if subject == "failed" {
-            unported("agents_agent_panel:962", "assignment to Sit.Image.icon_name")
+            self.StatusIcon().SetFromIconName("dialog-error-symbolic")
             self.StatusIcon().AddCssClass("edit-agent-fail")
         }
         if subject == "in_progress" {
-            unported("agents_agent_panel:966", "assignment to Sit.Image.icon_name")
+            self.StatusIcon().SetFromIconName("content-loading-symbolic")
         }
         if subject != "completed" && subject != "failed" && subject != "in_progress" {
-            unported("agents_agent_panel:969", "assignment to Sit.Image.icon_name")
+            self.StatusIcon().SetFromIconName("radio-symbolic")
         }
         var c Option<sit.WidgetRef> = .None
         while true {
@@ -1346,7 +1338,7 @@ struct ToolCard implements cells.Handle<ToolCard> {
                 const oldText = item.GetStringMember("oldText") if item.HasMember("oldText") && item.GetMember("oldText").GetNodeType() == jsondoc.NodeType.Value else ""
                 const newText = item.GetStringMember("newText")
                 dv.ShowDiff(ToolCardUnified(item.GetStringMember("path"), oldText, newText))
-                unported("agents_agent_panel:983", "assignment to Sit.Widget.height_request")
+                dv.Root.SetSizeRequest(dv.Root.GetSizeRequest()[0], 160)
                 self.Body().Append(dv.Root)
                 any = true
             } else {
@@ -1446,12 +1438,14 @@ fn ToolCardKindIcon(kind String) String {
 fn ToolCardUnified(path String, a String, b String) String {
     const sb = cells.NewWriter()
     sb.Append("--- " + values.BaseName(path) + "\n+++ " + values.BaseName(path) + "\n")
-    const lines = unported("agents_agent_panel:1014", "function Singularity.Git.LineDiff.split_lines")
-    for ch in unported("agents_agent_panel:1015", "function Singularity.Git.LineDiff.compare").Items() {
-        sb.Append("@@ -" + format.I32(ch.OldStart + 1) + " +" + format.I32(ch.Start + 1) + " @@\n")
-        unported("agents_agent_panel:1017", "foreach over #texts.List")
-        var i = ch.Start
-        while i < ch.Start + ch.Count && i < lines.Size() {
+    const lines = RepoSplitLines(b)
+    for ch in RepoCompare(a, b).Items() {
+        sb.Append("@@ -" + format.I32(ch.OldStart() + 1) + " +" + format.I32(ch.Start() + 1) + " @@\n")
+        for o in ch.OldLines().Items() {
+            sb.Append("-" + o + "\n")
+        }
+        var i = ch.Start()
+        while i < ch.Start() + ch.Count() && i < lines.Size() {
             sb.Append("+" + lines.At(i) + "\n")
             i += 1
         }
@@ -1483,8 +1477,7 @@ fn Avatar(a AgentEntry, small bool) sit.WidgetRef {
     }
     l.SetValign(sit.Align.Center)
     l.SetHalign(sit.Align.Center)
-    const p = sit.NewCssProvider()
-    p.LoadFromString("label { background-color: " + AgentColor(a.IdValue()) + "; }")
-    l.AddStyleProvider(p, unported("agents_agent_panel:76", "constant Sit.STYLE_PROVIDER_PRIORITY_USER") + 4)
+    const pText = "label { background-color: " + AgentColor(a.IdValue()) + "; }"
+    ShapePaint(l.AsWidget(), pText)
     return l.AsWidget()
 }

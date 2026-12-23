@@ -1,7 +1,5 @@
 package main
 
-import gvariant
-import sinty.appcore
 import sinty.cells
 import sinty.i18n
 import sinty.values
@@ -29,11 +27,13 @@ fn NoPaletteAction() PaletteAction { PaletteAction { cell = cells.NullCell<palet
 
 fn NewPaletteAction($run fn() void) PaletteAction { PaletteAction { cell = cells.NewCell<paletteActionData>(paletteActionData { run = run }) } }
 
-fn runPaletteAction(action fn() void) void { action() }
+fn runPaletteAction(call fn() void) void { call() }
 
 struct pluginData {
     host EditApp
     attached cells.List<AgentWorkspace>
+    addedId u64
+    removedId u64
 }
 
 struct Plugin implements cells.Handle<Plugin> {
@@ -56,37 +56,33 @@ struct Plugin implements cells.Handle<Plugin> {
 
     fn SetAttached(self, value cells.List<AgentWorkspace>) void { self.cell.Edit(fn(&data pluginData) void capture(value) { data.attached = value.Clone() }) }
 
+    fn AddedId(self) u64 { cells.Read(self.cell, fn(data pluginData) u64 { data.addedId }) }
+
+    fn SetAddedId(self, value u64) void { self.cell.Edit(fn(&data pluginData) void capture(value) { data.addedId = value }) }
+
+    fn RemovedId(self) u64 { cells.Read(self.cell, fn(data pluginData) u64 { data.removedId }) }
+
+    fn SetRemovedId(self, value u64) void { self.cell.Edit(fn(&data pluginData) void capture(value) { data.removedId = value }) }
+
     fn Activate(self, host EditApp) void {
         self.SetHost(host.Clone())
-        if PluginKept().Size() == 0 {
-            const items = cells.NewList<u64>(fn(value u64) u64 { value }, fn(left u64, right u64) bool { left == right })
-            items.Add(unported("agents_agents_plugin:17", "typeof"))
-            items.Add(unported("agents_agents_plugin:17", "typeof"))
-            items.Add(unported("agents_agents_plugin:17", "typeof"))
-            items.Add(unported("agents_agents_plugin:17", "typeof"))
-            items.Add(unported("agents_agents_plugin:17", "typeof"))
-            for t in items.Items() {
-                PluginKept().Add(unported("agents_agents_plugin:18", "call GLib.Type.class_ref on GLib.Type"))
-            }
-        }
-        if PluginCss().IsNone() {
-            SetPluginCss(.Some(sit.NewCssProvider()))
-            values.Must(PluginCss()).LoadFromString(PanelCss())
-            sit.StyleContextAddProviderForDisplay(values.Must(sit.DisplayGetDefault()), values.Must(PluginCss()), values.UintOfI32(unported("agents_agents_plugin:23", "constant Sit.STYLE_PROVIDER_PRIORITY_USER") + 3))
+        if !PluginStyled() {
+            SetPluginStyled(true)
+            ShapeStyle(PanelCss(), 803)
         }
         for ws in host.Workspaces().Items() {
             self.Attach(ws)
         }
         const owner = self.Clone()
-        discard host.OnWorkspaceAdded(fn(value1 EditWindow) void capture($owner) { discard owner.Attach(value1) })
+        self.SetAddedId(host.OnWorkspaceAdded(fn(value1 EditWindow) void capture($owner) { discard owner.Attach(value1) }))
         const owner2 = self.Clone()
-        discard host.OnWorkspaceRemoved(fn(value1 EditWindow) void capture($owner2) { discard owner2.Detach(value1) })
+        self.SetRemovedId(host.OnWorkspaceRemoved(fn(value1 EditWindow) void capture($owner2) { discard owner2.Detach(value1) }))
     }
 
     fn Deactivate(self) void {
         if !self.Host().IsNull() {
-            unported("agents_agents_plugin:32", "signal disconnect")
-            unported("agents_agents_plugin:33", "signal disconnect")
+            self.Host().DisconnectHandler(self.AddedId())
+            self.Host().DisconnectHandler(self.RemovedId())
         }
         for a in self.Attached().Items() {
             a.DisposeAll()
@@ -123,6 +119,8 @@ fn pluginFields() pluginData {
     pluginData {
         host = NoEditApp()
         attached = cells.Handles<AgentWorkspace>()
+        addedId = 0
+        removedId = 0
     }
 }
 
@@ -137,21 +135,12 @@ fn NewPlugin() Plugin {
 }
 
 @threadlocal
-var pluginCssKept Option<sit.CssProvider> = .None
+var pluginStyledKept bool = false
 
-fn PluginCss() Option<sit.CssProvider> { pluginCssKept.With(fn(value Option<sit.CssProvider>) Option<sit.CssProvider> { value }) }
+fn PluginStyled() bool { pluginStyledKept.With(fn(value bool) bool { value }) }
 
-fn SetPluginCss(fresh Option<sit.CssProvider>) void {
-    pluginCssKept.Edit(fn(&value Option<sit.CssProvider>) void capture(fresh) { value = fresh })
-}
-
-@threadlocal
-var pluginKeptKept cells.List<Unported_GLib_TypeClass> = cells.NewList<Unported_GLib_TypeClass>(fn(value Unported_GLib_TypeClass) Unported_GLib_TypeClass { value }, fn(left Unported_GLib_TypeClass, right Unported_GLib_TypeClass) bool { false })
-
-fn PluginKept() cells.List<Unported_GLib_TypeClass> { pluginKeptKept.With(fn(value cells.List<Unported_GLib_TypeClass>) cells.List<Unported_GLib_TypeClass> { value.Clone() }) }
-
-fn SetPluginKept(fresh cells.List<Unported_GLib_TypeClass>) void {
-    pluginKeptKept.Edit(fn(&value cells.List<Unported_GLib_TypeClass>) void capture(fresh) { value = fresh.Clone() })
+fn SetPluginStyled(fresh bool) void {
+    pluginStyledKept.Edit(fn(&value bool) void capture(fresh) { value = fresh })
 }
 
 struct agentWorkspaceData {
@@ -159,7 +148,6 @@ struct agentWorkspaceData {
     panel AgentPanel
     button Option<sit.Button>
     openCmd PaletteCommand
-    toggleAction Option<sit.SimpleAction>
     mcp McpServer
 }
 
@@ -190,10 +178,6 @@ struct AgentWorkspace implements cells.Handle<AgentWorkspace> {
 
     fn SetOpenCmd(self, value PaletteCommand) void { self.cell.Edit(fn(&data agentWorkspaceData) void capture(value) { data.openCmd = value.Clone() }) }
 
-    fn ToggleAction(self) sit.SimpleAction { cells.Read(self.cell, fn(data agentWorkspaceData) sit.SimpleAction { values.Must(data.toggleAction) }) }
-
-    fn SetToggleAction(self, value sit.SimpleAction) void { self.cell.Edit(fn(&data agentWorkspaceData) void capture(value) { data.toggleAction = .Some(value) }) }
-
     fn Mcp(self) McpServer { cells.Read(self.cell, fn(data agentWorkspaceData) McpServer { data.mcp.Clone() }) }
 
     fn SetMcp(self, value McpServer) void { self.cell.Edit(fn(&data agentWorkspaceData) void capture(value) { data.mcp = value.Clone() }) }
@@ -204,10 +188,7 @@ struct AgentWorkspace implements cells.Handle<AgentWorkspace> {
         wb.UnregisterView("agent")
         wb.RemoveStatusItem(self.Button().AsWidget())
         wb.UnregisterCommand(self.OpenCmd())
-        const map = unported("agents_agents_plugin:92", "cast from Sit.Window to GLib.ActionMap?")
-        if !map.IsNone() {
-            values.Must(map).RemoveAction("agent-toggle")
-        }
+        ShapeRemoveCommand(self.Workspace().GetToplevel(), "agent-toggle")
     }
 
     fn Toggle(self) void {
@@ -234,7 +215,6 @@ fn agentWorkspaceFields() agentWorkspaceData {
         panel = NoAgentPanel()
         button = .None
         openCmd = NoPaletteCommand()
-        toggleAction = .None
         mcp = NoMcpServer()
     }
 }
@@ -266,19 +246,9 @@ fn NewAgentWorkspace(ws EditWindow) AgentWorkspace {
         owner2.Toggle()
     })))
     ws.GetWorkbench().RegisterCommand(made.OpenCmd())
-    made.SetToggleAction(sit.NewSimpleAction("agent-toggle", .None))
     const owner3 = made.Clone()
-    const chosen = fn(parameter appcore.Variant) void capture($owner3) {
+    ShapeAddCommand(ws.GetToplevel(), "agent-toggle", "<Control>i", NewPlain(fn() void capture($owner3) {
         owner3.Toggle()
-    }
-    discard made.ToggleAction().OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-    const map = unported("agents_agents_plugin:80", "cast from Sit.Window to GLib.ActionMap?")
-    if !map.IsNone() {
-        values.Must(map).AddAction(made.ToggleAction())
-    }
-    const app = values.Must(ws.GetToplevel().GetApplication())
-    if !app.IsNull() {
-        app.SetAccelsForAction("win.agent-toggle", ["<Control>i"])
-    }
+    }))
     made
 }

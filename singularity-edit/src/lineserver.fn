@@ -1,0 +1,63 @@
+package main
+
+import sinty.cells
+import sinty.fibers
+import sinty.streams
+import sinty.values
+
+struct lineServerData {
+    answer LineAnswer
+    listeners cells.List<streams.SocketListener>
+}
+
+/// Answers lines of text sent to sockets of this computer, one connection at a time each.
+struct LineServer implements cells.Handle<LineServer> {
+    cell cells.Cell<lineServerData>
+
+    fn Clone(self) LineServer { LineServer { cell = self.cell.Clone() } }
+
+    fn Same(self, other LineServer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn answer(self) LineAnswer { cells.Read(self.cell, fn(data lineServerData) LineAnswer { data.answer.Clone() }) }
+
+    fn listeners(self) cells.List<streams.SocketListener> {
+        cells.Read(self.cell, fn(data lineServerData) cells.List<streams.SocketListener> { data.listeners.Clone() })
+    }
+
+    /// Listens on a socket at a path; false when that is not possible.
+    fn Listen(self, path String) bool {
+        const listener = streams.ListenOnPath(path) else { return false }
+        const answer = self.answer()
+        self.listeners().Add(listener.Clone())
+        listener.Serve(fn(connection streams.IOStream) void capture($answer) { serveLines(connection, answer) })
+        true
+    }
+
+    /// Stops listening.
+    fn Stop(self) void {
+        for listener in self.listeners().Items() { listener.Stop() }
+        self.listeners().Clear()
+    }
+}
+
+fn NoLineServer() LineServer { LineServer { cell = cells.NullCell<lineServerData>() } }
+
+/// A server that sends back what the call answers to each line, or nothing.
+fn NewLineServer(answer LineAnswer) LineServer {
+    LineServer { cell = cells.NewCell<lineServerData>(lineServerData { answer = answer.Clone() listeners = cells.Handles<streams.SocketListener>() }) }
+}
+
+fn serveLines(connection streams.IOStream, answer LineAnswer) void {
+    const input = connection.Input()
+    const output = connection.Output()
+    input.SetNewlineType(.Lf)
+    while true {
+        const read = input.ReadLine(streams.NoCancellable()) else { break }
+        const line = read else { break }
+        const reply = answer.Call(line) else { continue }
+        output.PutString(reply, streams.NoCancellable()) else { break }
+    }
+    discard connection.Close(streams.NoCancellable())
+}

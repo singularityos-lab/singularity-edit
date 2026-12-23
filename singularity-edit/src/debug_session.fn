@@ -1,6 +1,5 @@
 package main
 
-import sinty
 import sinty.cells
 import sinty.fibers
 import sinty.i18n
@@ -210,42 +209,30 @@ struct DebugManager implements cells.Handle<DebugManager> {
     }
 
     fn Install(self, tab EditorTab) void {
-        const a = unported("dap_debug_session:42", "new GtkSource.MarkAttributes (GtkSource.MarkAttributes)")
-        unported("dap_debug_session:43", "assignment to GtkSource.MarkAttributes.icon_name")
-        unported("dap_debug_session:44", "call Sit.TextView.set_mark_attributes on Sit.TextView")
-        const c = unported("dap_debug_session:45", "new GtkSource.MarkAttributes (GtkSource.MarkAttributes)")
-        unported("dap_debug_session:46", "assignment to GtkSource.MarkAttributes.icon_name")
-        unported("dap_debug_session:47", "call Sit.TextView.set_mark_attributes on Sit.TextView")
-        unported("dap_debug_session:48", "assignment to Sit.TextView.show_line_marks")
+        LineMarksDefine(tab.View(), DebugManagerBreakpoint(), DebugManagerBreakpoint(), 60, NoLineNote())
+        LineMarksDefine(tab.View(), DebugManagerCurrent(), DebugManagerCurrent(), 70, NoLineNote())
         if tab.File().IsNull() || tab.File().GetPath().IsNone() return
         const list = values.ValueOr<cells.List<i32>>(self.Lines().Get(cells.OrEmpty(tab.File().GetPath())), cells.NullList<i32>())
         if list.IsNull() return
         for i in range(0, list.Size(), 1) {
             const l = list.At(i)
             if l >= tab.Buffer().GetLineCount() continue
-            var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-            const step = sinty.TextBufferIterAtLine(tab.Buffer(), l)
-            it = step.At
-            unported("dap_debug_session:57", "call Sit.TextBuffer.create_source_mark on Sit.TextBuffer")
+            LineMarksAdd(tab.Buffer(), DebugManagerBreakpoint(), l)
         }
     }
 
     fn Toggle(self, tab EditorTab, line i32) void {
         if tab.File().IsNull() || tab.File().GetPath().IsNone() return
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        const step = sinty.TextBufferIterAtLine(tab.Buffer(), line)
-        it = step.At
-        const marks = unported("dap_debug_session:65", "call Sit.TextBuffer.get_source_marks_at_line on Sit.TextBuffer")
-        if !marks.IsNull() && unported("dap_debug_session:66", "call GLib.SList.length on GLib.SList<GtkSource.Mark>") > 0 {
-            const s = it
-            const e = it
-            if !sit.TextIterEndsLine(e) {
-                const step2 = sit.TextIterForwardToLineEnd(e)
-                e = step2.At
+        var marked = false
+        for l in LineMarksLines(tab.Buffer(), DebugManagerBreakpoint()).Items() {
+            if l == line {
+                marked = true
             }
-            unported("dap_debug_session:69", "call Sit.TextBuffer.remove_source_marks on Sit.TextBuffer")
+        }
+        if marked {
+            LineMarksRemoveLine(tab.Buffer(), DebugManagerBreakpoint(), line)
         } else {
-            unported("dap_debug_session:71", "call Sit.TextBuffer.create_source_mark on Sit.TextBuffer")
+            LineMarksAdd(tab.Buffer(), DebugManagerBreakpoint(), line)
         }
         self.Capture(tab)
         self.EmitBreakpointsChanged(cells.OrEmpty(tab.File().GetPath()))
@@ -257,19 +244,8 @@ struct DebugManager implements cells.Handle<DebugManager> {
     fn Capture(self, tab EditorTab) void {
         if tab.File().IsNull() || tab.File().GetPath().IsNone() return
         const list = cells.Ints()
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtOffset(tab.Buffer(), 0)
-        while unported("dap_debug_session:83", "call Sit.TextBuffer.forward_iter_to_source_mark on Sit.TextBuffer") {
-            const l = sit.TextIterLine(it)
-            var seen = false
-            for i in range(0, list.Size(), 1) {
-                if list.At(i) == l {
-                    seen = true
-                }
-            }
-            if !seen {
-                list.Add(l)
-            }
+        for l in LineMarksLines(tab.Buffer(), DebugManagerBreakpoint()).Items() {
+            list.Add(l)
         }
         if list.Size() == 0 {
             discard self.Lines().Unset(cells.OrEmpty(tab.File().GetPath()))
@@ -388,6 +364,7 @@ struct debugSessionData {
     stoppedAtEvent cells.Signal<DebugFrame>
     variablesInvalidatedEvent cells.Signal<bool>
     finishedEvent cells.Signal<bool>
+    noticeEvent cells.Signal<String>
 }
 
 struct DebugSession implements cells.Handle<DebugSession> {
@@ -415,11 +392,19 @@ struct DebugSession implements cells.Handle<DebugSession> {
 
     fn State(self) State { cells.Read(self.cell, fn(data debugSessionData) State { data.stateValue }) }
 
-    fn SetState(self, value State) void { self.cell.Edit(fn(&data debugSessionData) void capture(value) { data.stateValue = value }) }
+    fn SetState(self, value State) void {
+        if self.State() == value return
+        self.cell.Edit(fn(&data debugSessionData) void capture(value) { data.stateValue = value })
+        self.EmitNotice("state")
+    }
 
     fn Status(self) String { cells.Read(self.cell, fn(data debugSessionData) String { strings.Copy(data.status) }) }
 
-    fn SetStatus(self, value String) void { self.cell.Edit(fn(&data debugSessionData) void capture(value) { data.status = strings.Copy(value) }) }
+    fn SetStatus(self, value String) void {
+        if self.Status() == value return
+        self.cell.Edit(fn(&data debugSessionData) void capture(value) { data.status = strings.Copy(value) })
+        self.EmitNotice("status")
+    }
 
     fn Target(self) DebugTarget { cells.Read(self.cell, fn(data debugSessionData) DebugTarget { data.target.Clone() }) }
 
@@ -461,11 +446,24 @@ struct DebugSession implements cells.Handle<DebugSession> {
 
     fn ForgetFinished(self, id u64) void { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<bool> { data.finishedEvent.Clone() }).Disconnect(id) }
 
+    fn OnNotice(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<String> { data.noticeEvent.Clone() }).Connect($handler) }
+
+    fn EmitNotice(self, property String) void { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<String> { data.noticeEvent.Clone() }).Emit(property) }
+
+    fn ForgetNotice(self, id u64) void { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id) }
+
+    /// Calls the handler each time this property is set.
+    fn OnNotify(self, name String, $handler fn() void) u64 {
+        const wanted = strings.Copy(name)
+        self.OnNotice(fn(property String) void capture($handler, $wanted) { if property == wanted { handler() } })
+    }
+
     fn DisconnectHandler(self, id u64) void {
         cells.Read(self.cell, fn(data debugSessionData) cells.Signal<debugSessionOutput> { data.outputEvent.Clone() }).Disconnect(id)
         cells.Read(self.cell, fn(data debugSessionData) cells.Signal<DebugFrame> { data.stoppedAtEvent.Clone() }).Disconnect(id)
         cells.Read(self.cell, fn(data debugSessionData) cells.Signal<bool> { data.variablesInvalidatedEvent.Clone() }).Disconnect(id)
         cells.Read(self.cell, fn(data debugSessionData) cells.Signal<bool> { data.finishedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data debugSessionData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id)
     }
 
     fn Start(self) bool {
@@ -936,6 +934,7 @@ fn debugSessionFields() debugSessionData {
         stoppedAtEvent = cells.NewSignal<DebugFrame>()
         variablesInvalidatedEvent = cells.NewSignal<bool>()
         finishedEvent = cells.NewSignal<bool>()
+        noticeEvent = cells.NewSignal<String>()
     }
 }
 

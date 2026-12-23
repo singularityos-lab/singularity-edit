@@ -16,9 +16,8 @@ struct findBarData {
     wordBtn Option<sit.CheckButton>
     regexBtn Option<sit.CheckButton>
     wrapBtn Option<sit.CheckButton>
-    ctx Unported_GtkSource_SearchContext_
+    ctx TextSearch
     buf Option<sit.TextBuffer>
-    searchSettings Option<Unported_GtkSource_SearchSettings>
     closeRequestedEvent cells.Signal<bool>
 }
 
@@ -68,17 +67,13 @@ struct FindBar implements cells.Handle<FindBar> {
 
     fn SetWrapBtn(self, value sit.CheckButton) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.wrapBtn = .Some(value) }) }
 
-    fn Ctx(self) Unported_GtkSource_SearchContext_ { cells.Read(self.cell, fn(data findBarData) Unported_GtkSource_SearchContext_ { data.ctx }) }
+    fn Ctx(self) TextSearch { cells.Read(self.cell, fn(data findBarData) TextSearch { data.ctx.Clone() }) }
 
-    fn SetCtx(self, value Unported_GtkSource_SearchContext_) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.ctx = value }) }
+    fn SetCtx(self, value TextSearch) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.ctx = value.Clone() }) }
 
     fn Buf(self) Option<sit.TextBuffer> { cells.Read(self.cell, fn(data findBarData) Option<sit.TextBuffer> { data.buf }) }
 
     fn SetBuf(self, value Option<sit.TextBuffer>) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.buf = value }) }
-
-    fn SearchSettings(self) Unported_GtkSource_SearchSettings { cells.Read(self.cell, fn(data findBarData) Unported_GtkSource_SearchSettings { values.Must(data.searchSettings) }) }
-
-    fn SetSearchSettings(self, value Unported_GtkSource_SearchSettings) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.searchSettings = .Some(value) }) }
 
     fn OnCloseRequested(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data findBarData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
 
@@ -91,27 +86,27 @@ struct FindBar implements cells.Handle<FindBar> {
     }
 
     fn SyncSettings(self) void {
-        unported("find_bar:123", "assignment to GtkSource.SearchSettings.case_sensitive")
-        unported("find_bar:124", "assignment to GtkSource.SearchSettings.at_word_boundaries")
-        unported("find_bar:125", "assignment to GtkSource.SearchSettings.regex_enabled")
-        unported("find_bar:126", "assignment to GtkSource.SearchSettings.wrap_around")
+        if !self.Ctx().IsNull() {
+            self.Ctx().Options(self.SearchEntry().GetText(), self.CaseBtn().GetActive(), self.WordBtn().GetActive(), self.RegexBtn().GetActive(), self.WrapBtn().GetActive())
+        }
     }
 
     fn OnSearchChanged(self) void {
-        unported("find_bar:130", "assignment to GtkSource.SearchSettings.search_text")
+        self.SyncSettings()
         self.UpdateCount()
     }
 
     fn SetBuffer(self, b sit.TextBuffer) void {
         if self.Buf().Same(b) return
         self.SetBuf(.Some(b))
-        self.SetCtx(.Some(unported("find_bar:137", "new GtkSource.SearchContext (GtkSource.SearchContext)")))
+        self.SetCtx(NewTextSearch(b))
+        self.SyncSettings()
         self.UpdateCount()
     }
 
     fn UpdateCount(self) void {
-        if self.Ctx().IsNone() return
-        const n = unported("find_bar:143", "call GtkSource.SearchContext.get_occurrences_count on GtkSource.SearchContext?")
+        if self.Ctx().IsNull() return
+        const n = self.Ctx().Count()
         self.CountLbl().SetLabel("" if n < 0 else i18n.Fill1(i18n.Tr("%d matches"), format.I32(n)))
     }
 
@@ -119,11 +114,11 @@ struct FindBar implements cells.Handle<FindBar> {
         self.ReplaceBox().SetVisible(replaceMode)
         self.base().SetVisible(true)
         discard self.SearchEntry().GrabFocus()
-        unported("find_bar:151", "assignment to GtkSource.SearchSettings.search_text")
+        self.SyncSettings()
     }
 
     fn FindNext(self) void {
-        if self.Ctx().IsNone() || self.Buf().IsNone() return
+        if self.Ctx().IsNull() || self.Buf().IsNone() return
         var iter = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         iter = sit.TextBufferIterAtMark(values.Must(self.Buf()), values.Must(self.Buf()).GetInsert())
         var selEnd = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
@@ -133,8 +128,7 @@ struct FindBar implements cells.Handle<FindBar> {
         }
         var ms = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         var me = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var wrapped = false
-        if unported("find_bar:165", "call GtkSource.SearchContext.forward on GtkSource.SearchContext?") {
+        if self.Ctx().Forward(iter, &ms, &me) {
             sit.TextBufferSelectRange(values.Must(self.Buf()), ms, me)
             self.ScrollToSelection()
             self.UpdateCount()
@@ -142,13 +136,12 @@ struct FindBar implements cells.Handle<FindBar> {
     }
 
     fn FindPrev(self) void {
-        if self.Ctx().IsNone() || self.Buf().IsNone() return
+        if self.Ctx().IsNull() || self.Buf().IsNone() return
         var iter = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         iter = sit.TextBufferIterAtMark(values.Must(self.Buf()), values.Must(self.Buf()).GetInsert())
         var ms = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         var me = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var wrapped = false
-        if unported("find_bar:179", "call GtkSource.SearchContext.backward on GtkSource.SearchContext?") {
+        if self.Ctx().Backward(iter, &ms, &me) {
             sit.TextBufferSelectRange(values.Must(self.Buf()), ms, me)
             self.ScrollToSelection()
             self.UpdateCount()
@@ -164,7 +157,7 @@ struct FindBar implements cells.Handle<FindBar> {
     }
 
     fn ReplaceCurrent(self) void {
-        if self.Ctx().IsNone() || self.Buf().IsNone() return
+        if self.Ctx().IsNull() || self.Buf().IsNone() return
         var ms = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         var me = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         const selection = sinty.TextSelection(values.Must(self.Buf()))
@@ -176,7 +169,11 @@ struct FindBar implements cells.Handle<FindBar> {
         }
         var failure Option<values.Fault> = .None
         while true {
-            unported("find_bar:201", "call GtkSource.SearchContext.replace on GtkSource.SearchContext?")
+            const done = self.Ctx().Replace(ms, me, self.ReplaceEntry().GetText()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
             break
         }
         match failure {
@@ -189,10 +186,14 @@ struct FindBar implements cells.Handle<FindBar> {
     }
 
     fn ReplaceAll(self) void {
-        if self.Ctx().IsNone() return
+        if self.Ctx().IsNull() return
         var failure Option<values.Fault> = .None
         while true {
-            const n = unported("find_bar:211", "call GtkSource.SearchContext.replace_all on GtkSource.SearchContext?")
+            const got = self.Ctx().ReplaceAll(self.ReplaceEntry().GetText()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const n = got
             self.CountLbl().SetLabel(i18n.Fill1(i18n.Tr("%u replaced"), format.U32(n)))
             break
         }
@@ -228,9 +229,8 @@ fn findBarFields() findBarData {
         wordBtn = .None
         regexBtn = .None
         wrapBtn = .None
-        ctx = .None
+        ctx = NoTextSearch()
         buf = .None
-        searchSettings = .None
         closeRequestedEvent = cells.NewSignal<bool>()
     }
 }
@@ -245,8 +245,6 @@ fn NewFindBar() FindBar {
     made.base().SetOrientation(sit.Orientation.Vertical)
     made.base().SetSpacing(0)
     made.base().SetVisible(false)
-    made.SetSearchSettings(unported("find_bar:30", "new GtkSource.SearchSettings (GtkSource.SearchSettings)"))
-    unported("find_bar:31", "assignment to GtkSource.SearchSettings.wrap_around")
     made.base().AddCssClass("edit-find-bar")
     const sr = sit.NewBox(sit.Orientation.Horizontal, 6)
     sr.SetMarginStart(4)
@@ -258,7 +256,6 @@ fn NewFindBar() FindBar {
     made.SearchEntry().SetHexpand(true)
     const owner = made.Clone()
     discard made.SearchEntry().OnActivate(fn() void capture($owner) { discard owner.FindNext() })
-    unported("find_bar:46", "function Singularity.Widgets.ContextMenu.attach_editable")
     const prevBtn = sit.NewButtonFromIconName("go-up-symbolic")
     prevBtn.AddCssClass("flat")
     prevBtn.SetTooltipText(i18n.Tr("Previous match"))
@@ -308,7 +305,6 @@ fn NewFindBar() FindBar {
     made.ReplaceEntry().SetHexpand(true)
     const owner5 = made.Clone()
     discard made.ReplaceEntry().OnActivate(fn() void capture($owner5) { discard owner5.ReplaceCurrent() })
-    unported("find_bar:99", "function Singularity.Widgets.ContextMenu.attach_editable")
     const replBtn = sit.NewButtonWithLabel(i18n.Tr("Replace"))
     replBtn.AddCssClass("flat")
     const owner6 = made.Clone()

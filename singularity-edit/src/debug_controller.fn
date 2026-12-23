@@ -9,22 +9,24 @@ import sinty.platform
 import sinty.values
 import sit
 import std.format
+import std.text as strings
 
 struct debugControllerData {
     win weakEditWindow
     session DebugSession
     strip Option<sit.Box>
-    ribbon sinty.ContextRibbon
-    continueBtn sinty.RibbonButton
-    stepOverBtn sinty.RibbonButton
-    stepIntoBtn sinty.RibbonButton
-    stepOutBtn sinty.RibbonButton
+    ribbon Option<sinty.ContextRibbon>
+    continueBtn Option<sinty.RibbonButton>
+    stepOverBtn Option<sinty.RibbonButton>
+    stepIntoBtn Option<sinty.RibbonButton>
+    stepOutBtn Option<sinty.RibbonButton>
     where Option<sit.Label>
     vars DebugVariablesView
     stack DebugStackView
     console DebugConsoleView
     viewsRegistered bool
     markedTab EditorTab
+    noticeEvent cells.Signal<String>
 }
 
 struct DebugController implements cells.Handle<DebugController> {
@@ -50,25 +52,25 @@ struct DebugController implements cells.Handle<DebugController> {
 
     fn SetStrip(self, value sit.Box) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.strip = .Some(value) }) }
 
-    fn Ribbon(self) sinty.ContextRibbon { cells.Read(self.cell, fn(data debugControllerData) sinty.ContextRibbon { data.ribbon }) }
+    fn Ribbon(self) sinty.ContextRibbon { cells.Read(self.cell, fn(data debugControllerData) sinty.ContextRibbon { values.Must(data.ribbon) }) }
 
-    fn SetRibbon(self, value sinty.ContextRibbon) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.ribbon = value }) }
+    fn SetRibbon(self, value sinty.ContextRibbon) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.ribbon = .Some(value) }) }
 
-    fn ContinueBtn(self) sinty.RibbonButton { cells.Read(self.cell, fn(data debugControllerData) sinty.RibbonButton { data.continueBtn }) }
+    fn ContinueBtn(self) sinty.RibbonButton { cells.Read(self.cell, fn(data debugControllerData) sinty.RibbonButton { values.Must(data.continueBtn) }) }
 
-    fn SetContinueBtn(self, value sinty.RibbonButton) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.continueBtn = value }) }
+    fn SetContinueBtn(self, value sinty.RibbonButton) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.continueBtn = .Some(value) }) }
 
-    fn StepOverBtn(self) sinty.RibbonButton { cells.Read(self.cell, fn(data debugControllerData) sinty.RibbonButton { data.stepOverBtn }) }
+    fn StepOverBtn(self) sinty.RibbonButton { cells.Read(self.cell, fn(data debugControllerData) sinty.RibbonButton { values.Must(data.stepOverBtn) }) }
 
-    fn SetStepOverBtn(self, value sinty.RibbonButton) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.stepOverBtn = value }) }
+    fn SetStepOverBtn(self, value sinty.RibbonButton) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.stepOverBtn = .Some(value) }) }
 
-    fn StepIntoBtn(self) sinty.RibbonButton { cells.Read(self.cell, fn(data debugControllerData) sinty.RibbonButton { data.stepIntoBtn }) }
+    fn StepIntoBtn(self) sinty.RibbonButton { cells.Read(self.cell, fn(data debugControllerData) sinty.RibbonButton { values.Must(data.stepIntoBtn) }) }
 
-    fn SetStepIntoBtn(self, value sinty.RibbonButton) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.stepIntoBtn = value }) }
+    fn SetStepIntoBtn(self, value sinty.RibbonButton) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.stepIntoBtn = .Some(value) }) }
 
-    fn StepOutBtn(self) sinty.RibbonButton { cells.Read(self.cell, fn(data debugControllerData) sinty.RibbonButton { data.stepOutBtn }) }
+    fn StepOutBtn(self) sinty.RibbonButton { cells.Read(self.cell, fn(data debugControllerData) sinty.RibbonButton { values.Must(data.stepOutBtn) }) }
 
-    fn SetStepOutBtn(self, value sinty.RibbonButton) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.stepOutBtn = value }) }
+    fn SetStepOutBtn(self, value sinty.RibbonButton) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.stepOutBtn = .Some(value) }) }
 
     fn Where(self) sit.Label { cells.Read(self.cell, fn(data debugControllerData) sit.Label { values.Must(data.where) }) }
 
@@ -93,6 +95,22 @@ struct DebugController implements cells.Handle<DebugController> {
     fn MarkedTab(self) EditorTab { cells.Read(self.cell, fn(data debugControllerData) EditorTab { data.markedTab.Clone() }) }
 
     fn SetMarkedTab(self, value EditorTab) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.markedTab = value.Clone() }) }
+
+    fn OnNotice(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data debugControllerData) cells.Signal<String> { data.noticeEvent.Clone() }).Connect($handler) }
+
+    fn EmitNotice(self, property String) void { cells.Read(self.cell, fn(data debugControllerData) cells.Signal<String> { data.noticeEvent.Clone() }).Emit(property) }
+
+    fn ForgetNotice(self, id u64) void { cells.Read(self.cell, fn(data debugControllerData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id) }
+
+    /// Calls the handler each time this property is set.
+    fn OnNotify(self, name String, $handler fn() void) u64 {
+        const wanted = strings.Copy(name)
+        self.OnNotice(fn(property String) void capture($handler, $wanted) { if property == wanted { handler() } })
+    }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data debugControllerData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id)
+    }
 
     fn Active(self) bool {
         return !self.Session().IsNull() && self.Session().State() != State.Ended
@@ -136,7 +154,7 @@ struct DebugController implements cells.Handle<DebugController> {
         self.SetWhere(sit.NewLabel(""))
         self.Where().AddCssClass("dim-label")
         self.Where().SetEllipsize(sit.EllipsizeMode.End)
-        unported("dap_debug_controller:54", "AddWidget wants widget sit.Widget, label String, icon String")
+        discard ctx.AddWidget(self.Where(), "", "")
         self.SetStrip(sit.NewBox(sit.Orientation.Vertical, 0))
         self.Strip().AddCssClass("edit-debug-strip")
         self.Strip().SetMarginEnd(320)
@@ -213,18 +231,24 @@ struct DebugController implements cells.Handle<DebugController> {
         self.Console().Bind(self.Session())
         self.Vars().Bind(self.Session())
         self.Stack().Bind(self.Session())
-        unported("dap_debug_controller:115", "signal GLib.Object.notify")
-        unported("dap_debug_controller:116", "signal GLib.Object.notify")
         const owner = self.Clone()
-        discard self.Session().OnStoppedAt(fn(value1 DebugFrame) void capture($owner) { discard owner.OnStoppedAt(value1) })
+        discard values.Must(self.Session()).OnNotify("status", fn() void capture($owner) {
+            owner.SyncRibbon()
+        })
         const owner2 = self.Clone()
-        discard self.Session().OnFinished(fn() void capture($owner2) {
-            owner2.ClearMarker()
+        discard values.Must(self.Session()).OnNotify("state", fn() void capture($owner2) {
             owner2.SyncRibbon()
-            const owner2 = owner2.Clone()
-            discard sit.AddTimeout(0, 1200, fn() bool capture($owner2) {
-                if !owner2.Active() {
-                    owner2.Win().SetOverlayStrip(.None)
+        })
+        const owner3 = self.Clone()
+        discard self.Session().OnStoppedAt(fn(value1 DebugFrame) void capture($owner3) { discard owner3.OnStoppedAt(value1) })
+        const owner5 = self.Clone()
+        discard self.Session().OnFinished(fn() void capture($owner5) {
+            owner5.ClearMarker()
+            owner5.SyncRibbon()
+            const owner4 = owner5.Clone()
+            discard sit.AddTimeout(0, 1200, fn() bool capture($owner4) {
+                if !owner4.Active() {
+                    owner4.Win().SetOverlayStrip(.None)
                 }
                 return false
             })
@@ -232,9 +256,9 @@ struct DebugController implements cells.Handle<DebugController> {
         self.SyncRibbon()
         self.Win().SetOverlayStrip(.Some(self.Strip().AsWidget()))
         self.Win().GetWorkbench().ShowView("debug-console")
-        const owner3 = self.Clone()
-        fibers.Start(fn() void capture($owner3) {
-            discard owner3.Session().Start()
+        const owner6 = self.Clone()
+        fibers.Start(fn() void capture($owner6) {
+            discard owner6.Session().Start()
         })
     }
 
@@ -255,7 +279,7 @@ struct DebugController implements cells.Handle<DebugController> {
         const step2 = sit.TextIterForwardLine(e)
         e = step2.At
         sit.TextBufferApplyTag(doc.Buffer(), self.CurrentTag(doc), s, e)
-        unported("dap_debug_controller:146", "call Sit.TextBuffer.create_source_mark on Sit.TextBuffer")
+        LineMarksAdd(doc.Buffer(), DebugManagerCurrent(), numeric.MaxInt(0, frame.Line() - 1))
         if self.Session().State() == State.Stopped && !self.Win().GetWorkbench().IsViewVisible("debug-stack") {
             self.Win().GetWorkbench().ShowView("debug-variables")
         }
@@ -286,7 +310,7 @@ struct DebugController implements cells.Handle<DebugController> {
         if !t.IsNone() {
             sit.TextBufferRemoveTag(self.MarkedTab().Buffer(), t, s, e)
         }
-        unported("dap_debug_controller:167", "call Sit.TextBuffer.remove_source_marks on Sit.TextBuffer")
+        LineMarksRemove(self.MarkedTab().Buffer(), DebugManagerCurrent())
         self.SetMarkedTab(NoEditorTab())
     }
 
@@ -309,11 +333,11 @@ struct DebugController implements cells.Handle<DebugController> {
         }
         const target = self.Session().Target()
         if self.Active() {
-            const target2 = target.Clone()
-            const owner = self.Clone()
-            discard self.Session().OnFinished(fn() void capture($target2, $owner) {
-                const owner = owner.Clone()
-                const target2 = target2.Clone()
+            const target3 = target.Clone()
+            const owner2 = self.Clone()
+            discard self.Session().OnFinished(fn() void capture($target3, $owner2) {
+                const owner = owner2.Clone()
+                const target2 = target3.Clone()
                 discard sit.AddIdle(200, fn() bool capture($owner, $target2) {
                     owner.Begin(target2)
                     return false
@@ -342,17 +366,18 @@ fn debugControllerFields() debugControllerData {
         win = NoEditWindow().Weak()
         session = NoDebugSession()
         strip = .None
-        ribbon = sinty.ContextRibbon { Root = "" }
-        continueBtn = sinty.RibbonButton { Item = "" }
-        stepOverBtn = sinty.RibbonButton { Item = "" }
-        stepIntoBtn = sinty.RibbonButton { Item = "" }
-        stepOutBtn = sinty.RibbonButton { Item = "" }
+        ribbon = .None
+        continueBtn = .None
+        stepOverBtn = .None
+        stepIntoBtn = .None
+        stepOutBtn = .None
         where = .None
         vars = NoDebugVariablesView()
         stack = NoDebugStackView()
         console = NoDebugConsoleView()
         viewsRegistered = false
         markedTab = NoEditorTab()
+        noticeEvent = cells.NewSignal<String>()
     }
 }
 

@@ -1,0 +1,122 @@
+package main
+
+import sinty.appcore
+import sinty.cells
+import sinty.fibers
+import sinty.streams
+import sinty.values
+import std.format
+import std.text as strings
+
+struct hostGateData {
+    port i32
+    listener streams.SocketListener
+}
+
+/// A web proxy on this computer that only lets some hosts through.
+struct HostGate implements cells.Handle<HostGate> {
+    cell cells.Cell<hostGateData>
+
+    fn Clone(self) HostGate { HostGate { cell = self.cell.Clone() } }
+
+    fn Same(self, other HostGate) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    /// Returns the port, or 0 when the proxy could not start.
+    fn Port(self) i32 { cells.Read(self.cell, fn(data hostGateData) i32 { data.port }) }
+
+    fn Stop(self) void {
+        const listener = cells.Read(self.cell, fn(data hostGateData) streams.SocketListener { data.listener.Clone() })
+        if !listener.IsNull() { listener.Stop() }
+    }
+}
+
+fn NoHostGate() HostGate { HostGate { cell = cells.NullCell<hostGateData>() } }
+
+/// Starts the proxy; the call tells whether a host may be reached.
+fn NewHostGate(allowed HostTest) HostGate {
+    const listener = streams.ListenOn("127.0.0.1", 0) else {
+        return HostGate { cell = cells.NewCell<hostGateData>(hostGateData { port = 0 listener = streams.NoSocketListener() }) }
+    }
+    const rule = allowed.Clone()
+    listener.Serve(fn(connection streams.IOStream) void capture($rule) { discard passThrough(connection, rule) })
+    HostGate { cell = cells.NewCell<hostGateData>(hostGateData { port = listener.Port() listener = listener }) }
+}
+
+/// Where a request goes and what is sent there first.
+struct gateRequest {
+    host String
+    port u16
+    head String
+    tunnel bool
+}
+
+fn gatePort(value String) u16 {
+    values.UshortOfI32(values.IntOfI64(cells.ParseLong(value, 10)))
+}
+
+fn readGateRequest(first String, head String) Option<gateRequest> {
+    const parts = cells.Split(first, " ", 0)
+    if parts.Size() < 3 return .None
+    const target = parts.At(1)
+    if parts.At(0) == "CONNECT" {
+        const colon = cells.LastIndexOf(target, ":")
+        if colon <= 0 return .Some(gateRequest { host = target port = 443 head = "" tunnel = true })
+        return .Some(gateRequest {
+            host = cells.Substring(target, 0, colon)
+            port = gatePort(cells.Substring(target, colon + 1, -1))
+            head = ""
+            tunnel = true
+        })
+    }
+    const uri = appcore.ParseUri(target) else { return .None }
+    const host = uri.GetHost() else { return .None }
+    var path = uri.GetPath()
+    if path == "" { path = "/" }
+    match uri.GetQuery() {
+        Some(query): { path = path + "?" + query }
+        None: {}
+    }
+    .Some(gateRequest {
+        host = host
+        port = if uri.GetPort() > 0 { values.UshortOfI32(uri.GetPort()) } else { 80 }
+        head = parts.At(0) + " " + path + " " + parts.At(2) + "\r\n" + head + "\r\n"
+        tunnel = false
+    })
+}
+
+fn passThrough(connection streams.IOStream, allowed HostTest) Result<bool, values.Fault> {
+    const never = streams.NoCancellable()
+    const input = connection.Input()
+    const output = connection.Output()
+    input.SetNewlineType(.CrLf)
+    const opening = input.ReadLine(never) else fault { return .Err(fault) }
+    const first = opening else { return .Ok(false) }
+    const head = cells.NewWriter()
+    while true {
+        const read = input.ReadLine(never) else fault { return .Err(fault) }
+        const line = read else { break }
+        if line == "" break
+        head.Append(line)
+        head.Append("\r\n")
+    }
+    const request = readGateRequest(first, head.Text()) else { return .Ok(false) }
+    if !allowed.Call(request.host) {
+        output.PutString("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n", never) else fault { return .Err(fault) }
+        return connection.Close(never)
+    }
+    const upstream = streams.NewSocketClient().ConnectToHost(request.host, request.port, never) else fault { return .Err(fault) }
+    if request.tunnel {
+        output.PutString("HTTP/1.1 200 Connection Established\r\n\r\n", never) else fault { return .Err(fault) }
+    } else {
+        upstream.Output().PutString(request.head, never) else fault { return .Err(fault) }
+    }
+    const sending = upstream.Clone()
+    fibers.Start(fn() void capture($sending, $input) {
+        discard sending.Output().Splice(input, false, false, streams.NoCancellable())
+    })
+    output.Splice(upstream.Input(), false, false, never) else fault { return .Err(fault) }
+    connection.Close(never) else fault { return .Err(fault) }
+    upstream.Close(never)
+}

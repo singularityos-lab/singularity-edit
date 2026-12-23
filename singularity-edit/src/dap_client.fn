@@ -228,7 +228,23 @@ struct DapClient implements cells.Handle<DapClient> {
     }
 
     fn WatchProcess(self) void {
-        unported("dap_dap_client:67", "call GLib.Subprocess.wait_async on GLib.Subprocess.wait_async")
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.WatchEnd()
+        })
+    }
+
+    fn WatchEnd(self) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Proc().Wait(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+        if !self.Alive() && self.Connection().IsNull() return
+        self.Shutdown()
     }
 
     fn Shutdown(self) void {

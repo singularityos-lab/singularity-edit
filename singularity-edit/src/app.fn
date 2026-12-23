@@ -34,16 +34,7 @@ fn NoActionHandler() ActionHandler { ActionHandler { cell = cells.NullCell<actio
 
 fn NewActionHandler($run fn() void) ActionHandler { ActionHandler { cell = cells.NewCell<actionHandlerData>(actionHandlerData { run = run }) } }
 
-fn runActionHandler(action fn() void) void { action() }
-
-struct weakEditApp {
-    base sinty.Application
-    cell cells.Weak<editAppData>
-
-    fn Clone(self) weakEditApp { weakEditApp { base = self.base cell = self.cell.Clone() } }
-
-    fn Get(self) EditApp { EditApp { base = self.base cell = self.cell.Get() } }
-}
+fn runActionHandler(call fn() void) void { call() }
 
 struct editAppData {
     editWin weakEditWindow
@@ -51,7 +42,6 @@ struct editAppData {
     desktopSettings appcore.Settings
     pendingNewFile bool
     pluginHost Unported_Singularity_AppPluginHost_
-    collabBusId u32
     trackedBuffer Option<sit.TextBuffer>
     trackedHandlers cells.List<u64>
     workspaceAddedEvent cells.Signal<EditWindow>
@@ -59,10 +49,10 @@ struct editAppData {
 }
 
 struct EditApp implements cells.Handle<EditApp> {
-    base sinty.Application
+    native Option<sinty.Application>
     cell cells.Cell<editAppData>
 
-    fn Clone(self) EditApp { EditApp { base = self.base cell = self.cell.Clone() } }
+    fn Clone(self) EditApp { EditApp { native = self.native cell = self.cell.Clone() } }
 
     fn Same(self, other EditApp) bool { self.cell.Same(other.cell) }
 
@@ -70,7 +60,7 @@ struct EditApp implements cells.Handle<EditApp> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Weak(self) weakEditApp { weakEditApp { base = self.base cell = self.cell.Weak() } }
+    fn base(self) sinty.Application { values.Must(self.native) }
 
     fn EditWin(self) EditWindow { cells.Read(self.cell, fn(data editAppData) EditWindow { data.editWin.Get() }) }
 
@@ -91,10 +81,6 @@ struct EditApp implements cells.Handle<EditApp> {
     fn PluginHost(self) Unported_Singularity_AppPluginHost_ { cells.Read(self.cell, fn(data editAppData) Unported_Singularity_AppPluginHost_ { data.pluginHost }) }
 
     fn SetPluginHost(self, value Unported_Singularity_AppPluginHost_) void { self.cell.Edit(fn(&data editAppData) void capture(value) { data.pluginHost = value }) }
-
-    fn CollabBusId(self) u32 { cells.Read(self.cell, fn(data editAppData) u32 { data.collabBusId }) }
-
-    fn SetCollabBusId(self, value u32) void { self.cell.Edit(fn(&data editAppData) void capture(value) { data.collabBusId = value }) }
 
     fn TrackedBuffer(self) Option<sit.TextBuffer> { cells.Read(self.cell, fn(data editAppData) Option<sit.TextBuffer> { data.trackedBuffer }) }
 
@@ -126,27 +112,17 @@ struct EditApp implements cells.Handle<EditApp> {
         return w.GetCurrentTab() if !w.IsNull() else NoEditorTab()
     }
 
-    fn DbusRegister(self, connection Unported_GLib_DBusConnection, objectPath String) Result<bool, values.Fault> {
-        if !unported("app:25", "call GLib.Application.dbus_register") return .Ok(false)
-        self.SetCollabBusId(unported("app:26", "call GLib.DBusConnection.register_object on GLib.DBusConnection"))
-        return .Ok(true)
-    }
-
-    fn DbusUnregister(self, connection Unported_GLib_DBusConnection, objectPath String) void {
-        if self.CollabBusId() != 0 {
-            unported("app:31", "call GLib.DBusConnection.unregister_object on GLib.DBusConnection")
-        }
-        self.SetCollabBusId(0)
-        unported("app:33", "call GLib.Application.dbus_unregister")
-    }
-
     fn GetHostApplication(self) sit.Application {
-        return self.base.Native
+        return self.base().Native
+    }
+
+    fn ShowFirstWindow(self) void {
+        self.ShowWindow()
     }
 
     fn Workspaces(self) cells.List<EditWindow> {
         var out = cells.Handles<EditWindow>()
-        const found = self.base.Native.GetWindows()
+        const found = self.base().Native.GetWindows()
         const each = cells.NewList<sit.Window>(fn(value sit.Window) sit.Window { value })
         for at in range(0, found.Len()) {
             const taken = found.At(at, fn(value sit.Window) sit.Window { value }) else { break }
@@ -162,7 +138,7 @@ struct EditApp implements cells.Handle<EditApp> {
     }
 
     fn FindTab(self, file platform.File) EditorTab {
-        const found = self.base.Native.GetWindows()
+        const found = self.base().Native.GetWindows()
         const each = cells.NewList<sit.Window>(fn(value sit.Window) sit.Window { value })
         for at in range(0, found.Len()) {
             const taken = found.At(at, fn(value sit.Window) sit.Window { value }) else { break }
@@ -173,7 +149,7 @@ struct EditApp implements cells.Handle<EditApp> {
             if ew.IsNull() continue
             for d in ew.Documents().Items() {
                 const t = EditorTabOf(.Some(d.base().AsWidget()))
-                if !t.IsNull() && !t.File().IsNull() && t.File().Equal(file) return t
+                if !t.IsNull() && !t.File().IsNull() && t.File().Equal(file) return t.Clone()
             }
         }
         return NoEditorTab()
@@ -201,61 +177,29 @@ struct EditApp implements cells.Handle<EditApp> {
     }
 
     fn SetupLanguages(self) void {
-        const manager = unported("app:79", "function GtkSource.LanguageManager.get_default")
-        const path = unported("app:80", "call GtkSource.LanguageManager.get_search_path on GtkSource.LanguageManager").Copy()
-        var extra = cells.Texts()
-        const user = values.JoinPath([values.UserDataDirectory(), "singularity-edit", "language-specs"])
-        extra.Add(strings.Copy(user))
-        for dir in values.SystemDataDirectories().Items() {
-            const candidate = values.JoinPath([strings.Copy(dir), "singularity-edit", "language-specs"])
-            if values.IsDirectory(candidate) {
-                extra.Add(strings.Copy(candidate))
-            }
-        }
-        for p in path.Items() {
-            if !extra.Contains(p) {
-                extra.Add(strings.Copy(p))
-            }
-        }
-        unported("app:91", "call GtkSource.LanguageManager.set_search_path on GtkSource.LanguageManager")
-    }
-
-    fn SetupSnippets(self) void {
-        const manager = unported("app:95", "function GtkSource.SnippetManager.get_default")
-        var path = unported("app:96", "member GtkSource.SnippetManager.search_path of GtkSource.SnippetManager").Copy()
-        for dir in values.SystemDataDirectories().Items() {
-            const candidate = values.JoinPath([strings.Copy(dir), "singularity-edit", "snippets"])
-            if values.IsDirectory(candidate) && !path.Contains(candidate) {
-                path.Add(strings.Copy(candidate))
-            }
-        }
-        const user = values.JoinPath([values.UserDataDirectory(), "singularity-edit", "snippets"])
-        if !path.Contains(user) {
-            path.Add(strings.Copy(user))
-        }
-        unported("app:103", "assignment to GtkSource.SnippetManager.search_path")
+        SourceTextSetupFolders()
     }
 
     fn SetupPlugins(self) void {
         const owner = self.Clone()
-        discard self.base.Native.OnWindowRemoved(fn(w sit.Window) void capture($owner) {
+        discard self.base().Native.OnWindowRemoved(fn(w sit.Window) void capture($owner) {
             const ws = EditWindowOf(.Some(w.AsWidget()))
             if !ws.IsNull() {
                 owner.EmitWorkspaceRemoved(ws)
             }
         })
-        self.SetPluginHost(.Some(unported("app:111", "new Singularity.AppPluginHost (Singularity.AppPluginHost)")))
-        unported("app:112", "call Singularity.AppPluginHost.add_extension_type on Singularity.AppPluginHost?")
-        unported("app:113", "signal Singularity.AppPluginHost.extension_added")
-        unported("app:114", "signal Singularity.AppPluginHost.extension_removed")
-        unported("app:115", "call Singularity.AppPluginHost.load on Singularity.AppPluginHost?")
+        self.SetPluginHost(.Some(unported("app:76", "new Singularity.AppPluginHost (Singularity.AppPluginHost)")))
+        unported("app:77", "call Singularity.AppPluginHost.add_extension_type on Singularity.AppPluginHost?")
+        unported("app:78", "signal Singularity.AppPluginHost.extension_added")
+        unported("app:79", "signal Singularity.AppPluginHost.extension_removed")
+        unported("app:80", "call Singularity.AppPluginHost.load on Singularity.AppPluginHost?")
     }
 
     fn HandleLocalOptions(self, options appcore.VariantDict) i32 {
         if !options.Contains("new-document") return -1
         var failure Option<values.Fault> = .None
         while true {
-            unported("app:128", "call GLib.Application.register")
+            unported("app:93", "call GLib.Application.register")
             break
         }
         match failure {
@@ -264,9 +208,9 @@ struct EditApp implements cells.Handle<EditApp> {
             }
             None: {}
         }
-        if self.base.Native.GetIsRemote() {
-            unported("app:133", "emission of GLib.Application.activate")
-            self.base.Native.ActivateAction("new-file", .None)
+        if self.base().Native.GetIsRemote() {
+            unported("app:98", "emission of GLib.Application.activate")
+            self.base().Native.ActivateAction("new-file", .None)
             return 0
         }
         self.SetPendingNewFile(true)
@@ -274,23 +218,22 @@ struct EditApp implements cells.Handle<EditApp> {
     }
 
     fn Startup(self) void {
-        unported("app:142", "emission of GLib.Application.startup")
-        EditIntentsInstall(self.base.Native)
+        unported("app:107", "emission of GLib.Application.startup")
+        EditIntentsInstall(self.base().Native)
         self.SetupStyles()
         self.SetupLanguages()
-        self.SetupSnippets()
         self.SetSettings(self.LoadSettings())
         self.SetupActions()
         self.SetupAccels()
-        self.base.SetMenubar(self.BuildAppMenu())
+        self.base().SetMenubar(self.BuildAppMenu())
         self.SetupPlugins()
         const owner = self.Clone()
         discard LspManagerGetDefault().OnWorkspaceEdit(fn(value1 jsondoc.Object, value2 bool) void capture($owner) { discard owner.ApplyWorkspaceEdit(value1, value2) })
         const owner2 = self.Clone()
         discard DebugManagerGetDefault().OnSessionChanged(fn() void capture($owner2) {
             const debugging = !DebugManagerGetDefault().Session().IsNull()
-            owner2.base.Native.SetAccelsForAction("app.fullscreen", cells.Texts() if debugging else cells.TextsOf(["F11"]))
-            owner2.base.Native.SetAccelsForAction("app.debug-step-into", cells.TextsOf(["F11"]) if debugging else cells.Texts())
+            owner2.base().Native.SetAccelsForAction("app.fullscreen", cells.Texts() if debugging else cells.TextsOf(["F11"]))
+            owner2.base().Native.SetAccelsForAction("app.debug-step-into", cells.TextsOf(["F11"]) if debugging else cells.Texts())
         })
         self.SetDesktopSettings(sinty.SafeSettings("dev.sinty.desktop"))
         if !self.DesktopSettings().IsNull() {
@@ -395,20 +338,7 @@ struct EditApp implements cells.Handle<EditApp> {
     }
 
     fn LoadSettings(self) appcore.Settings {
-        const src = unported("app:262", "function GLib.SettingsSchemaSource.get_default")
-        if !src.IsNone() && !unported("app:263", "call GLib.SettingsSchemaSource.lookup on GLib.SettingsSchemaSource?").IsNone() return appcore.NewSettings("dev.sinty.edit")
-        var failure Option<values.Fault> = .None
-        while true {
-            const exe = readLink("/proc/self/exe")
-            const dataDir = platform.FileForPath(exe).GetParent().GetChild("data")
-            if dataDir.GetChild("gschemas.compiled").QueryExists() {
-                const cs = unported("app:271", "new GLib.SettingsSchemaSource (GLib.SettingsSchemaSource.from_directory)")
-                const schema = unported("app:273", "call GLib.SettingsSchemaSource.lookup on GLib.SettingsSchemaSource")
-                if !schema.IsNone() return unported("app:275", "new GLib.Settings (GLib.Settings.full)")
-            }
-            break
-        }
-        return appcore.NoSettings()
+        return ProgramsEditSettings()
     }
 
     fn SetupActions(self) void {
@@ -565,7 +495,7 @@ struct EditApp implements cells.Handle<EditApp> {
         const owner51 = self.Clone()
         self.AddAct("quick-fix", NewActionHandler(fn() void capture($owner51) { owner51.OnQuickFix() }))
         const owner52 = self.Clone()
-        discard self.base.Native.OnActiveWindowChanged(fn() void capture($owner52) {
+        discard self.base().Native.OnActiveWindowChanged(fn() void capture($owner52) {
             owner52.SyncDocumentActions()
         })
         const actSettings = sit.NewSimpleAction("settings", .None)
@@ -577,7 +507,7 @@ struct EditApp implements cells.Handle<EditApp> {
             }
         }
         discard actSettings.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-        self.base.AddAction(actSettings)
+        self.base().AddAction(actSettings)
     }
 
     fn AddAct(self, name String, handler ActionHandler) void {
@@ -587,7 +517,7 @@ struct EditApp implements cells.Handle<EditApp> {
             handler2.Call()
         }
         discard act.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-        self.base.AddAction(act)
+        self.base().AddAction(act)
     }
 
     fn AddToggle(self, name String, handler ActionHandler) void {
@@ -599,18 +529,18 @@ struct EditApp implements cells.Handle<EditApp> {
             owner.SyncDocumentActions()
         }
         discard act.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-        self.base.AddAction(act)
+        self.base().AddAction(act)
     }
 
     fn SetAct(self, name String, enabled bool) void {
-        const act = self.base.Native.LookupAction(name)
+        const act = self.base().Native.LookupAction(name)
         if !act.IsNone() {
             values.Must(act).SetEnabled(enabled)
         }
     }
 
     fn SetToggle(self, name String, enabled bool, active bool) void {
-        const act = self.base.Native.LookupAction(name)
+        const act = self.base().Native.LookupAction(name)
         if act.IsNone() return
         values.Must(act).SetEnabled(enabled)
         values.Must(act).SetState(appcore.VariantBoolean(active).Value())
@@ -632,15 +562,16 @@ struct EditApp implements cells.Handle<EditApp> {
         if !buffer.Same(self.TrackedBuffer()) {
             if !self.TrackedBuffer().IsNone() {
                 for h in self.TrackedHandlers().Items() {
-                    unported("app:383", "call GLib.Object.disconnect on Sit.TextBuffer?")
+                    ShapeDropHandler(values.Must(self.TrackedBuffer()), h)
                 }
             }
             self.SetTrackedHandlers(cells.NewList<u64>(fn(value u64) u64 { value }, fn(left u64, right u64) bool { left == right }))
             self.SetTrackedBuffer(buffer)
             if !buffer.IsNone() {
-                self.TrackedHandlers().Add(unported("app:387", "signal GLib.Object.notify"))
-                self.TrackedHandlers().Add(unported("app:388", "signal GLib.Object.notify"))
-                self.TrackedHandlers().Add(unported("app:389", "signal GLib.Object.notify"))
+                const owner = self.Clone()
+                self.TrackedHandlers().Add(SourceTextOnEdits(values.Must(buffer), NewPlain(fn() void capture($owner) {
+                    owner.SyncDocumentActions()
+                })))
             }
         }
         const doc = !tab.IsNull()
@@ -661,66 +592,66 @@ struct EditApp implements cells.Handle<EditApp> {
         self.SetToggle("toggle-minimap", doc, !window.IsNull() && window.MinimapShown())
         self.SetToggle("toggle-outline", doc && tab.HasOutline(), !window.IsNull() && window.OutlineShown())
         self.SetToggle("toggle-md-preview", doc && tab.IsMarkdown(), doc && tab.ShowingMdPreview())
-        self.SetToggle("fullscreen", !window.IsNull(), !window.IsNull() && unported("app:412", "member Sit.Window.fullscreened of Singularity.Widgets.Window"))
+        self.SetToggle("fullscreen", !window.IsNull(), !window.IsNull() && unported("app:358", "member Sit.Window.fullscreened of Singularity.Widgets.Window"))
     }
 
     fn SetupAccels(self) void {
-        self.base.SetAccelsForAction("app.new-file", ["<Ctrl>n"])
-        self.base.SetAccelsForAction("app.open", ["<Ctrl>o"])
-        self.base.SetAccelsForAction("app.open-folder", ["<Ctrl><Shift>o"])
-        self.base.SetAccelsForAction("app.save", ["<Ctrl>s"])
-        self.base.SetAccelsForAction("app.save-as", ["<Ctrl><Shift>s"])
-        self.base.SetAccelsForAction("app.close-tab", ["<Ctrl>w"])
-        self.base.SetAccelsForAction("app.undo", ["<Ctrl>z"])
-        self.base.SetAccelsForAction("app.redo", ["<Ctrl><Shift>z"])
-        self.base.SetAccelsForAction("app.find", ["<Ctrl>f"])
-        self.base.SetAccelsForAction("app.find-replace", ["<Ctrl>h"])
-        self.base.SetAccelsForAction("app.goto-line", ["<Ctrl>g"])
-        self.base.SetAccelsForAction("app.goto-definition", ["F12"])
-        self.base.SetAccelsForAction("app.format-document", ["<Shift><Alt>f"])
-        self.base.SetAccelsForAction("app.rename-symbol", ["F2"])
-        self.base.SetAccelsForAction("app.run-build-task", ["<Ctrl><Shift>b"])
-        self.base.SetAccelsForAction("app.search-project", ["<Ctrl><Shift>f"])
-        self.base.SetAccelsForAction("app.debug-start", ["F5"])
-        self.base.SetAccelsForAction("app.debug-stop", ["<Shift>F5"])
-        self.base.SetAccelsForAction("app.debug-restart", ["<Ctrl><Shift>F5"])
-        self.base.SetAccelsForAction("app.debug-step-over", ["F10"])
-        self.base.SetAccelsForAction("app.debug-step-out", ["<Shift>F11"])
-        self.base.SetAccelsForAction("app.toggle-breakpoint", ["F9"])
-        self.base.SetAccelsForAction("app.quick-fix", ["<Ctrl>period"])
-        self.base.SetAccelsForAction("app.select-all", ["<Ctrl>a"])
-        self.base.SetAccelsForAction("app.duplicate-line", ["<Ctrl>d"])
-        self.base.SetAccelsForAction("app.comment-toggle", ["<Ctrl>slash"])
-        self.base.SetAccelsForAction("app.delete-line", ["<Ctrl><Shift>k"])
-        self.base.SetAccelsForAction("app.move-line-up", ["<Alt>Up"])
-        self.base.SetAccelsForAction("app.move-line-down", ["<Alt>Down"])
-        self.base.SetAccelsForAction("app.zoom-in", ["<Ctrl>plus", "<Ctrl>equal"])
-        self.base.SetAccelsForAction("app.zoom-out", ["<Ctrl>minus"])
-        self.base.SetAccelsForAction("app.zoom-reset", ["<Ctrl>0"])
-        self.base.SetAccelsForAction("app.toggle-sidebar", ["<Ctrl>b"])
-        self.base.SetAccelsForAction("app.toggle-minimap", ["<Alt>m"])
-        self.base.SetAccelsForAction("app.toggle-md-preview", ["<Ctrl><Shift>m"])
-        self.base.SetAccelsForAction("app.fullscreen", ["F11"])
-        self.base.SetAccelsForAction("app.settings", ["<Ctrl>comma"])
-        self.base.SetAccelsForAction("app.command-palette", ["<Ctrl>p"])
-        self.base.SetAccelsForAction("app.next-tab", ["<Ctrl>Page_Down"])
-        self.base.SetAccelsForAction("app.previous-tab", ["<Ctrl>Page_Up"])
-        self.base.SetAccelsForAction("win.close", ["<Ctrl><Shift>w"])
+        self.base().SetAccelsForAction("app.new-file", ["<Ctrl>n"])
+        self.base().SetAccelsForAction("app.open", ["<Ctrl>o"])
+        self.base().SetAccelsForAction("app.open-folder", ["<Ctrl><Shift>o"])
+        self.base().SetAccelsForAction("app.save", ["<Ctrl>s"])
+        self.base().SetAccelsForAction("app.save-as", ["<Ctrl><Shift>s"])
+        self.base().SetAccelsForAction("app.close-tab", ["<Ctrl>w"])
+        self.base().SetAccelsForAction("app.undo", ["<Ctrl>z"])
+        self.base().SetAccelsForAction("app.redo", ["<Ctrl><Shift>z"])
+        self.base().SetAccelsForAction("app.find", ["<Ctrl>f"])
+        self.base().SetAccelsForAction("app.find-replace", ["<Ctrl>h"])
+        self.base().SetAccelsForAction("app.goto-line", ["<Ctrl>g"])
+        self.base().SetAccelsForAction("app.goto-definition", ["F12"])
+        self.base().SetAccelsForAction("app.format-document", ["<Shift><Alt>f"])
+        self.base().SetAccelsForAction("app.rename-symbol", ["F2"])
+        self.base().SetAccelsForAction("app.run-build-task", ["<Ctrl><Shift>b"])
+        self.base().SetAccelsForAction("app.search-project", ["<Ctrl><Shift>f"])
+        self.base().SetAccelsForAction("app.debug-start", ["F5"])
+        self.base().SetAccelsForAction("app.debug-stop", ["<Shift>F5"])
+        self.base().SetAccelsForAction("app.debug-restart", ["<Ctrl><Shift>F5"])
+        self.base().SetAccelsForAction("app.debug-step-over", ["F10"])
+        self.base().SetAccelsForAction("app.debug-step-out", ["<Shift>F11"])
+        self.base().SetAccelsForAction("app.toggle-breakpoint", ["F9"])
+        self.base().SetAccelsForAction("app.quick-fix", ["<Ctrl>period"])
+        self.base().SetAccelsForAction("app.select-all", ["<Ctrl>a"])
+        self.base().SetAccelsForAction("app.duplicate-line", ["<Ctrl>d"])
+        self.base().SetAccelsForAction("app.comment-toggle", ["<Ctrl>slash"])
+        self.base().SetAccelsForAction("app.delete-line", ["<Ctrl><Shift>k"])
+        self.base().SetAccelsForAction("app.move-line-up", ["<Alt>Up"])
+        self.base().SetAccelsForAction("app.move-line-down", ["<Alt>Down"])
+        self.base().SetAccelsForAction("app.zoom-in", ["<Ctrl>plus", "<Ctrl>equal"])
+        self.base().SetAccelsForAction("app.zoom-out", ["<Ctrl>minus"])
+        self.base().SetAccelsForAction("app.zoom-reset", ["<Ctrl>0"])
+        self.base().SetAccelsForAction("app.toggle-sidebar", ["<Ctrl>b"])
+        self.base().SetAccelsForAction("app.toggle-minimap", ["<Alt>m"])
+        self.base().SetAccelsForAction("app.toggle-md-preview", ["<Ctrl><Shift>m"])
+        self.base().SetAccelsForAction("app.fullscreen", ["F11"])
+        self.base().SetAccelsForAction("app.settings", ["<Ctrl>comma"])
+        self.base().SetAccelsForAction("app.command-palette", ["<Ctrl>p"])
+        self.base().SetAccelsForAction("app.next-tab", ["<Ctrl>Page_Down"])
+        self.base().SetAccelsForAction("app.previous-tab", ["<Ctrl>Page_Up"])
+        self.base().SetAccelsForAction("win.close", ["<Ctrl><Shift>w"])
     }
 
     fn BuildPlan(self, request sinty.StartupRequest) sinty.StartupPlan {
-        const plan = unported("app:463", "NewStartupPlan wants kind StartupPlanKind")
+        const plan = unported("app:409", "NewStartupPlan wants kind StartupPlanKind")
         plan.Version = "edit-1"
         if request.Kind == sinty.StartupRequestKind.Service {
-            unported("app:466", "call Singularity.Startup.Task.reaches on Singularity.Startup.Task")
+            unported("app:412", "call Singularity.Startup.Task.reaches on Singularity.Startup.Task")
             return plan
         }
-        const window = unported("app:472", "call Singularity.Startup.Task.reaches on Singularity.Startup.Task")
+        const window = unported("app:418", "call Singularity.Startup.Task.reaches on Singularity.Startup.Task")
         if request.Kind == sinty.StartupRequestKind.Open {
             const files = request.Files()
-            unported("app:478", "call Singularity.Startup.Task.reaches on Singularity.Startup.Task")
+            unported("app:424", "call Singularity.Startup.Task.reaches on Singularity.Startup.Task")
         } else {
-            unported("app:483", "call Singularity.Startup.Task.reaches on Singularity.Startup.Task")
+            unported("app:429", "call Singularity.Startup.Task.reaches on Singularity.Startup.Task")
         }
         return plan
     }
@@ -734,12 +665,12 @@ struct EditApp implements cells.Handle<EditApp> {
 
     fn ShowWindow(self) void {
         if !self.EditWin().IsNull() {
-            self.EditWin().base.Present()
+            self.EditWin().base().Present()
             return
         }
-        const window = NewEditWindow(self, self.Settings(), true)
+        const window = NewEditWindow(self, self.Settings(), true, true)
         self.SetEditWin(window.Clone())
-        window.base.Present()
+        window.base().Present()
         if self.PendingNewFile() {
             self.SetPendingNewFile(false)
             window.AddTab(platform.NoFile())
@@ -750,7 +681,7 @@ struct EditApp implements cells.Handle<EditApp> {
         const window = self.ActiveEditWindow()
         if window.IsNull() return
         for f in files.Items() {
-            if unported("app:511", "call GLib.File.query_file_type on GLib.File").Same(unported("app:511", "enum value GLib.FileType.DIRECTORY")) {
+            if platform.QueryFileKind(f, true) == platform.FileKind.Directory {
                 window.OpenFolder(f)
             } else {
                 window.AddTab(f)
@@ -776,7 +707,7 @@ struct EditApp implements cells.Handle<EditApp> {
 
     fn Files(self) cells.List<String> {
         var all = cells.Texts()
-        const found = self.base.Native.GetWindows()
+        const found = self.base().Native.GetWindows()
         const each = cells.NewList<sit.Window>(fn(value sit.Window) sit.Window { value })
         for at in range(0, found.Len()) {
             const taken = found.At(at, fn(value sit.Window) sit.Window { value }) else { break }
@@ -794,18 +725,18 @@ struct EditApp implements cells.Handle<EditApp> {
 
     fn RebuildWindow(self, kind String, data appcore.Variant) Result<Option<sit.Window>, values.Fault> {
         if kind != "editor" return .Ok(.None)
-        const window = NewEditWindowMigrated(self, self.Settings(), self.EditWin().IsNull())
+        const window = NewEditWindow(self, self.Settings(), self.EditWin().IsNull(), false)
         if self.EditWin().IsNull() {
             self.SetEditWin(window.Clone())
         }
         window.RestoreMigration(data)
-        return .Ok(.Some(window.base.Window))
+        return .Ok(.Some(window.base().Window))
     }
 
     fn ActiveEditWindow(self) EditWindow {
-        const active = EditWindowOf(self.base.Native.GetActiveWindow())
+        const active = EditWindowOf(self.base().Native.GetActiveWindow())
         if !active.IsNull() return active
-        const found = self.base.Native.GetWindows()
+        const found = self.base().Native.GetWindows()
         const each = cells.NewList<sit.Window>(fn(value sit.Window) sit.Window { value })
         for at in range(0, found.Len()) {
             const taken = found.At(at, fn(value sit.Window) sit.Window { value }) else { break }
@@ -813,13 +744,13 @@ struct EditApp implements cells.Handle<EditApp> {
         }
         for window in each.Items() {
             const editWindow = EditWindowOf(.Some(window.AsWidget()))
-            if !editWindow.IsNull() return editWindow
+            if !editWindow.IsNull() return editWindow.Clone()
         }
         return NoEditWindow()
     }
 
     fn RefreshAllWindows(self) void {
-        const found = self.base.Native.GetWindows()
+        const found = self.base().Native.GetWindows()
         const each = cells.NewList<sit.Window>(fn(value sit.Window) sit.Window { value })
         for at in range(0, found.Len()) {
             const taken = found.At(at, fn(value sit.Window) sit.Window { value }) else { break }
@@ -836,9 +767,9 @@ struct EditApp implements cells.Handle<EditApp> {
     fn DetachTab(self, source EditWindow, tab EditorTab) void {
         const heldTab = tab.Clone()
         if !source.ReleaseTab(heldTab) return
-        const window = NewEditWindow(self, self.Settings(), false)
+        const window = NewEditWindow(self, self.Settings(), false, false)
         window.AdoptTab(heldTab)
-        window.base.Present()
+        window.base().Present()
     }
 
     fn OnNewFile(self) void {
@@ -881,17 +812,17 @@ struct EditApp implements cells.Handle<EditApp> {
             f = t.File()
         }
         if !w.IsNull() && !f.IsNull() {
-            unported("app:586", "function Singularity.Share.files")
+            unported("app:532", "function Singularity.Share.files")
         }
     }
 
     fn OnOpenOnline(self) void {
         const w = self.ActiveEditWindow()
         if !w.IsNull() {
-            const w2 = w.Clone()
-            fibers.Start(fn() void capture($w2) {
-                const w2 = w2.Clone()
-                CloudActionsOpen(w2.base.Window, NewCloudFileFunc(fn(f platform.File) void capture($w2) {
+            const w3 = w.Clone()
+            fibers.Start(fn() void capture($w3) {
+                const w2 = w3.Clone()
+                CloudActionsOpen(w3.base().Window, NewCloudFileFunc(fn(f platform.File) void capture($w2) {
                     discard w2.OpenFile(f, -1, -1)
                 }))
             })
@@ -906,7 +837,7 @@ struct EditApp implements cells.Handle<EditApp> {
     }
 
     fn OnQuit(self) void {
-        self.base.Native.Quit()
+        self.base().Native.Quit()
     }
 
     fn OnUndo(self) void {
@@ -1031,7 +962,7 @@ struct EditApp implements cells.Handle<EditApp> {
     fn OnFullscreen(self) void {
         const w = self.ActiveEditWindow()
         if !w.IsNull() {
-            w.base.ToggleFullscreen()
+            w.base().ToggleFullscreen()
         }
     }
 
@@ -1134,16 +1065,12 @@ struct EditApp implements cells.Handle<EditApp> {
     }
 
     fn SetupStyles(self) void {
-        const provider = sit.NewCssProvider()
-        unported("app:629", "call Sit.CssProvider.load_from_data on Sit.CssProvider")
-        sit.StyleContextAddProviderForDisplay(values.Must(sit.DisplayGetDefault()), provider, values.UintOfI32(unported("app:632", "constant Sit.STYLE_PROVIDER_PRIORITY_APPLICATION")))
-        const overlays = sit.NewCssProvider()
-        unported("app:634", "call Sit.CssProvider.load_from_data on Sit.CssProvider")
-        sit.StyleContextAddProviderForDisplay(values.Must(sit.DisplayGetDefault()), overlays, values.UintOfI32(unported("app:637", "constant Sit.STYLE_PROVIDER_PRIORITY_USER") + 3))
+        ShapeStyle(EditAppEditCss(), 600)
+        ShapeStyle(EditAppOverlayCss(), 803)
     }
 }
 
-fn NoEditApp() EditApp { EditApp { base = sinty.Application { Native = "" } cell = cells.NullCell<editAppData>() } }
+fn NoEditApp() EditApp { EditApp { native = .None cell = cells.NullCell<editAppData>() } }
 
 fn editAppFields() editAppData {
 
@@ -1153,7 +1080,6 @@ fn editAppFields() editAppData {
         desktopSettings = appcore.NoSettings()
         pendingNewFile = false
         pluginHost = .None
-        collabBusId = 0
         trackedBuffer = .None
         trackedHandlers = cells.NewList<u64>(fn(value u64) u64 { value }, fn(left u64, right u64) bool { left == right })
         workspaceAddedEvent = cells.NewSignal<EditWindow>()
@@ -1163,14 +1089,14 @@ fn editAppFields() editAppData {
 
 fn freshEditApp() EditApp {
     const base = unported("app.vala", "base widget Singularity.Application")
-    EditApp { base = base cell = cells.NewCell(editAppFields()) }
+    EditApp { native = .Some(base) cell = cells.NewCell(editAppFields()) }
 }
 
 fn NewEditApp() EditApp {
     const made = freshEditApp()
-    unported("app:119", "property application_id")
-    made.base.Native.SetFlags(unported("app:120", "enum value GLib.ApplicationFlags.HANDLES_OPEN"))
-    unported("app:121", "call GLib.Application.add_main_option")
+    unported("app:84", "property application_id")
+    made.base().Native.SetFlags(unported("app:85", "enum value GLib.ApplicationFlags.HANDLES_OPEN"))
+    unported("app:86", "call GLib.Application.add_main_option")
     made
 }
 

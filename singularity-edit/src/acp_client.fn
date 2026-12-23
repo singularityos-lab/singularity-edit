@@ -41,11 +41,12 @@ fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullCell<sourceFuncData
 
 fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = run }) } }
 
-fn runSourceFunc(action fn() bool) bool { action() }
+fn runSourceFunc(call fn() bool) bool { call() }
 
 struct acpReplyData {
     client weakAcpClient
     id jsondoc.Node
+    deferred bool
     answered bool
 }
 
@@ -68,6 +69,10 @@ struct AcpReply implements cells.Handle<AcpReply> {
 
     fn SetIdValue(self, value jsondoc.Node) void { self.cell.Edit(fn(&data acpReplyData) void capture(value) { data.id = value.Clone() }) }
 
+    fn Deferred(self) bool { cells.Read(self.cell, fn(data acpReplyData) bool { data.deferred }) }
+
+    fn SetDeferred(self, value bool) void { self.cell.Edit(fn(&data acpReplyData) void capture(value) { data.deferred = value }) }
+
     fn Answered(self) bool { cells.Read(self.cell, fn(data acpReplyData) bool { data.answered }) }
 
     fn SetAnswered(self, value bool) void { self.cell.Edit(fn(&data acpReplyData) void capture(value) { data.answered = value }) }
@@ -79,7 +84,7 @@ struct AcpReply implements cells.Handle<AcpReply> {
     }
 
     fn ResultObject(self, valueValue jsondoc.Object) void {
-        self.Result(unported("agents_acp_client:22", "call Json.Node.init_object on Json.Node"))
+        self.Result(LspDocumentObjNode(valueValue))
     }
 
     fn Error(self, code i32, message String) void {
@@ -96,6 +101,7 @@ fn acpReplyFields() acpReplyData {
     acpReplyData {
         client = NoAcpClient().Weak()
         id = jsondoc.NoNode()
+        deferred = false
         answered = false
     }
 }
@@ -277,8 +283,23 @@ struct AcpClient implements cells.Handle<AcpClient> {
         fibers.Start(fn() void capture($owner2) {
             owner2.ReadStderr(owner2.Proc().StderrPipe().Clone())
         })
-        unported("agents_acp_client:65", "call GLib.Subprocess.wait_async on GLib.Subprocess.wait_async")
+        const owner3 = self.Clone()
+        fibers.Start(fn() void capture($owner3) {
+            owner3.WatchEnd()
+        })
         .Ok(true)
+    }
+
+    fn WatchEnd(self) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Proc().Wait(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+        self.Shutdown("agent exited")
     }
 
     fn Stop(self) void {
@@ -389,7 +410,7 @@ struct AcpClient implements cells.Handle<AcpClient> {
             if hasId {
                 const reply = NewAcpReply(self, msg.GetMember("id"))
                 self.EmitRequest(msg.GetStringMember("method"), prm, reply)
-                if !reply.Answered() && !unported("agents_acp_client:146", "call GLib.Object.get_data on x") {
+                if !reply.Answered() && !reply.Deferred() {
                     reply.Error(-32601, "method not supported")
                 }
             } else {

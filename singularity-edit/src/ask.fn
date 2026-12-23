@@ -27,7 +27,7 @@ fn NoFileChosen() FileChosen { FileChosen { cell = cells.NullCell<fileChosenData
 
 fn NewFileChosen($run fn(platform.File) void) FileChosen { FileChosen { cell = cells.NewCell<fileChosenData>(fileChosenData { run = run }) } }
 
-fn runFileChosen(action fn(platform.File) void, file platform.File) void { action(file) }
+fn runFileChosen(call fn(platform.File) void, file platform.File) void { call(file) }
 
 struct askData {
     made bool

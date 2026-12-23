@@ -12,10 +12,62 @@ struct problemsViewActivated {
     colValue i32
 }
 
+struct problemsViewPlaceData {
+    tab EditorTab
+    line i32
+    col i32
+}
+
+struct ProblemsViewPlace implements cells.Handle<ProblemsViewPlace> {
+    cell cells.Cell<problemsViewPlaceData>
+
+    fn Clone(self) ProblemsViewPlace { ProblemsViewPlace { cell = self.cell.Clone() } }
+
+    fn Same(self, other ProblemsViewPlace) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Tab(self) EditorTab { cells.Read(self.cell, fn(data problemsViewPlaceData) EditorTab { data.tab.Clone() }) }
+
+    fn SetTab(self, value EditorTab) void { self.cell.Edit(fn(&data problemsViewPlaceData) void capture(value) { data.tab = value.Clone() }) }
+
+    fn Line(self) i32 { cells.Read(self.cell, fn(data problemsViewPlaceData) i32 { data.line }) }
+
+    fn SetLine(self, value i32) void { self.cell.Edit(fn(&data problemsViewPlaceData) void capture(value) { data.line = value }) }
+
+    fn Col(self) i32 { cells.Read(self.cell, fn(data problemsViewPlaceData) i32 { data.col }) }
+
+    fn SetCol(self, value i32) void { self.cell.Edit(fn(&data problemsViewPlaceData) void capture(value) { data.col = value }) }
+}
+
+fn NoProblemsViewPlace() ProblemsViewPlace { ProblemsViewPlace { cell = cells.NullCell<problemsViewPlaceData>() } }
+
+fn problemsViewPlaceFields() problemsViewPlaceData {
+
+    problemsViewPlaceData {
+        tab = NoEditorTab()
+        line = 0
+        col = 0
+    }
+}
+
+fn freshProblemsViewPlace() ProblemsViewPlace {
+
+    ProblemsViewPlace { cell = cells.NewCell(problemsViewPlaceFields()) }
+}
+
+fn NewProblemsViewPlace() ProblemsViewPlace {
+    const made = freshProblemsViewPlace()
+    made
+}
+
 struct problemsViewData {
     list Option<sit.ListBox>
     empty Option<sit.Label>
     tabs cells.List<EditorTab>
+    places cells.List<ProblemsViewPlace>
     activatedEvent cells.Signal<problemsViewActivated>
 }
 
@@ -45,6 +97,10 @@ struct ProblemsView implements cells.Handle<ProblemsView> {
 
     fn SetTabs(self, value cells.List<EditorTab>) void { self.cell.Edit(fn(&data problemsViewData) void capture(value) { data.tabs = value.Clone() }) }
 
+    fn Places(self) cells.List<ProblemsViewPlace> { cells.Read(self.cell, fn(data problemsViewData) cells.List<ProblemsViewPlace> { data.places.Clone() }) }
+
+    fn SetPlaces(self, value cells.List<ProblemsViewPlace>) void { self.cell.Edit(fn(&data problemsViewData) void capture(value) { data.places = value.Clone() }) }
+
     fn OnActivated(self, $handler fn(EditorTab, i32, i32) void) u64 { cells.Read(self.cell, fn(data problemsViewData) cells.Signal<problemsViewActivated> { data.activatedEvent.Clone() }).Connect(fn(value problemsViewActivated) void capture($handler) { handler(value.tab, value.line, value.colValue) }) }
 
     fn EmitActivated(self, tab EditorTab, line i32, colValue i32) void { cells.Read(self.cell, fn(data problemsViewData) cells.Signal<problemsViewActivated> { data.activatedEvent.Clone() }).Emit(problemsViewActivated { tab = tab.Clone() line = line colValue = colValue }) }
@@ -56,7 +112,9 @@ struct ProblemsView implements cells.Handle<ProblemsView> {
     }
 
     fn Track(self, tab EditorTab) void {
-        if unported("lsp_problems_view:33", "call GLib.GenericArray.find on GLib.GenericArray<Singularity.Apps.EditorTab>") return
+        for t in self.Tabs().Items() {
+            if t.Same(tab) return
+        }
         self.Tabs().Add(tab.Clone())
         self.Refresh()
     }
@@ -91,6 +149,7 @@ struct ProblemsView implements cells.Handle<ProblemsView> {
             self.List().Remove(values.Must(child))
         }
         var rows = 0
+        self.SetPlaces(cells.Handles<ProblemsViewPlace>())
         for tab in self.Tabs().Items() {
             if tab.Lsp().IsNull() continue
             for d in tab.Lsp().Diagnostics().Items() {
@@ -103,9 +162,11 @@ struct ProblemsView implements cells.Handle<ProblemsView> {
 
     fn ProblemRow(self, tab EditorTab, d LspDiagnostic) sit.WidgetRef {
         const row = sit.NewListBoxRow()
-        unported("lsp_problems_view:71", "call GLib.Object.set_data on Sit.ListBoxRow")
-        unported("lsp_problems_view:72", "call GLib.Object.set_data on Sit.ListBoxRow")
-        unported("lsp_problems_view:73", "call GLib.Object.set_data on Sit.ListBoxRow")
+        const place = NewProblemsViewPlace()
+        place.SetTab(tab.Clone())
+        place.SetLine(d.Line())
+        place.SetCol(d.Col())
+        self.Places().Add(place.Clone())
         const box = sit.NewBox(sit.Orientation.Horizontal, 10)
         box.SetMarginStart(12)
         box.SetMarginEnd(12)
@@ -129,9 +190,12 @@ struct ProblemsView implements cells.Handle<ProblemsView> {
     }
 
     fn OnRowActivated(self, row sit.ListBoxRow) void {
-        const tab = unported("lsp_problems_view:99", "call GLib.Object.get_data on Sit.ListBoxRow")
-        if tab.IsNull() return
-        self.EmitActivated(tab, unported("lsp_problems_view:101", "call GLib.Object.get_data on Sit.ListBoxRow"), unported("lsp_problems_view:101", "call GLib.Object.get_data on Sit.ListBoxRow"))
+        const index = row.GetIndex()
+        if index < 0 || index >= self.Places().Size() return
+        const place = self.Places().At(index)
+        if !place.Tab().IsNull() {
+            self.EmitActivated(place.Tab(), place.Line(), place.Col())
+        }
     }
 }
 
@@ -143,6 +207,7 @@ fn problemsViewFields() problemsViewData {
         list = .None
         empty = .None
         tabs = cells.Handles<EditorTab>()
+        places = cells.Handles<ProblemsViewPlace>()
         activatedEvent = cells.NewSignal<problemsViewActivated>()
     }
 }

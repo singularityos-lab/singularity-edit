@@ -31,7 +31,7 @@ fn NoCloudFileFunc() CloudFileFunc { CloudFileFunc { cell = cells.NullCell<cloud
 
 fn NewCloudFileFunc($run fn(platform.File) void) CloudFileFunc { CloudFileFunc { cell = cells.NewCell<cloudFileFuncData>(cloudFileFuncData { run = run }) } }
 
-fn runCloudFileFunc(action fn(platform.File) void, file platform.File) void { action(file) }
+fn runCloudFileFunc(call fn(platform.File) void, file platform.File) void { call(file) }
 
 struct cloudActionsData {
     made bool
@@ -83,12 +83,16 @@ fn CloudActionsSave(window sinty.AppWindow, name String, write CloudFileFunc, ad
     var dir Option<String> = .None
     var failure Option<values.Fault> = .None
     while true {
-        dir = .Some(unported("cloud_actions:23", "function GLib.DirUtils.make_tmp"))
+        const got = platform.MakeTemporaryFolder("singularity-edit-XXXXXX") else fault {
+            failure = .Some(fault)
+            break
+        }
+        dir = .Some(strings.Copy(got))
         break
     }
     match failure {
         Some(e): {
-            window.AddToast(sinty.NewToast(e.Message))
+            window.AddLiveToast(sinty.NewLiveToast(e.Message))
             return
         }
         None: {}
@@ -103,7 +107,7 @@ fn CloudActionsSave(window sinty.AppWindow, name String, write CloudFileFunc, ad
     discard values.RemoveFile(cells.OrEmpty(dir))
     if cloud.IsNone() return
     adopt.Call(unported("cloud_actions:35", "member Singularity.Accounts.CloudFile.local of Singularity.Accounts.CloudFile?"))
-    window.AddToast(sinty.NewToast(i18n.Fill1(i18n.Tr("Saved to %s"), CloudActionsAccountName(unported("cloud_actions:36", "member Singularity.Accounts.CloudFile.local of Singularity.Accounts.CloudFile?")))))
+    window.AddLiveToast(sinty.NewLiveToast(i18n.Fill1(i18n.Tr("Saved to %s"), CloudActionsAccountName(unported("cloud_actions:36", "member Singularity.Accounts.CloudFile.local of Singularity.Accounts.CloudFile?")))))
 }
 
 fn CloudActionsSaveTab(window EditWindow) void {
@@ -113,14 +117,14 @@ fn CloudActionsSaveTab(window EditWindow) void {
     }
     if tab.Get().IsNull() return
     const name = tab.Get().File().GetBasename() if !tab.Get().File().IsNull() else .Some("Untitled.txt")
-    const window2 = window.Clone()
+    const window3 = window.Clone()
     const name2 = cells.CopyOption(name)
-    const tab2 = tab.Clone()
-    fibers.Start(fn() void capture($window2, $name2, $tab2) {
-        const tab2 = tab2.Clone()
-        const window2 = window2.Clone()
-        const tab3 = tab2.Clone()
-        CloudActionsSave(window2.base.Window, cells.OrEmpty(name2), NewCloudFileFunc(fn(f platform.File) void capture($tab2, $window2) {
+    const tab4 = tab.Clone()
+    fibers.Start(fn() void capture($window3, $name2, $tab4) {
+        const tab2 = tab4.Clone()
+        const window2 = window3.Clone()
+        const tab3 = tab4.Clone()
+        CloudActionsSave(window3.base().Window, cells.OrEmpty(name2), NewCloudFileFunc(fn(f platform.File) void capture($tab2, $window2) {
             var ts = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
             var te = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
             ts = sit.TextBufferIterAtOffset(tab2.Get().Buffer(), 0)
@@ -135,7 +139,7 @@ fn CloudActionsSaveTab(window EditWindow) void {
             }
             match failure {
                 Some(e): {
-                    window2.base.AddToast(sinty.NewToast(e.Message))
+                    window2.base().AddLiveToast(sinty.NewLiveToast(e.Message))
                 }
                 None: {}
             }
@@ -153,13 +157,13 @@ fn CloudActionsSyncBack(window sinty.AppWindow, file platform.File) void {
         var failure Option<values.Fault> = .None
         while true {
             if  {
-                window.AddToast(sinty.NewToast(i18n.Fill1(i18n.Tr("Saved to %s"), CloudActionsAccountName(file2))))
+                window.AddLiveToast(sinty.NewLiveToast(i18n.Fill1(i18n.Tr("Saved to %s"), CloudActionsAccountName(file2))))
             }
             break
         }
         match failure {
             Some(e): {
-                window.AddToast(sinty.NewToast(i18n.Fill2(i18n.Tr("Not saved to %s: %s"), CloudActionsAccountName(file2), e.Message)))
+                window.AddLiveToast(sinty.NewLiveToast(i18n.Fill2(i18n.Tr("Not saved to %s: %s"), CloudActionsAccountName(file2), e.Message)))
             }
             None: {}
         }

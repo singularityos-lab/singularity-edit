@@ -11,7 +11,6 @@ import sinty.values
 import sit
 import std.format
 import std.text as strings
-import texts
 
 struct agentSessionTextChunk {
     role String
@@ -470,6 +469,7 @@ struct agentSessionData {
     turnFinishedEvent cells.Signal<String>
     endedEvent cells.Signal<String>
     touchedEvent cells.Signal<agentSessionTouched>
+    noticeEvent cells.Signal<String>
 }
 
 struct AgentSession implements cells.Handle<AgentSession> {
@@ -551,7 +551,11 @@ struct AgentSession implements cells.Handle<AgentSession> {
 
     fn Busy(self) bool { cells.Read(self.cell, fn(data agentSessionData) bool { data.busy }) }
 
-    fn SetBusy(self, value bool) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.busy = value }) }
+    fn SetBusy(self, value bool) void {
+        if self.Busy() == value return
+        self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.busy = value })
+        self.EmitNotice("busy")
+    }
 
     fn Running(self) bool { cells.Read(self.cell, fn(data agentSessionData) bool { data.running }) }
 
@@ -559,7 +563,11 @@ struct AgentSession implements cells.Handle<AgentSession> {
 
     fn Status(self) String { cells.Read(self.cell, fn(data agentSessionData) String { strings.Copy(data.status) }) }
 
-    fn SetStatus(self, value String) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.status = strings.Copy(value) }) }
+    fn SetStatus(self, value String) void {
+        if self.Status() == value return
+        self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.status = strings.Copy(value) })
+        self.EmitNotice("status")
+    }
 
     fn AutopilotMinutes(self) i32 { cells.Read(self.cell, fn(data agentSessionData) i32 { data.autopilotMinutes }) }
 
@@ -637,6 +645,18 @@ struct AgentSession implements cells.Handle<AgentSession> {
 
     fn ForgetTouched(self, id u64) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<agentSessionTouched> { data.touchedEvent.Clone() }).Disconnect(id) }
 
+    fn OnNotice(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<String> { data.noticeEvent.Clone() }).Connect($handler) }
+
+    fn EmitNotice(self, property String) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<String> { data.noticeEvent.Clone() }).Emit(property) }
+
+    fn ForgetNotice(self, id u64) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id) }
+
+    /// Calls the handler each time this property is set.
+    fn OnNotify(self, name String, $handler fn() void) u64 {
+        const wanted = strings.Copy(name)
+        self.OnNotice(fn(property String) void capture($handler, $wanted) { if property == wanted { handler() } })
+    }
+
     fn DisconnectHandler(self, id u64) void {
         cells.Read(self.cell, fn(data agentSessionData) cells.Signal<agentSessionTextChunk> { data.textChunkEvent.Clone() }).Disconnect(id)
         cells.Read(self.cell, fn(data agentSessionData) cells.Signal<ToolCall> { data.toolAddedEvent.Clone() }).Disconnect(id)
@@ -646,6 +666,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
         cells.Read(self.cell, fn(data agentSessionData) cells.Signal<String> { data.turnFinishedEvent.Clone() }).Disconnect(id)
         cells.Read(self.cell, fn(data agentSessionData) cells.Signal<String> { data.endedEvent.Clone() }).Disconnect(id)
         cells.Read(self.cell, fn(data agentSessionData) cells.Signal<agentSessionTouched> { data.touchedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data agentSessionData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id)
     }
 
     fn RunsInDsh(self) bool {
@@ -667,10 +688,10 @@ struct AgentSession implements cells.Handle<AgentSession> {
             const launch = got.Clone()
             var launchEnv = launch.Env().Copy()
             const key = AgentKeysLookup(self.Agent().IdValue())
-            if !key.IsNone() && unported("agents_agent_session:165", "in on string?") {
+            if !key.IsNone() && strings.Contains(cells.OrEmpty(key), "=") {
                 launchEnv.Add(cells.OrEmpty(key))
             }
-            var env = unported("agents_agent_session:166", "function GLib.Environ.get")
+            var env = ProgramsVariables()
             for e in launchEnv.Items() {
                 env.Add(strings.Copy(e))
             }
@@ -680,9 +701,9 @@ struct AgentSession implements cells.Handle<AgentSession> {
                 self.SetDsh(shell.Clone())
                 self.Client().SetDsh(shell.Clone())
                 argv = shell.Wrap(argv, .Some(self.Root()), launchEnv)
-                env = unported("agents_agent_session:175", "function GLib.Environ.get")
+                env = ProgramsVariables()
             }
-            if self.Dsh().IsNull() && argv.Size() > 0 && !strings.StartsWith(argv.At(0), "/") && unported("agents_agent_session:178", "function GLib.Environment.find_program_in_path").IsNone() {
+            if self.Dsh().IsNull() && argv.Size() > 0 && !strings.StartsWith(argv.At(0), "/") && ProgramsFind(argv.At(0)).IsNone() {
                 const any = DshGetDefault()
                 if !any.IsNull() && any.HasProgram(argv.At(0)) {
                     failure = .Some(values.NewFault("GLib.IOError.NOT_FOUND", i18n.Fill1(i18n.Tr("%s runs from the developer shell: open your project from Developer Files to use it"), self.Agent().Name())))
@@ -756,13 +777,13 @@ struct AgentSession implements cells.Handle<AgentSession> {
                 break
             }
             match failure2 {
-                Some(e): {
-                    if unported("agents_agent_session:225", "in on string") || unported("agents_agent_session:225", "in on string") || unported("agents_agent_session:225", "in on string") {
+                Some(e2): {
+                    if AgentSessionSaysAuth(values.Down(e2.Message)) {
                         self.SetNeedsAuth(true)
                         self.End(i18n.Fill1(i18n.Tr("Sign in to %s to continue"), self.Agent().Name()))
                         return false
                     }
-                    failure = .Some(e.Clone())
+                    failure = .Some(e2.Clone())
                     break
                 }
                 None: {}
@@ -894,7 +915,8 @@ struct AgentSession implements cells.Handle<AgentSession> {
             self.SetDeadline(0)
         }
         self.Cancel().Cancel()
-        for t in unported("agents_agent_session:333", "call GLib.HashTable.get_values on GLib.HashTable<string,EditAgents.AgentTerminal>").Items() {
+        for k in self.Terminals().Keys().Items() {
+            const t = values.ValueOr<AgentTerminal>(self.Terminals().Get(k), NoAgentTerminal())
             if !t.Done() {
                 t.Proc().ForceExit()
             }
@@ -965,10 +987,18 @@ struct AgentSession implements cells.Handle<AgentSession> {
         }
     }
 
+    fn ChangedCount(self) u32 {
+        var n u32 = 0
+        for k in self.Changes().Keys().Items() {
+            if k != "" {
+                n = values.AddU32(n, 1)
+            }
+        }
+        return n
+    }
+
     fn InsideRoot(self, path String) bool {
-        const f = platform.FileForPath(path)
-        const r = platform.FileForPath(self.Root())
-        return f.Equal(r) || unported("agents_agent_session:397", "call GLib.File.has_prefix on GLib.File")
+        return ProgramsInside(path, self.Root())
     }
 
     fn OnRequest(self, method String, prm jsondoc.Object, reply AcpReply) void {
@@ -1052,14 +1082,14 @@ struct AgentSession implements cells.Handle<AgentSession> {
             req.Choose(auto)
             return
         }
-        unported("agents_agent_session:470", "call GLib.Object.set_data on x")
+        reply.SetDeferred(true)
         self.EmitPermissionAsked(req)
     }
 
     fn OpenDocument(self, path String) EditorTab {
         const f = platform.FileForPath(path)
         for d in self.Workspace().Documents().Items() {
-            if !d.GetFile().IsNull() && d.GetFile().Equal(f) return d
+            if !d.GetFile().IsNull() && d.GetFile().Equal(f) return d.Clone()
         }
         return NoEditorTab()
     }
@@ -1173,10 +1203,10 @@ struct AgentSession implements cells.Handle<AgentSession> {
                 sit.TextBufferDeleteRange(buffer, s, e)
                 s = sit.TextBufferIterAtOffset(buffer, offset)
                 e = sit.TextBufferIterAtOffset(buffer, offset)
-                const added = content
-                const offset2 = s.GetOffset()
-                sit.TextBufferInsertAt(buffer, s, added)
-                s = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(added))
+                const offset2 = sit.TextIterOffset(s)
+                const inserted = content
+                sit.TextBufferInsertAt(buffer, s, inserted)
+                s = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(inserted))
                 buffer.EndUserAction()
             }
             buffer.SetModified(false)
@@ -1196,9 +1226,9 @@ struct AgentSession implements cells.Handle<AgentSession> {
         }
         c.SetAdded(0)
         c.SetRemoved(0)
-        for ch in unported("agents_agent_session:586", "function Singularity.Git.LineDiff.compare").Items() {
-            c.SetAdded(c.Added() + ch.Count)
-            c.SetRemoved(c.Removed() + unported("agents_agent_session:588", "member length of #texts.List"))
+        for ch in RepoCompare(cells.Or(c.Original(), ""), after).Items() {
+            c.SetAdded(c.Added() + ch.Count())
+            c.SetRemoved(c.Removed() + ch.OldLines().Size())
         }
         if !c.Original().IsNone() && cells.IsText(c.Original(), after) {
             discard self.Changes().Unset(path)
@@ -1236,10 +1266,10 @@ struct AgentSession implements cells.Handle<AgentSession> {
                     sit.TextBufferDeleteRange(buffer, s, e)
                     s = sit.TextBufferIterAtOffset(buffer, offset)
                     e = sit.TextBufferIterAtOffset(buffer, offset)
-                    const added = cells.OrEmpty(c.Original())
-                    const offset2 = s.GetOffset()
-                    sit.TextBufferInsertAt(buffer, s, added)
-                    s = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(added))
+                    const offset2 = sit.TextIterOffset(s)
+                    const inserted = cells.OrEmpty(c.Original())
+                    sit.TextBufferInsertAt(buffer, s, inserted)
+                    s = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(inserted))
                     buffer.EndUserAction()
                     buffer.SetModified(false)
                 }
@@ -1295,10 +1325,10 @@ struct AgentSession implements cells.Handle<AgentSession> {
                     sit.TextBufferDeleteRange(buffer, s, e)
                     s = sit.TextBufferIterAtOffset(buffer, offset)
                     e = sit.TextBufferIterAtOffset(buffer, offset)
-                    const added = cells.OrEmpty(text)
-                    const offset2 = s.GetOffset()
-                    sit.TextBufferInsertAt(buffer, s, added)
-                    s = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(added))
+                    const offset2 = sit.TextIterOffset(s)
+                    const inserted = cells.OrEmpty(text)
+                    sit.TextBufferInsertAt(buffer, s, inserted)
+                    s = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(inserted))
                     buffer.SetModified(false)
                 }
             }
@@ -1330,20 +1360,20 @@ struct AgentSession implements cells.Handle<AgentSession> {
                 i = values.AddU32(i, 1)
             }
         }
-        if argv.Size() == 1 && unported("agents_agent_session:670", "in on string") {
+        if argv.Size() == 1 && strings.Contains(argv.At(0), " ") {
             argv = cells.TextsOf(["sh", "-c", argv.At(0)])
         }
         var cwd = prm.GetStringMember("cwd") if prm.HasMember("cwd") && prm.GetMember("cwd").GetNodeType() == jsondoc.NodeType.Value else self.Root()
         if self.Mode() == Mode.Autopilot && !self.InsideRoot(cwd) {
             cwd = self.Root()
         }
-        var env = unported("agents_agent_session:673", "function GLib.Environ.get")
+        var env = ProgramsVariables()
         if prm.HasMember("env") {
             const e = prm.GetArrayMember("env")
             var i u32 = 0
             while i < e.GetLength() {
                 const v = e.GetObjectElement(i)
-                env = unported("agents_agent_session:678", "function GLib.Environ.set_variable")
+                env = ProgramsWithVariable(env, v.GetStringMember("name"), v.GetStringMember("value"))
                 i = values.AddU32(i, 1)
             }
         }
@@ -1366,7 +1396,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
             }
             argv = self.Dsh().Wrap(argv, .Some(strings.Copy(cwd)), extra)
             cwd = values.HomeDirectory()
-            env = unported("agents_agent_session:696", "function GLib.Environ.get")
+            env = ProgramsVariables()
         }
         var failure Option<values.Fault> = .None
         while true {
@@ -1450,7 +1480,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
             return
         }
         const res = jsondoc.NewObject()
-        res.SetStringMember("output", strings.Copy(t.Output().Text()))
+        res.SetStringMember("output", values.ValidText(t.Output().Text()))
         res.SetBooleanMember("truncated", t.Truncated())
         if t.Done() {
             res.SetObjectMember("exitStatus", AgentSessionExitObject(t))
@@ -1468,13 +1498,13 @@ struct AgentSession implements cells.Handle<AgentSession> {
             reply.ResultObject(AgentSessionExitObject(t))
             return
         }
-        unported("agents_agent_session:772", "call GLib.Object.set_data on x")
+        reply.SetDeferred(true)
         t.Waiters().Add(reply.Clone())
     }
 
     fn TerminalOutput(self, id String) String {
         const t = values.ValueOr<AgentTerminal>(self.Terminals().Get(id), NoAgentTerminal())
-        return strings.Copy(t.Output().Text()) if !t.IsNull() else ""
+        return values.ValidText(t.Output().Text()) if !t.IsNull() else ""
     }
 }
 
@@ -1517,6 +1547,7 @@ fn agentSessionFields() agentSessionData {
         turnFinishedEvent = cells.NewSignal<String>()
         endedEvent = cells.NewSignal<String>()
         touchedEvent = cells.NewSignal<agentSessionTouched>()
+        noticeEvent = cells.NewSignal<String>()
     }
 }
 
@@ -1540,6 +1571,10 @@ fn NewAgentSession(agent AgentEntry, ws EditWindow, root String, mode Mode) Agen
         owner3.End(i18n.Tr("The agent stopped"))
     })
     made
+}
+
+fn AgentSessionSaysAuth(text String) bool {
+    return strings.Contains(text, "auth") || strings.Contains(text, "login") || strings.Contains(text, "api key")
 }
 
 fn AgentSessionTextOf(d EditorTab) String {

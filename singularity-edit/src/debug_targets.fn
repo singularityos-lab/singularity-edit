@@ -64,7 +64,7 @@ fn DebugTargetsResolve(tab EditorTab) Result<DebugTarget, values.Fault> {
 }
 
 fn DebugTargetsHas(program String) bool {
-    return DebugTargetsDsh().HasProgram(program) if !DebugTargetsDsh().IsNull() else !unported("dap_debug_targets:24", "function GLib.Environment.find_program_in_path").IsNone()
+    return DebugTargetsDsh().HasProgram(program) if !DebugTargetsDsh().IsNull() else !ProgramsFind(program).IsNone()
 }
 
 fn DebugTargetsResolveTarget(tab EditorTab) Result<DebugTarget, values.Fault> {
@@ -158,7 +158,7 @@ fn DebugTargetsNativeSingle(path String, compiler String, root String) Result<De
     if dot > 0 {
         stem = cells.Substring(stem, 0, dot)
     }
-    const output = values.JoinPath([DebugTargetsBuildDir(), stem + "-" + values.Hex(u64.From(unported("dap_debug_targets:106", "call through GLib.str_hash")), 8)])
+    const output = values.JoinPath([DebugTargetsBuildDir(), stem + "-" + values.Hex(u64.From(ProgramsNameHash(path)), 8)])
     const got = DebugTargetsNativeAdapter(output, root) else fault { return .Err(fault) }
     const t = got.Clone()
     t.SetLabel(values.BaseName(path))
@@ -201,22 +201,8 @@ fn DebugTargetsRust(path String, root String) Result<DebugTarget, values.Fault> 
 }
 
 fn DebugTargetsFreePort() u16 {
-    var failure Option<values.Fault> = .None
-    while true {
-        const socket = unported("dap_debug_targets:138", "new GLib.Socket (GLib.Socket)")
-        unported("dap_debug_targets:139", "call GLib.Socket.bind on GLib.Socket")
-        const addr = unported("dap_debug_targets:140", "cast from GLib.SocketAddress to GLib.InetSocketAddress")
-        const port = unported("dap_debug_targets:141", "call GLib.InetSocketAddress.get_port on GLib.InetSocketAddress")
-        unported("dap_debug_targets:142", "call GLib.Socket.close on GLib.Socket")
-        return port
-    }
-    match failure {
-        Some(e): {
-            return 38697
-        }
-        None: {}
-    }
-    panic("not reached")
+    const port = ProgramsFreePort()
+    return values.UshortOfI32(port) if port > 0 else 38697
 }
 
 fn DebugTargetsGo(path String, root String) Result<DebugTarget, values.Fault> {
@@ -234,7 +220,7 @@ fn DebugTargetsGo(path String, root String) Result<DebugTarget, values.Fault> {
     t.SetLaunch(jsondoc.NewObject())
     t.Launch().SetStringMember("mode", "debug")
     t.Launch().SetStringMember("program", values.DirectoryName(path))
-    t.Launch().SetStringMember("output", values.JoinPath([DebugTargetsBuildDir(), "go-" + values.Hex(u64.From(unported("dap_debug_targets:162", "call through GLib.str_hash")), 8)]))
+    t.Launch().SetStringMember("output", values.JoinPath([DebugTargetsBuildDir(), "go-" + values.Hex(u64.From(ProgramsNameHash(root)), 8)]))
     t.Launch().SetStringMember("cwd", root)
     return .Ok(t)
 }
@@ -332,7 +318,7 @@ fn DebugTargetsFromLaunchJson(tab EditorTab, lang String) Result<DebugTarget, va
         }
         t.SetLabel(c.GetStringMember("name") if c.HasMember("name") else t.Label())
         t.SetCwd(cells.OrEmpty(cwd))
-        return .Ok(t)
+        return .Ok(t.Clone())
     }
     return .Ok(NoDebugTarget())
 }

@@ -4,7 +4,6 @@ import sinty
 import sinty.cells
 import sinty.fibers
 import sinty.jsondoc
-import sinty.streams
 import sinty.values
 import sit
 import std.format
@@ -100,82 +99,6 @@ fn freshLspDiagnostic() LspDiagnostic {
 
 fn NewLspDiagnostic() LspDiagnostic {
     const made = freshLspDiagnostic()
-    made
-}
-
-struct lspProposalData {
-    label String
-    detail Option<String>
-    documentation Option<String>
-    insertText String
-    kind i32
-    filterText String
-}
-
-struct LspProposal implements cells.Handle<LspProposal> {
-    native Option<Unported_GtkSource_CompletionProposal>
-    cell cells.Cell<lspProposalData>
-
-    fn Clone(self) LspProposal { LspProposal { native = self.native cell = self.cell.Clone() } }
-
-    fn Same(self, other LspProposal) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
-
-    fn base(self) Unported_GtkSource_CompletionProposal { values.Must(self.native) }
-
-    fn Label(self) String { cells.Read(self.cell, fn(data lspProposalData) String { strings.Copy(data.label) }) }
-
-    fn SetLabel(self, value String) void { self.cell.Edit(fn(&data lspProposalData) void capture(value) { data.label = strings.Copy(value) }) }
-
-    fn Detail(self) Option<String> { cells.Read(self.cell, fn(data lspProposalData) Option<String> { cells.CopyOption(data.detail) }) }
-
-    fn SetDetail(self, value Option<String>) void { self.cell.Edit(fn(&data lspProposalData) void capture(value) { data.detail = cells.CopyOption(value) }) }
-
-    fn Documentation(self) Option<String> { cells.Read(self.cell, fn(data lspProposalData) Option<String> { cells.CopyOption(data.documentation) }) }
-
-    fn SetDocumentation(self, value Option<String>) void { self.cell.Edit(fn(&data lspProposalData) void capture(value) { data.documentation = cells.CopyOption(value) }) }
-
-    fn InsertText(self) String { cells.Read(self.cell, fn(data lspProposalData) String { strings.Copy(data.insertText) }) }
-
-    fn SetInsertText(self, value String) void { self.cell.Edit(fn(&data lspProposalData) void capture(value) { data.insertText = strings.Copy(value) }) }
-
-    fn Kind(self) i32 { cells.Read(self.cell, fn(data lspProposalData) i32 { data.kind }) }
-
-    fn SetKind(self, value i32) void { self.cell.Edit(fn(&data lspProposalData) void capture(value) { data.kind = value }) }
-
-    fn FilterText(self) String { cells.Read(self.cell, fn(data lspProposalData) String { strings.Copy(data.filterText) }) }
-
-    fn SetFilterText(self, value String) void { self.cell.Edit(fn(&data lspProposalData) void capture(value) { data.filterText = strings.Copy(value) }) }
-
-    fn GetTypedText(self) Option<String> {
-        return .Some(self.Label())
-    }
-}
-
-fn NoLspProposal() LspProposal { LspProposal { native = .None cell = cells.NullCell<lspProposalData>() } }
-
-fn lspProposalFields() lspProposalData {
-
-    lspProposalData {
-        label = ""
-        detail = .None
-        documentation = .None
-        insertText = ""
-        kind = 0
-        filterText = ""
-    }
-}
-
-fn freshLspProposal() LspProposal {
-    const base = unported("lsp_lsp_document.vala", "base widget GtkSource.CompletionProposal")
-    LspProposal { native = .Some(base) cell = cells.NewCell(lspProposalFields()) }
-}
-
-fn NewLspProposal() LspProposal {
-    const made = freshLspProposal()
     made
 }
 
@@ -305,21 +228,21 @@ struct LspDocument implements cells.Handle<LspDocument> {
             owner2.PullDiagnostics()
         })
         const owner3 = self.Clone()
-        self.SetChangedHandler(self.Tab().Buffer().OnChanged(fn() void capture($owner3) { discard owner3.ScheduleChange() }))
+        self.SetChangedHandler(KeepHandler(self.Tab().Buffer().OnChanged(fn() void capture($owner3) { discard owner3.ScheduleChange() })))
         self.InstallMarks()
         if self.Client().Supports("completionProvider") {
             self.SetCompletion(NewLspCompletion(self))
-            unported("lsp_lsp_document:70", "call GtkSource.Completion.add_provider on GtkSource.Completion")
+            self.Completion().Attach(self.Tab().View())
         }
         if self.Client().Supports("hoverProvider") {
             self.SetHover(NewLspHover(self))
-            unported("lsp_lsp_document:74", "call GtkSource.Hover.add_provider on GtkSource.Hover")
+            self.Hover().Attach(self.Tab().View())
         }
     }
 
     fn Detach(self) void {
         if self.ChangedHandler() != 0 {
-            unported("lsp_lsp_document:79", "call GLib.Object.disconnect on Sit.TextBuffer")
+            ShapeDropHandler(self.Tab().Buffer(), self.ChangedHandler())
         }
         if self.DiagHandler() != 0 {
             LspManagerGetDefault().DisconnectHandler(self.DiagHandler())
@@ -330,10 +253,10 @@ struct LspDocument implements cells.Handle<LspDocument> {
             discard sit.RemoveSource(self.ChangeId())
         }
         if !self.Completion().IsNull() {
-            unported("lsp_lsp_document:83", "call GtkSource.Completion.remove_provider on GtkSource.Completion")
+            self.Completion().Detach()
         }
         if !self.Hover().IsNull() {
-            unported("lsp_lsp_document:84", "call GtkSource.Hover.remove_provider on GtkSource.Hover")
+            self.Hover().Detach()
         }
         if self.Client().IsNull() return
         const prm = jsondoc.NewObject()
@@ -454,22 +377,19 @@ struct LspDocument implements cells.Handle<LspDocument> {
         self.SetMark("lsp-error", "edit-diagnostic-error", 30)
         self.SetMark("lsp-warning", "edit-diagnostic-warning", 20)
         self.SetMark("lsp-info", "edit-diagnostic-info", 10)
-        unported("lsp_lsp_document:193", "assignment to Sit.TextView.show_line_marks")
     }
 
     fn SetMark(self, category String, icon String, priority i32) void {
-        const a = unported("lsp_lsp_document:197", "new GtkSource.MarkAttributes (GtkSource.MarkAttributes)")
-        unported("lsp_lsp_document:198", "assignment to GtkSource.MarkAttributes.icon_name")
-        unported("lsp_lsp_document:199", "signal GtkSource.MarkAttributes.query_tooltip_text")
-        unported("lsp_lsp_document:200", "call Sit.TextView.set_mark_attributes on Sit.TextView")
+        const owner = self.Clone()
+        LineMarksDefine(self.Tab().View(), category, icon, priority, NewLineNote(fn(line i32) Option<String> capture($owner) {
+            owner.TooltipForLine(line)
+        }))
     }
 
-    fn TooltipForLine(self, mark Unported_GtkSource_Mark) Option<String> {
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtMark(self.Tab().Buffer(), mark)
+    fn TooltipForLine(self, line i32) Option<String> {
         const sb = cells.NewWriter()
         for d in self.Diagnostics().Items() {
-            if d.Line() != sit.TextIterLine(it) continue
+            if d.Line() != line continue
             if sb.Len() > 0 {
                 sb.AppendChar(10)
             }
@@ -510,7 +430,7 @@ struct LspDocument implements cells.Handle<LspDocument> {
             if !t.IsNone() {
                 sit.TextBufferRemoveTag(self.Tab().Buffer(), t, s, e)
             }
-            unported("lsp_lsp_document:238", "call Sit.TextBuffer.remove_source_marks on Sit.TextBuffer")
+            LineMarksRemove(self.Tab().Buffer(), name)
         }
     }
 
@@ -554,9 +474,7 @@ struct LspDocument implements cells.Handle<LspDocument> {
             }
             sit.TextBufferApplyTag(self.Tab().Buffer(), self.TagFor(d.Severity()), start, end)
             const category = "lsp-error" if d.Severity() == 1 else ("lsp-warning" if d.Severity() == 2 else "lsp-info")
-            const lineStart = start
-            lineStart = sit.TextIterSetLineOffset(lineStart, 0)
-            unported("lsp_lsp_document:276", "call Sit.TextBuffer.create_source_mark on Sit.TextBuffer")
+            LineMarksAdd(self.Tab().Buffer(), category, sit.TextIterLine(start))
             i = values.AddU32(i, 1)
         }
         self.EmitDiagnosticsChanged()
@@ -825,301 +743,4 @@ fn LspDocumentObjNode(o jsondoc.Object) jsondoc.Node {
     const n = jsondoc.NewNode(jsondoc.NodeType.Object)
     n.SetObject(o)
     return n
-}
-
-struct lspCompletionData {
-    doc weakLspDocument
-}
-
-struct LspCompletion implements cells.Handle<LspCompletion> {
-    native Option<Unported_GtkSource_CompletionProvider>
-    cell cells.Cell<lspCompletionData>
-
-    fn Clone(self) LspCompletion { LspCompletion { native = self.native cell = self.cell.Clone() } }
-
-    fn Same(self, other LspCompletion) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
-
-    fn base(self) Unported_GtkSource_CompletionProvider { values.Must(self.native) }
-
-    fn Doc(self) LspDocument { cells.Read(self.cell, fn(data lspCompletionData) LspDocument { data.doc.Get() }) }
-
-    fn SetDoc(self, value LspDocument) void { self.cell.Edit(fn(&data lspCompletionData) void capture(value) { data.doc = value.Weak() }) }
-
-    fn GetTitle(self) Option<String> {
-        return .Some(self.Doc().Client().Language()) if !self.Doc().Client().IsNull() else .None
-    }
-
-    fn IsTrigger(self, iter sit.TextIter, ch u32) bool {
-        return ch == 46 || ch == 58 || ch == 62 || ch == 40
-    }
-
-    fn PopulateAsync(self, context Unported_GtkSource_CompletionContext, cancellable streams.Cancellable) Result<sit.ListModel, values.Fault> {
-        const store = unported("lsp_lsp_document:460", "NewListStore takes only nothing")
-        if self.Doc().Client().IsNull() return .Ok(store)
-        var begin = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var end = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        unported("lsp_lsp_document:463", "call GtkSource.CompletionContext.get_bounds on GtkSource.CompletionContext")
-        self.Doc().FlushChange()
-        const got = self.Doc().Client().Request("textDocument/completion", LspDocumentObjNode(self.Doc().PositionParams(end))) else fault { return .Err(fault) }
-        const result = got.Clone()
-        if result.IsNull() || result.GetNodeType() == jsondoc.NodeType.Null return .Ok(store)
-        var items = jsondoc.NoArray()
-        if result.GetNodeType() == jsondoc.NodeType.Array {
-            items = result.GetArray()
-        } else {
-            items = result.GetObject().GetArrayMember("items")
-        }
-        const word = values.Down(unported("lsp_lsp_document:470", "call GtkSource.CompletionContext.get_word on GtkSource.CompletionContext"))
-        var i u32 = 0
-        while i < items.GetLength() && store.GetNItems() < 200 {
-            const o = items.GetObjectElement(i)
-            const p = NewLspProposal()
-            p.SetLabel(cells.Strip(o.GetStringMember("label")))
-            p.SetDetail(.Some(o.GetStringMember("detail")) if o.HasMember("detail") else .None)
-            p.SetKind(values.IntOfI64(o.GetIntMember("kind")) if o.HasMember("kind") else 0)
-            p.SetFilterText(o.GetStringMember("filterText") if o.HasMember("filterText") else p.Label())
-            p.SetInsertText(p.Label())
-            if o.HasMember("textEdit") {
-                p.SetInsertText(o.GetObjectMember("textEdit").GetStringMember("newText"))
-            } else {
-                if o.HasMember("insertText") {
-                    p.SetInsertText(o.GetStringMember("insertText"))
-                }
-            }
-            if o.HasMember("documentation") {
-                const docNode = o.GetMember("documentation")
-                p.SetDocumentation(.Some(docNode.GetObject().GetStringMember("value")) if docNode.GetNodeType() == jsondoc.NodeType.Object else docNode.GetString())
-            }
-            if word == "" || strings.StartsWith(values.Down(p.FilterText()), word) || strings.Contains(values.Down(p.FilterText()), word) {
-                store.Append(p.Clone())
-            }
-            i = values.AddU32(i, 1)
-        }
-        return .Ok(store)
-    }
-
-    fn Refilter(self, context Unported_GtkSource_CompletionContext, model sit.ListModel) void {
-        const word = values.Down(unported("lsp_lsp_document:493", "call GtkSource.CompletionContext.get_word on GtkSource.CompletionContext"))
-        const store = unported("lsp_lsp_document:494", "cast from GLib.ListModel to GLib.ListStore?")
-        if store.IsNone() return
-        for i in range(values.IntOfU32(values.Must(store).GetNItems()) - 1, 0 - 1, -1) {
-            const p = unported("lsp_lsp_document:497", "cast from #sit.ModelItem? to Singularity.Apps.LspProposal")
-            if word != "" && !strings.Contains(values.Down(p.FilterText()), word) {
-                values.Must(store).Remove(values.UintOfI32(i))
-            }
-        }
-    }
-
-    fn Display(self, context Unported_GtkSource_CompletionContext, proposal Unported_GtkSource_CompletionProposal, cell Unported_GtkSource_CompletionCell) void {
-        const p = unported("lsp_lsp_document:503", "cast from GtkSource.CompletionProposal to Singularity.Apps.LspProposal")
-        const subject = unported("lsp_lsp_document:504", "call GtkSource.CompletionCell.get_column on GtkSource.CompletionCell")
-        if subject == unported("lsp_lsp_document:505", "enum value GtkSource.CompletionColumn.ICON") {
-            unported("lsp_lsp_document:506", "call GtkSource.CompletionCell.set_icon_name on GtkSource.CompletionCell")
-        }
-        if subject == unported("lsp_lsp_document:508", "enum value GtkSource.CompletionColumn.TYPED_TEXT") {
-            unported("lsp_lsp_document:509", "call GtkSource.CompletionCell.set_text on GtkSource.CompletionCell")
-        }
-        if subject == unported("lsp_lsp_document:511", "enum value GtkSource.CompletionColumn.AFTER") {
-            unported("lsp_lsp_document:512", "call GtkSource.CompletionCell.set_text on GtkSource.CompletionCell")
-        }
-        if subject == unported("lsp_lsp_document:514", "enum value GtkSource.CompletionColumn.DETAILS") {
-            unported("lsp_lsp_document:515", "call GtkSource.CompletionCell.set_text on GtkSource.CompletionCell")
-        }
-        if subject != unported("lsp_lsp_document:505", "enum value GtkSource.CompletionColumn.ICON") && subject != unported("lsp_lsp_document:508", "enum value GtkSource.CompletionColumn.TYPED_TEXT") && subject != unported("lsp_lsp_document:511", "enum value GtkSource.CompletionColumn.AFTER") && subject != unported("lsp_lsp_document:514", "enum value GtkSource.CompletionColumn.DETAILS") {
-            unported("lsp_lsp_document:518", "call GtkSource.CompletionCell.set_text on GtkSource.CompletionCell")
-        }
-    }
-
-    fn Activate(self, context Unported_GtkSource_CompletionContext, proposal Unported_GtkSource_CompletionProposal) void {
-        const p = unported("lsp_lsp_document:524", "cast from GtkSource.CompletionProposal to Singularity.Apps.LspProposal")
-        var begin = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var end = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        unported("lsp_lsp_document:526", "call GtkSource.CompletionContext.get_bounds on GtkSource.CompletionContext")
-        const buffer = unported("lsp_lsp_document:527", "call GtkSource.CompletionContext.get_buffer on GtkSource.CompletionContext")
-        values.Must(buffer).BeginUserAction()
-        const offset = sit.TextIterOffset(begin)
-        sit.TextBufferDeleteRange(values.Must(buffer), begin, end)
-        begin = sit.TextBufferIterAtOffset(values.Must(buffer), offset)
-        end = sit.TextBufferIterAtOffset(values.Must(buffer), offset)
-        const added = p.InsertText()
-        const offset2 = begin.GetOffset()
-        sit.TextBufferInsertAt(values.Must(buffer), begin, added)
-        begin = sit.TextBufferIterAtOffset(values.Must(buffer), offset2 + cells.CharCount(added))
-        values.Must(buffer).EndUserAction()
-    }
-}
-
-fn NoLspCompletion() LspCompletion { LspCompletion { native = .None cell = cells.NullCell<lspCompletionData>() } }
-
-fn lspCompletionFields() lspCompletionData {
-
-    lspCompletionData {
-        doc = NoLspDocument().Weak()
-    }
-}
-
-fn freshLspCompletion() LspCompletion {
-    const base = unported("lsp_lsp_document.vala", "base widget GtkSource.CompletionProvider")
-    LspCompletion { native = .Some(base) cell = cells.NewCell(lspCompletionFields()) }
-}
-
-fn NewLspCompletion(doc LspDocument) LspCompletion {
-    const made = freshLspCompletion()
-    made.SetDoc(doc.Clone())
-    made
-}
-
-fn LspCompletionKindIcon(kind i32) String {
-    if kind == 2 || kind == 3 || kind == 4 return "lang-function-symbolic"
-    if kind == 5 || kind == 10 return "lang-variable-symbolic"
-    if kind == 6 return "lang-variable-symbolic"
-    if kind == 7 || kind == 8 || kind == 22 return "lang-class-symbolic"
-    if kind == 9 return "lang-namespace-symbolic"
-    if kind == 13 || kind == 20 return "lang-enum-symbolic"
-    if kind == 14 return "lang-define-symbolic"
-    if kind == 21 return "lang-define-symbolic"
-    return "text-x-generic-symbolic"
-}
-
-struct lspHoverData {
-    doc weakLspDocument
-}
-
-struct LspHover implements cells.Handle<LspHover> {
-    native Option<Unported_GtkSource_HoverProvider>
-    cell cells.Cell<lspHoverData>
-
-    fn Clone(self) LspHover { LspHover { native = self.native cell = self.cell.Clone() } }
-
-    fn Same(self, other LspHover) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
-
-    fn base(self) Unported_GtkSource_HoverProvider { values.Must(self.native) }
-
-    fn Doc(self) LspDocument { cells.Read(self.cell, fn(data lspHoverData) LspDocument { data.doc.Get() }) }
-
-    fn SetDoc(self, value LspDocument) void { self.cell.Edit(fn(&data lspHoverData) void capture(value) { data.doc = value.Weak() }) }
-
-    fn Populate(self, context Unported_GtkSource_HoverContext, display Unported_GtkSource_HoverDisplay) Result<bool, values.Fault> {
-        return .Ok(false)
-    }
-
-    fn PopulateAsync(self, context Unported_GtkSource_HoverContext, display Unported_GtkSource_HoverDisplay, cancellable streams.Cancellable) Result<bool, values.Fault> {
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        if !unported("lsp_lsp_document:562", "call GtkSource.HoverContext.get_iter on GtkSource.HoverContext") return .Ok(false)
-        const box = sit.NewBox(sit.Orientation.Vertical, 6)
-        box.SetMarginStart(8)
-        box.SetMarginEnd(8)
-        box.SetMarginTop(6)
-        box.SetMarginBottom(6)
-        var any = false
-        for d in self.Doc().Diagnostics().Items() {
-            if d.Line() != sit.TextIterLine(it) continue
-            const row = sit.NewBox(sit.Orientation.Horizontal, 8)
-            const icon = sit.NewImageFromIconName("edit-diagnostic-error" if d.Severity() == 1 else ("edit-diagnostic-warning" if d.Severity() == 2 else "edit-diagnostic-info"))
-            icon.SetValign(sit.Align.Start)
-            icon.SetMarginTop(2)
-            row.Append(icon)
-            const text = sit.NewBox(sit.Orientation.Vertical, 2)
-            const l = sit.NewLabel(d.Message())
-            l.SetWrap(true)
-            l.SetXalign(0)
-            l.SetMaxWidthChars(72)
-            text.Append(l)
-            const src = sit.NewLabel(d.Source() + (" " + d.Code() if d.Code() != "" else ""))
-            src.AddCssClass("dim-label")
-            src.AddCssClass("caption")
-            src.SetXalign(0)
-            text.Append(src)
-            row.Append(text)
-            box.Append(row)
-            any = true
-        }
-        if !self.Doc().Client().IsNull() && self.Doc().Client().Supports("hoverProvider") {
-            var failure Option<values.Fault> = .None
-            while true {
-                const got = self.Doc().Client().Request("textDocument/hover", LspDocumentObjNode(self.Doc().PositionParams(it))) else fault {
-                    failure = .Some(fault)
-                    break
-                }
-                const result = got.Clone()
-                const text = LspHoverHoverText(result)
-                if !text.IsNone() && cells.Strip(cells.OrEmpty(text)) != "" {
-                    if any {
-                        box.Append(sit.NewSeparator(sit.Orientation.Horizontal))
-                    }
-                    const l = sit.NewLabel(cells.Strip(cells.OrEmpty(text)))
-                    l.SetWrap(true)
-                    l.SetXalign(0)
-                    l.SetMaxWidthChars(80)
-                    l.AddCssClass("monospace")
-                    box.Append(l)
-                    any = true
-                }
-                break
-            }
-        }
-        if any {
-            unported("lsp_lsp_document:608", "call GtkSource.HoverDisplay.append on GtkSource.HoverDisplay")
-        }
-        return .Ok(any)
-    }
-}
-
-fn NoLspHover() LspHover { LspHover { native = .None cell = cells.NullCell<lspHoverData>() } }
-
-fn lspHoverFields() lspHoverData {
-
-    lspHoverData {
-        doc = NoLspDocument().Weak()
-    }
-}
-
-fn freshLspHover() LspHover {
-    const base = unported("lsp_lsp_document.vala", "base widget GtkSource.HoverProvider")
-    LspHover { native = .Some(base) cell = cells.NewCell(lspHoverFields()) }
-}
-
-fn NewLspHover(doc LspDocument) LspHover {
-    const made = freshLspHover()
-    made.SetDoc(doc.Clone())
-    made
-}
-
-fn LspHoverHoverText(result jsondoc.Node) Option<String> {
-    if result.IsNull() || result.GetNodeType() != jsondoc.NodeType.Object return .None
-    const contents = result.GetObject().GetMember("contents")
-    if contents.IsNull() return .None
-    if contents.GetNodeType() == jsondoc.NodeType.Value return .Some(LspHoverStripFences(cells.OrEmpty(contents.GetString())))
-    if contents.GetNodeType() == jsondoc.NodeType.Object return .Some(LspHoverStripFences(contents.GetObject().GetStringMember("value")))
-    const sb = cells.NewWriter()
-    const arr = contents.GetArray()
-    var i u32 = 0
-    while i < arr.GetLength() {
-        const n = arr.GetElement(i)
-        if sb.Len() > 0 {
-            sb.Append("\n\n")
-        }
-        sb.Append(cells.OrEmpty(.Some(n.GetObject().GetStringMember("value")) if n.GetNodeType() == jsondoc.NodeType.Object else n.GetString()))
-        i = values.AddU32(i, 1)
-    }
-    return .Some(LspHoverStripFences(sb.Text()))
-}
-
-fn LspHoverStripFences(s String) String {
-    const out = cells.NewWriter()
-    for line in cells.Split(s, "\n", 0).Items() {
-        if strings.StartsWith(line, "```") continue
-        if cells.Strip(line) == "---" continue
-        out.Append(line)
-        out.AppendChar(10)
-    }
-    return out.Text()
 }

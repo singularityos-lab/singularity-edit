@@ -1,0 +1,166 @@
+package main
+
+import sinty.cells
+import sinty.collections as col
+import sinty.jsondoc
+import sinty.services
+import sit
+import std.text as strings
+
+struct sharedTextData {
+    model services.CollabText
+}
+
+/// A text several people type in at once.
+struct SharedText implements cells.Handle<SharedText> {
+    cell cells.Cell<sharedTextData>
+
+    fn Clone(self) SharedText { SharedText { cell = self.cell.Clone() } }
+
+    fn Same(self, other SharedText) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn model(self) services.CollabText { cells.Read(self.cell, fn(data sharedTextData) services.CollabText { data.model.Clone() }) }
+
+    fn Load(self, snapshot String) void { self.model().Shared.Load(snapshot) }
+
+    fn Text(self) String { self.model().Content() }
+
+    /// Tells the others about the person here.
+    fn SetPresence(self, state jsondoc.Object) void {
+        self.model().Shared.SetPresence(jsondoc.ToString(jsondoc.ObjectNode(state), false))
+    }
+
+    fn OnPresence(self, run PresenceTaken) void {
+        const held = run.Clone()
+        discard self.model().Shared.ConnectPresence(fn(event services.CollabPresence) void capture($held) {
+            const state = SharedTextDecode(event.State)
+            if !state.IsNull() { held.Call(event.Author, state) }
+        })
+    }
+}
+
+fn NoSharedText() SharedText { SharedText { cell = cells.NullCell<sharedTextData>() } }
+
+fn NewSharedText(content String) SharedText {
+    SharedText { cell = cells.NewCell<sharedTextData>(sharedTextData { model = services.NewCollabText(content) }) }
+}
+
+/// Reads a JSON object, or the null object when the text holds anything else.
+fn SharedTextDecode(payload String) jsondoc.Object {
+    const node = jsondoc.FromText(payload) else { return jsondoc.NoObject() }
+    if node.IsNull() return jsondoc.NoObject()
+    match node.GetNodeType() {
+        Object: node.GetObject()
+        _: jsondoc.NoObject()
+    }
+}
+
+struct sharedSessionData {
+    session services.CollabSession
+}
+
+/// A text shared live with other people.
+struct SharedSession implements cells.Handle<SharedSession> {
+    cell cells.Cell<sharedSessionData>
+
+    fn Clone(self) SharedSession { SharedSession { cell = self.cell.Clone() } }
+
+    fn Same(self, other SharedSession) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn session(self) services.CollabSession {
+        cells.Read(self.cell, fn(data sharedSessionData) services.CollabSession { data.session.Clone() })
+    }
+
+    fn Hosting(self) bool { self.session().Hosting() }
+
+    fn People(self) cells.List<String> {
+        const people = cells.Texts()
+        const known = self.session().People()
+        for index in range(0, known.Len(), 1) { people.Add(col.TextAt(known, index)) }
+        people
+    }
+
+    fn PickAndShare(self, anchor sit.WidgetRef, run PersonTaken) void {
+        const held = run.Clone()
+        self.session().PickAndShare(anchor, fn(person services.CollabPerson) void capture($held) { held.Call(person.Name) })
+    }
+
+    fn Stop(self) void { self.session().Stop(fn() void {}) }
+
+    fn Join(self, id String, from String) void { self.session().Join(id, from) }
+
+    fn OnJoined(self, run PersonTaken) void {
+        const held = run.Clone()
+        discard self.session().ConnectPersonJoined(fn(name String) void capture($held) { held.Call(name) })
+    }
+
+    fn OnLeft(self, run PersonTaken) void {
+        const held = run.Clone()
+        discard self.session().ConnectPersonLeft(fn(name String) void capture($held) { held.Call(name) })
+    }
+
+    fn OnClosed(self, run Plain) void {
+        const held = run.Clone()
+        discard self.session().ConnectClosed(fn() void capture($held) { held.Call() })
+    }
+}
+
+fn NoSharedSession() SharedSession { SharedSession { cell = cells.NullCell<sharedSessionData>() } }
+
+/// A session for a shared text.
+fn NewSharedSession(kind String, title String, content SharedText) SharedSession {
+    SharedSession {
+        cell = cells.NewCell<sharedSessionData>(sharedSessionData {
+            session = services.NewCollabSession(kind, title, content.model().Shared.Clone())
+        })
+    }
+}
+
+/// Tells whether there is anyone to share with.
+fn SharedSessionAvailable() bool { services.CollabClientDefault().Available() }
+
+struct sharedBindingData {
+    binding services.CollabTextBinding
+
+    fn drop(&self) void { self.binding.Release() }
+}
+
+/// Keeps a shared text and the text of the app the same.
+struct SharedBinding implements cells.Handle<SharedBinding> {
+    cell cells.Cell<sharedBindingData>
+
+    fn Clone(self) SharedBinding { SharedBinding { cell = self.cell.Clone() } }
+
+    fn Same(self, other SharedBinding) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn LocalChanged(self) void {
+        const binding = cells.Read(self.cell, fn(data sharedBindingData) services.CollabTextBinding { data.binding.Clone() })
+        binding.LocalChanged()
+    }
+}
+
+fn NoSharedBinding() SharedBinding { SharedBinding { cell = cells.NullCell<sharedBindingData>() } }
+
+/// Binds a shared text to the calls that read and write the text of the app.
+fn NewSharedBinding(content SharedText, give TextGiver, apply TextTaken) SharedBinding {
+    const reads = give.Clone()
+    const writes = apply.Clone()
+    const binding = services.NewCollabTextBinding(content.model(), fn() String capture($reads) { reads.Call() }, fn(value String, _author String) void capture($writes) {
+        writes.Call(value)
+    })
+    SharedBinding { cell = cells.NewCell<sharedBindingData>(sharedBindingData { binding = binding }) }
+}
+
+/// Finds the one replacement that turns a text into another, in characters.
+fn SharedBindingDiff(before String, after String, &start i32, &removed i32, &inserted String) void {
+    const difference = services.CollabDiff(before, after)
+    start = difference.Start
+    removed = difference.Removed
+    inserted = strings.Copy(difference.Inserted)
+}

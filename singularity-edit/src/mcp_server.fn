@@ -4,7 +4,6 @@ import sinty
 import sinty.cells
 import sinty.jsondoc
 import sinty.platform
-import sinty.streams
 import sinty.values
 import sit
 import std.format
@@ -12,7 +11,7 @@ import std.text as strings
 
 struct mcpServerData {
     workspace weakEditWindow
-    serviceValue streams.SocketListener
+    serviceValue LineServer
     socketPath String
     dshSocketPath String
 }
@@ -32,9 +31,9 @@ struct McpServer implements cells.Handle<McpServer> {
 
     fn SetWorkspace(self, value EditWindow) void { self.cell.Edit(fn(&data mcpServerData) void capture(value) { data.workspace = value.Weak() }) }
 
-    fn Service(self) streams.SocketListener { cells.Read(self.cell, fn(data mcpServerData) streams.SocketListener { data.serviceValue.Clone() }) }
+    fn Service(self) LineServer { cells.Read(self.cell, fn(data mcpServerData) LineServer { data.serviceValue.Clone() }) }
 
-    fn SetService(self, value streams.SocketListener) void { self.cell.Edit(fn(&data mcpServerData) void capture(value) { data.serviceValue = value.Clone() }) }
+    fn SetService(self, value LineServer) void { self.cell.Edit(fn(&data mcpServerData) void capture(value) { data.serviceValue = value.Clone() }) }
 
     fn SocketPath(self) String { cells.Read(self.cell, fn(data mcpServerData) String { strings.Copy(data.socketPath) }) }
 
@@ -45,7 +44,6 @@ struct McpServer implements cells.Handle<McpServer> {
     fn SetDshSocketPath(self, value String) void { self.cell.Edit(fn(&data mcpServerData) void capture(value) { data.dshSocketPath = strings.Copy(value) }) }
 
     fn Stop(self) void {
-        self.Service().Stop()
         self.Service().Stop()
         if self.SocketPath() != "" {
             discard values.RemoveFile(self.SocketPath())
@@ -70,52 +68,41 @@ struct McpServer implements cells.Handle<McpServer> {
         return o
     }
 
-    fn Serve(self, conn streams.IOStream) void {
-        const input = conn.Input().Clone()
-        input.SetNewlineType(streams.Newline.Lf)
+    fn AnswerLine(self, line String) Option<String> {
         var failure Option<values.Fault> = .None
         while true {
-            while true {
-                var len u64 = 0
-                const got = input.ReadLine(streams.NoCancellable()) else fault {
-                    failure = .Some(fault)
-                    break
-                }
-                const line = cells.CopyOption(got)
-                if line.IsNone() break
-                if cells.Strip(cells.OrEmpty(line)) == "" continue
-                const parser = jsondoc.NewParser()
-                const got2 = parser.LoadFromData(cells.OrEmpty(line)) else fault {
-                    failure = .Some(fault)
-                    break
-                }
-                const msg = parser.GetRoot().GetObject()
-                if !msg.HasMember("id") || !msg.HasMember("method") continue
-                const reply = jsondoc.NewObject()
-                reply.SetStringMember("jsonrpc", "2.0")
-                reply.SetMember("id", msg.GetMember("id").Clone())
-                const prm = msg.GetObjectMember("params") if msg.HasMember("params") else jsondoc.NewObject()
-                const result = self.Handle(msg.GetStringMember("method"), prm)
-                if !result.IsNull() {
-                    reply.SetObjectMember("result", result)
-                } else {
-                    const err = jsondoc.NewObject()
-                    err.SetIntMember("code", -32601)
-                    err.SetStringMember("message", "method not found")
-                    reply.SetObjectMember("error", err)
-                }
-                const node = jsondoc.NewNode(jsondoc.NodeType.Object)
-                node.SetObject(reply)
-                const text = jsondoc.ToString(node, false) + "\n"
-                var count i64 = 0
-                const got3 = conn.Output().WriteAll(values.OctetsOfText(text), &count, streams.NoCancellable()) else fault {
-                    failure = .Some(fault)
-                    break
-                }
+            if cells.Strip(line) == "" return .None
+            const parser = jsondoc.NewParser()
+            const got = parser.LoadFromData(line) else fault {
+                failure = .Some(fault)
+                break
             }
-            if !failure.IsNone() break
-            break
+            const msg = parser.GetRoot().GetObject()
+            if !msg.HasMember("id") || !msg.HasMember("method") return .None
+            const reply = jsondoc.NewObject()
+            reply.SetStringMember("jsonrpc", "2.0")
+            reply.SetMember("id", msg.GetMember("id").Clone())
+            const prm = msg.GetObjectMember("params") if msg.HasMember("params") else jsondoc.NewObject()
+            const result = self.Handle(msg.GetStringMember("method"), prm)
+            if !result.IsNull() {
+                reply.SetObjectMember("result", result)
+            } else {
+                const err = jsondoc.NewObject()
+                err.SetIntMember("code", -32601)
+                err.SetStringMember("message", "method not found")
+                reply.SetObjectMember("error", err)
+            }
+            const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+            node.SetObject(reply)
+            return .Some(jsondoc.ToString(node, false) + "\n")
         }
+        match failure {
+            Some(e): {
+                return .None
+            }
+            None: {}
+        }
+        panic("not reached")
     }
 
     fn Handle(self, method String, prm jsondoc.Object) jsondoc.Object {
@@ -211,7 +198,7 @@ fn mcpServerFields() mcpServerData {
 
     mcpServerData {
         workspace = NoEditWindow().Weak()
-        serviceValue = unported("agents_mcp_server:8", "new GLib.SocketService (GLib.SocketService)")
+        serviceValue = NoLineServer()
         socketPath = ""
         dshSocketPath = ""
     }
@@ -225,62 +212,35 @@ fn freshMcpServer() McpServer {
 fn NewMcpServer(ws EditWindow) McpServer {
     const made = freshMcpServer()
     made.SetWorkspace(ws.Clone())
-    const dir = unported("agents_mcp_server:14", "function GLib.Environment.get_user_runtime_dir")
-    made.SetSocketPath(values.JoinPath([strings.Copy(dir), "singularity-edit-mcp-" + format.I32(unported("agents_mcp_server:15", "cast from Posix.pid_t to int")) + "-" + format.U32(values.RandomUint()) + ".sock"]))
-    unported("agents_mcp_server:16", "signal GLib.SocketService.incoming")
-    var failure Option<values.Fault> = .None
-    while true {
-        var effective = streams.NoAddress()
-        unported("agents_mcp_server:22", "call GLib.SocketListener.add_address on GLib.SocketService")
-        break
-    }
-    match failure {
-        Some(e): {
-            made.SetSocketPath("")
-        }
-        None: {}
+    const dir = ProgramsRuntimeFolder()
+    made.SetSocketPath(values.JoinPath([strings.Copy(dir), "singularity-edit-mcp-" + format.I32(ProgramsProcessId()) + "-" + format.U32(values.RandomUint()) + ".sock"]))
+    const owner = made.Clone()
+    made.SetService(NewLineServer(NewLineAnswer(fn(line String) Option<String> capture($owner) {
+        owner.AnswerLine(line)
+    })))
+    if !made.Service().Listen(made.SocketPath()) {
+        made.SetSocketPath("")
     }
     const dsh = DshGetDefault()
     if !dsh.IsNull() {
         const cache = values.JoinPath([dsh.HostRoot(), ".cache", "singularity-edit"])
-        const path = values.JoinPath([strings.Copy(cache), "mcp-" + format.I32(unported("agents_mcp_server:29", "cast from Posix.pid_t to int")) + ".sock"])
-        var failure2 Option<values.Fault> = .None
-        while true {
-            discard values.MakeDirectories(cache)
-            discard values.RemoveFile(path)
-            var effective = streams.NoAddress()
-            unported("agents_mcp_server:34", "call GLib.SocketListener.add_address on GLib.SocketService")
+        const path = values.JoinPath([strings.Copy(cache), "mcp-" + format.I32(ProgramsProcessId()) + ".sock"])
+        discard values.MakeDirectories(cache)
+        discard values.RemoveFile(path)
+        if made.Service().Listen(path) {
             made.SetDshSocketPath(strings.Copy(path))
-            break
-        }
-        match failure2 {
-            Some(e): {
-                made.SetDshSocketPath("")
-            }
-            None: {}
         }
     }
-    unported("agents_mcp_server:40", "call GLib.SocketService.start on GLib.SocketService")
     made
 }
 
 fn McpServerBridgePath() Option<String> {
-    var failure Option<values.Fault> = .None
-    while true {
-        const exe = readLink("/proc/self/exe")
-        const c = values.JoinPath([values.DirectoryName(values.DirectoryName(exe)), "libexec", "singularity-edit-mcp"])
+    const exe = ProgramsLinkTarget("/proc/self/exe")
+    if !exe.IsNone() {
+        const c = values.JoinPath([values.DirectoryName(values.DirectoryName(cells.OrEmpty(exe))), "libexec", "singularity-edit-mcp"])
         if values.IsExecutable(c) return .Some(strings.Copy(c))
-        break
     }
-    match failure {
-        Some(raised): {
-            if raised.Matches("GLib.FileError") {
-            } else {
-            }
-        }
-        None: {}
-    }
-    return unported("agents_mcp_server:57", "function GLib.Environment.find_program_in_path")
+    return ProgramsFind("singularity-edit-mcp")
 }
 
 fn McpServerTool(name String, description String, properties jsondoc.Object, required cells.List<String>) jsondoc.Object {
