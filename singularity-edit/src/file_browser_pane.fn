@@ -3,10 +3,12 @@ package main
 import sinty.cells
 import sinty.fibers
 import sinty.i18n
+import sinty.numeric
 import sinty.platform
 import sinty.streams
 import sinty.values
 import sit
+import std.format
 import std.text as strings
 
 struct entryData {
@@ -335,12 +337,11 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
         var entries = cells.NullList<Entry>()
         var failure Option<values.Fault> = .None
         while true {
-            entries = cells.Handles<Entry>()
-            const done = FileBrowserPaneScanDir(root, 0, openDirs, entries, c) else fault {
+            const found = scanInWorker(root, openDirs, c) else fault {
                 failure = .Some(fault)
                 break
             }
-            discard done
+            entries = found.Clone()
             break
         }
         match failure {
@@ -432,12 +433,11 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
         var entries = cells.NullList<Entry>()
         var failure Option<values.Fault> = .None
         while true {
-            entries = cells.Handles<Entry>()
-            const done = FileBrowserPaneScanDir(dir, 0, NoNames(), entries, c) else fault {
+            const found = scanInWorker(dir, NewNames(), c) else fault {
                 failure = .Some(fault)
                 break
             }
-            discard done
+            entries = found.Clone()
             break
         }
         match failure {
@@ -701,4 +701,66 @@ fn FileBrowserPaneScanDir(dir platform.File, depth i32, openDirs Names, outEntri
         outEntries.Add(e.Clone())
     }
     .Ok(true)
+}
+
+/// Lists a folder and the open folders below it without holding up the window.
+fn scanInWorker(dir platform.File, openDirs Names, c streams.Cancellable) Result<cells.List<Entry>, values.Fault> {
+    const place = dir.GetPath() else {
+        const entries = cells.Handles<Entry>()
+        const done = FileBrowserPaneScanDir(dir, 0, openDirs, entries, c) else fault { return .Err(fault) }
+        discard done
+        return .Ok(entries)
+    }
+    const open = cells.Join("//", openDirs.List())
+    const packed = fibers.InWorker<Result<String, String>>(fn() Result<String, String> capture($place, $open) {
+        const names = NewNames()
+        for path in cells.Split(open, "//", 0).Items() { names.Add(path) }
+        const entries = cells.Handles<Entry>()
+        const done = FileBrowserPaneScanDir(platform.FileForPath(place), 0, names, entries, streams.NoCancellable()) else fault {
+            return .Err(strings.Copy(fault.Message))
+        }
+        discard done
+        .Ok(packEntries(entries))
+    })
+    match packed {
+        Ok(listing): .Ok(unpackEntries(cells.OrEmpty(dir.GetPath()), listing))
+        Err(message): .Err(values.NewFault("GLib.IOError.FAILED", message))
+    }
+}
+
+/// Writes entries as depth, kind and name; a slash ends each field because no name can hold one.
+fn packEntries(entries cells.List<Entry>) String {
+    const listing = cells.NewWriter()
+    for entry in entries.Items() {
+        listing.Append(format.I32(entry.Depth()))
+        listing.Append(if entry.Open() { "/open/" } else { if entry.IsDir() { "/folder/" } else { "/file/" } })
+        listing.Append(entry.Name())
+        listing.Append("/")
+    }
+    listing.Text()
+}
+
+fn unpackEntries(folder String, listing String) cells.List<Entry> {
+    const entries = cells.Handles<Entry>()
+    const fields = cells.Split(listing, "/", 0)
+    const parents = cells.Texts()
+    parents.Add(strings.Copy(folder))
+    var at = 0
+    while at + 2 < fields.Size() {
+        const depth = numeric.ParseInt(fields.At(at))
+        const kind = fields.At(at + 1)
+        const name = fields.At(at + 2)
+        at += 3
+        while parents.Size() > depth + 1 { discard parents.RemoveAt(parents.Size() - 1) }
+        const entry = NewEntry()
+        const path = values.JoinPath([parents.At(depth), strings.Copy(name)])
+        entry.SetFile(platform.FileForPath(path))
+        entry.SetName(name)
+        entry.SetIsDir(kind != "file")
+        entry.SetDepth(depth)
+        entry.SetOpen(kind == "open")
+        entries.Add(entry.Clone())
+        if kind == "open" { parents.Add($path) }
+    }
+    entries
 }
