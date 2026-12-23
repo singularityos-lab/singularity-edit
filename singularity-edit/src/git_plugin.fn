@@ -215,6 +215,7 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
         self.Workspace().GetWorkbench().UnregisterCommand(self.OpenCmd())
         for gKey in self.Docs().Keys().Items() {
             const g = values.ValueOr<GitDocument>(self.Docs().Get(gKey), NoGitDocument())
+            gKey.DisconnectHandler(g.SavedId())
             g.Detach()
         }
         self.Docs().Clear()
@@ -719,7 +720,7 @@ struct GitDocument implements cells.Handle<GitDocument> {
     }
 
     fn Update(self) void {
-        if self.Head().IsNone() return
+        if self.Head().IsNone() || self.Doc().IsNull() return
         const buffer = self.Doc().GetBuffer()
         var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))

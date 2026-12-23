@@ -713,6 +713,11 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
             return
         }
         const markup = AgentMarkdownToPango(text)
+        if !agentMarkupReads(markup) {
+            l.SetUseMarkup(false)
+            l.SetLabel(text)
+            return
+        }
         l.SetMarkup(markup)
     }
 
@@ -1478,4 +1483,11 @@ fn Avatar(a AgentEntry, small bool) sit.WidgetRef {
     const pText = "label { background-color: " + AgentColor(a.IdValue()) + "; }"
     ShapePaint(l.AsWidget(), pText)
     return l.AsWidget()
+}
+
+/// Tells whether the label can show the marked up text.
+fn agentMarkupReads(markup String) bool {
+    const links = platform.NewRegex("</?a( [^>]*)?>", 0) else { return false }
+    const plain = links.ReplaceLiteral(markup, 0, "") else { return false }
+    sit.ParseMarkup(plain, false).Error == 0
 }
