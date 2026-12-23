@@ -564,7 +564,6 @@ fn AgentCatalogReadCache() Option<String> {
             break
         }
         text = .Some(got.Text())
-        if !true return .None
         break
     }
     match failure {

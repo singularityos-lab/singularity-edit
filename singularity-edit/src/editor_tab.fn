@@ -39,6 +39,9 @@ struct editorTabData {
     pendingLine i32
     pendingColumn i32
     foldShortcutsInstalled bool
+    settingsHandler u64
+    saving bool
+    closing bool
     viewValue Option<sit.TextView>
     buffer Option<sit.TextBuffer>
     file platform.File
@@ -126,6 +129,18 @@ struct EditorTab implements cells.Handle<EditorTab> {
     fn CloseConfirmBar(self) Option<sit.WidgetRef> { cells.Read(self.cell, fn(data editorTabData) Option<sit.WidgetRef> { data.closeConfirmBar }) }
 
     fn SetCloseConfirmBar(self, value Option<sit.WidgetRef>) void { self.cell.Edit(fn(&data editorTabData) void capture(value) { data.closeConfirmBar = value }) }
+
+    fn SettingsHandler(self) u64 { cells.Read(self.cell, fn(data editorTabData) u64 { data.settingsHandler }) }
+
+    fn SetSettingsHandler(self, value u64) void { self.cell.Edit(fn(&data editorTabData) void capture(value) { data.settingsHandler = value }) }
+
+    fn Saving(self) bool { cells.Read(self.cell, fn(data editorTabData) bool { data.saving }) }
+
+    fn SetSaving(self, value bool) void { self.cell.Edit(fn(&data editorTabData) void capture(value) { data.saving = value }) }
+
+    fn Closing(self) bool { cells.Read(self.cell, fn(data editorTabData) bool { data.closing }) }
+
+    fn SetClosing(self, value bool) void { self.cell.Edit(fn(&data editorTabData) void capture(value) { data.closing = value }) }
 
     fn LoadingKept(self) bool { cells.Read(self.cell, fn(data editorTabData) bool { data.loading }) }
 
@@ -337,14 +352,14 @@ struct EditorTab implements cells.Handle<EditorTab> {
         self.UpdateFont()
         self.UpdateWhitespace()
         const owner = self.Clone()
-        discard self.Settings().OnChanged("", fn(value1 String) void capture($owner) { discard owner.OnSettingsChanged(value1) })
+        self.SetSettingsHandler(self.Settings().OnChanged("", fn(value1 String) void capture($owner) { discard owner.OnSettingsChanged(value1) }))
     }
 
     fn ApplyViewSettings(self) void {
         sinty.SourceViewFrom(self.View()).SetShowLineNumbers(self.Settings().GetBoolean("show-line-numbers"))
         sinty.SourceViewFrom(self.View()).SetHighlightCurrentLine(self.Settings().GetBoolean("highlight-current-line"))
-        SourceTextRightMargin(self.View(), self.Settings().GetBoolean("show-right-margin"), values.IntOfU32(self.Settings().GetUint("right-margin-position")))
-        sinty.SourceViewFrom(self.View()).SetTabWidth(values.IntOfU32(self.Settings().GetUint("tab-width")))
+        SourceTextRightMargin(self.View(), self.Settings().GetBoolean("show-right-margin"), self.Settings().GetInt("right-margin-position"))
+        sinty.SourceViewFrom(self.View()).SetTabWidth(self.Settings().GetInt("tab-width"))
         sinty.SourceViewFrom(self.View()).SetInsertSpaces(self.Settings().GetBoolean("use-spaces"))
     }
 
@@ -685,6 +700,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
         }
         if !self.Lsp().IsNull() && !self.Settings().IsNull() && self.Settings().GetBoolean("format-on-save") && self.Lsp().CanFormat() {
             const owner = self.Clone()
+            self.SetSaving(true)
             fibers.Start(fn() void capture($owner) {
                 owner.FormatAndWrite()
             })
@@ -696,6 +712,39 @@ struct EditorTab implements cells.Handle<EditorTab> {
     fn FormatAndWrite(self) void {
         self.Lsp().Format()
         self.WriteToDisk()
+        self.SetSaving(false)
+        self.settle()
+    }
+
+    /// Ends the work behind the tab once it is out of its window and saved.
+    fn Close(self) void {
+        self.SetClosing(true)
+        self.settle()
+    }
+
+    fn settle(self) void {
+        if !self.Closing() || self.Saving() return
+        if self.AutosaveId() != 0 {
+            discard sit.RemoveSource(self.AutosaveId())
+            self.SetAutosaveId(0)
+        }
+        if self.MdUpdateId() != 0 {
+            discard sit.RemoveSource(self.MdUpdateId())
+            self.SetMdUpdateId(0)
+        }
+        if self.SettingsHandler() != 0 {
+            self.Settings().Disconnect(self.SettingsHandler())
+            self.SetSettingsHandler(0)
+        }
+        if !self.TsHighlighter().IsNull() {
+            self.TsHighlighter().Detach()
+            self.SetTsHighlighter(NoTsHighlighter())
+        }
+        if !self.Lsp().IsNull() {
+            self.Lsp().Detach()
+            self.SetLsp(NoLspDocument())
+        }
+        ForgetEditorTab(self)
     }
 
     fn WriteToDisk(self) void {
@@ -740,6 +789,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
             owner.SetFile(chosen.Clone())
             owner.DetectLanguage()
             owner.WriteToDisk()
+            owner.settle()
         }))
     }
 
@@ -1133,6 +1183,9 @@ fn editorTabFields() editorTabData {
         pendingLine = -1
         pendingColumn = -1
         foldShortcutsInstalled = false
+        settingsHandler = 0
+        saving = false
+        closing = false
         viewValue = .None
         buffer = .None
         file = platform.NoFile()

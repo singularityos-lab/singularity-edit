@@ -766,7 +766,10 @@ struct EditWindow implements cells.Handle<EditWindow> {
     }
 
     fn SetOverlayStrip(self, widget Option<sit.WidgetRef>) void {
-        self.DebugStripRevealer().SetChild(values.Must(widget))
+        match widget {
+            Some(strip): { self.DebugStripRevealer().SetChild(strip) }
+            None: { self.DebugStripRevealer().UnsetChild() }
+        }
         self.DebugStripRevealer().SetRevealChild(!widget.IsNone())
     }
 
@@ -932,6 +935,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
     fn DoCloseTab(self, tab EditorTab) void {
         self.DisconnectTab(tab)
         self.TabContainer().RemoveTab(tab.base())
+        tab.Close()
         if self.TabContainer().Notebook.GetNPages() == 0 {
             self.RootStack().SetVisibleChildName("welcome")
             self.base().SetTitle(i18n.TrIn("singularity-edit", "Edit"))
@@ -1774,7 +1778,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
         const sidebarVis = self.Settings().GetBoolean("sidebar-visible")
         self.base().SetSidebarVisible(sidebarVis)
         self.SetSidebarVisible(sidebarVis)
-        if sidebarPath != "" && !false {
+        if sidebarPath != "" {
             const f = platform.FileForUri(sidebarPath)
             if f.QueryExists() {
                 self.FileBrowser().NavigateTo(f)

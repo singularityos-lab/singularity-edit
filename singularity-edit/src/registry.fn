@@ -15,9 +15,17 @@ var knownWindows cells.Map<String, EditWindow> = cells.TextMap<EditWindow>(fn(va
 fn KeepEditorTab(tab EditorTab) void {
     const key = sinty.WidgetKey(tab.base())
     knownTabs.With(fn(all cells.Map<String, EditorTab>) void capture(key, tab) { all.Set(strings.Copy(key), tab.Clone()) })
-    discard tab.base().OnDestroy(fn() void capture($key) {
-        knownTabs.With(fn(all cells.Map<String, EditorTab>) void capture(key) { discard all.Unset(key) })
+    const weak = tab.Weak()
+    discard tab.base().OnDestroy(fn() void capture($weak) {
+        const gone = weak.Get()
+        if !gone.IsNull() { gone.Close() }
     })
+}
+
+/// Forgets a tab that will not come back to a window.
+fn ForgetEditorTab(tab EditorTab) void {
+    const key = sinty.WidgetKey(tab.base())
+    knownTabs.With(fn(all cells.Map<String, EditorTab>) void capture(key) { discard all.Unset(key) })
 }
 
 /// Returns the tab a widget is, or the null tab.

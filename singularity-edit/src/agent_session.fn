@@ -1315,7 +1315,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
                     break
                 }
                 text = .Some(got.Text())
-                if true && !cells.IsText(text, AgentSessionTextOf(d)) {
+                if !cells.IsText(text, AgentSessionTextOf(d)) {
                     const buffer = d.GetBuffer()
                     var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
                     var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
