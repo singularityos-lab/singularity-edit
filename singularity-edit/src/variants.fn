@@ -1,0 +1,133 @@
+package main
+
+import sinty.cells
+
+struct editPluginData {
+    made bool
+}
+
+enum editPluginSort {
+    Plain
+    Plugin(cells.Cell<pluginData>)
+    EditGitPlugin(cells.Cell<editGitPluginData>)
+    EditTerminalPlugin(cells.Cell<editTerminalPluginData>)
+}
+
+methods editPluginSort {
+    fn Clone(self) editPluginSort {
+        match self {
+            Plain: .Plain
+            Plugin(held): .Plugin(held.Clone())
+            EditGitPlugin(held): .EditGitPlugin(held.Clone())
+            EditTerminalPlugin(held): .EditTerminalPlugin(held.Clone())
+        }
+    }
+
+    fn asPlugin(self, node EditPlugin) Plugin {
+        match self {
+            Plugin(held): Plugin { base = node.Clone() cell = held.Clone() }
+            _: NoPlugin()
+        }
+    }
+
+    fn isPlugin(self) bool {
+        match self {
+            Plugin(_held): true
+            _: false
+        }
+    }
+
+    fn asEditGitPlugin(self, node EditPlugin) EditGitPlugin {
+        match self {
+            EditGitPlugin(held): EditGitPlugin { base = node.Clone() cell = held.Clone() }
+            _: NoEditGitPlugin()
+        }
+    }
+
+    fn isEditGitPlugin(self) bool {
+        match self {
+            EditGitPlugin(_held): true
+            _: false
+        }
+    }
+
+    fn asEditTerminalPlugin(self, node EditPlugin) EditTerminalPlugin {
+        match self {
+            EditTerminalPlugin(held): EditTerminalPlugin { base = node.Clone() cell = held.Clone() }
+            _: NoEditTerminalPlugin()
+        }
+    }
+
+    fn isEditTerminalPlugin(self) bool {
+        match self {
+            EditTerminalPlugin(_held): true
+            _: false
+        }
+    }
+}
+
+struct EditPlugin implements cells.Handle<EditPlugin> {
+    cell cells.Cell<editPluginData>
+    sort editPluginSort
+
+    fn Clone(self) EditPlugin { EditPlugin { cell = self.cell.Clone() sort = self.sort.Clone() } }
+
+    fn Same(self, other EditPlugin) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Activate(self, host EditApp) void {
+        if self.IsEditTerminalPlugin() {
+            self.AsEditTerminalPlugin().Activate(host)
+            return
+        }
+        if self.IsEditGitPlugin() {
+            self.AsEditGitPlugin().Activate(host)
+            return
+        }
+        if self.IsPlugin() {
+            self.AsPlugin().Activate(host)
+            return
+        }
+        panic("abstract")
+    }
+
+    fn Deactivate(self) void {
+        if self.IsEditTerminalPlugin() {
+            self.AsEditTerminalPlugin().Deactivate()
+            return
+        }
+        if self.IsEditGitPlugin() {
+            self.AsEditGitPlugin().Deactivate()
+            return
+        }
+        if self.IsPlugin() {
+            self.AsPlugin().Deactivate()
+            return
+        }
+        panic("abstract")
+    }
+
+    fn AsPlugin(self) Plugin { self.sort.asPlugin(self) }
+
+    fn IsPlugin(self) bool { self.sort.isPlugin() }
+
+    fn AsEditGitPlugin(self) EditGitPlugin { self.sort.asEditGitPlugin(self) }
+
+    fn IsEditGitPlugin(self) bool { self.sort.isEditGitPlugin() }
+
+    fn AsEditTerminalPlugin(self) EditTerminalPlugin { self.sort.asEditTerminalPlugin(self) }
+
+    fn IsEditTerminalPlugin(self) bool { self.sort.isEditTerminalPlugin() }
+}
+
+fn NoEditPlugin() EditPlugin { EditPlugin { cell = cells.NullCell<editPluginData>() sort = .Plain } }
+
+fn editPluginFields() editPluginData {
+
+    editPluginData {
+        made = true
+    }
+}

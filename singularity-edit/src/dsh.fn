@@ -1,0 +1,238 @@
+package main
+
+import sinty.cells
+import sinty.platform
+import sinty.values
+import std.text as strings
+
+struct dshData {
+    programs cells.Map<String, bool>
+    guestPattern platform.Regex
+    escapedPattern platform.Regex
+    hostRoot String
+    guestHome String
+    program String
+}
+
+struct Dsh implements cells.Handle<Dsh> {
+    cell cells.Cell<dshData>
+
+    fn Clone(self) Dsh { Dsh { cell = self.cell.Clone() } }
+
+    fn Same(self, other Dsh) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Programs(self) cells.Map<String, bool> { cells.Read(self.cell, fn(data dshData) cells.Map<String, bool> { data.programs.Clone() }) }
+
+    fn SetPrograms(self, value cells.Map<String, bool>) void { self.cell.Edit(fn(&data dshData) void capture(value) { data.programs = value.Clone() }) }
+
+    fn GuestPattern(self) platform.Regex { cells.Read(self.cell, fn(data dshData) platform.Regex { data.guestPattern.Clone() }) }
+
+    fn SetGuestPattern(self, value platform.Regex) void { self.cell.Edit(fn(&data dshData) void capture(value) { data.guestPattern = value.Clone() }) }
+
+    fn EscapedPattern(self) platform.Regex { cells.Read(self.cell, fn(data dshData) platform.Regex { data.escapedPattern.Clone() }) }
+
+    fn SetEscapedPattern(self, value platform.Regex) void { self.cell.Edit(fn(&data dshData) void capture(value) { data.escapedPattern = value.Clone() }) }
+
+    fn HostRoot(self) String { cells.Read(self.cell, fn(data dshData) String { strings.Copy(data.hostRoot) }) }
+
+    fn SetHostRoot(self, value String) void { self.cell.Edit(fn(&data dshData) void capture(value) { data.hostRoot = strings.Copy(value) }) }
+
+    fn GuestHome(self) String { cells.Read(self.cell, fn(data dshData) String { strings.Copy(data.guestHome) }) }
+
+    fn SetGuestHome(self, value String) void { self.cell.Edit(fn(&data dshData) void capture(value) { data.guestHome = strings.Copy(value) }) }
+
+    fn Program(self) String { cells.Read(self.cell, fn(data dshData) String { strings.Copy(data.program) }) }
+
+    fn SetProgram(self, value String) void { self.cell.Edit(fn(&data dshData) void capture(value) { data.program = strings.Copy(value) }) }
+
+    fn HomePattern(self, sep String) platform.Regex {
+        const home = platform.RegexEscape(values.Replaced(self.GuestHome(), "/", sep))
+        const slash = platform.RegexEscape(sep)
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = platform.NewRegex("(?<!\\\\)" + home + "(?=" + slash + "|[\"\\\\]|$)(?!" + slash + "artifacts(?:" + slash + "|[\"\\\\]|$))(?!" + slash + "\\.local" + slash + "share" + slash + "ush" + slash + ")", 0) else fault {
+                failure = .Some(fault)
+                break
+            }
+            return got.Clone()
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("GLib.RegexError") {
+                    const e = raised.Clone()
+                    return platform.NoRegex()
+                } else {
+                }
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn Owns(self, path String) bool {
+        return path == self.HostRoot() || strings.StartsWith(path, self.HostRoot() + "/")
+    }
+
+    fn ToGuest(self, path String) String {
+        if !self.Owns(path) return strings.Copy(path)
+        return self.GuestHome() + cells.Substring(path, cells.Length(self.HostRoot()), -1)
+    }
+
+    fn ToHost(self, path String) String {
+        return self.ToHostText(path)
+    }
+
+    fn ToGuestText(self, text String) String {
+        return values.Replaced(text, self.HostRoot(), self.GuestHome())
+    }
+
+    fn ToHostText(self, text String) String {
+        if self.GuestPattern().IsNull() || self.EscapedPattern().IsNull() return strings.Copy(text)
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.GuestPattern().ReplaceLiteral(text, 0, self.HostRoot()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const plain = strings.Copy(got)
+            if !unported("dsh:78", "in on string") return plain
+            const got2 = self.EscapedPattern().ReplaceLiteral(plain, 0, values.Replaced(self.HostRoot(), "/", "\\/")) else fault {
+                failure = .Some(fault)
+                break
+            }
+            return strings.Copy(got2)
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("GLib.RegexError") {
+                    const e = raised.Clone()
+                    return strings.Copy(text)
+                } else {
+                }
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn Wrap(self, argv cells.List<String>, hostCwd Option<String>, env cells.List<String>) cells.List<String> {
+        const line = cells.NewWriter()
+        if !hostCwd.IsNone() {
+            line.Append("cd " + DshQuote(self.ToGuest(cells.OrEmpty(hostCwd))) + " && ")
+        }
+        line.Append("exec")
+        if !env.IsNull() && env.Size() > 0 {
+            line.Append(" env")
+            for e in env.Items() {
+                line.Append(" " + DshQuote(self.ToGuestText(e)))
+            }
+        }
+        for a in argv.Items() {
+            line.Append(" " + DshQuote(self.ToGuestText(a)))
+        }
+        return cells.TextsOf([self.Program(), "-c", line.Text()])
+    }
+
+    fn HasProgram(self, name String) bool {
+        if self.Programs().Has(name) return values.ValueOr<bool>(self.Programs().Get(name), false)
+        var found = false
+        var failure Option<values.Fault> = .None
+        while true {
+            var status = 0
+            unported("dsh:106", "function GLib.Process.spawn_sync")
+            found = unported("dsh:108", "function GLib.Process.if_exited") && unported("dsh:108", "function GLib.Process.exit_status") == 0
+            break
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("GLib.SpawnError") {
+                    const e = raised.Clone()
+                    found = false
+                } else {
+                }
+            }
+            None: {}
+        }
+        self.Programs().Set(name, found)
+        return found
+    }
+}
+
+fn NoDsh() Dsh { Dsh { cell = cells.NullCell<dshData>() } }
+
+fn dshFields() dshData {
+
+    dshData {
+        programs = cells.TextMap<bool>(fn(value bool) bool { value })
+        guestPattern = platform.NoRegex()
+        escapedPattern = platform.NoRegex()
+        hostRoot = ""
+        guestHome = ""
+        program = ""
+    }
+}
+
+fn freshDsh() Dsh {
+
+    Dsh { cell = cells.NewCell(dshFields()) }
+}
+
+fn NewDsh(program String, hostRoot String, guestHome String) Dsh {
+    const made = freshDsh()
+    made.SetProgram(strings.Copy(program))
+    made.SetHostRoot(strings.Copy(hostRoot))
+    made.SetGuestHome(strings.Copy(guestHome))
+    made.SetGuestPattern(made.HomePattern("/"))
+    made.SetEscapedPattern(made.HomePattern("\\/"))
+    made
+}
+
+@threadlocal
+var dshInstanceKept Dsh = NoDsh()
+
+fn DshInstance() Dsh { dshInstanceKept.With(fn(value Dsh) Dsh { value.Clone() }) }
+
+fn SetDshInstance(fresh Dsh) void {
+    dshInstanceKept.Edit(fn(&value Dsh) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var dshProbedKept bool = false
+
+fn DshProbed() bool { dshProbedKept.With(fn(value bool) bool { value }) }
+
+fn SetDshProbed(fresh bool) void {
+    dshProbedKept.Edit(fn(&value bool) void capture(fresh) { value = fresh })
+}
+
+fn DshGetDefault() Dsh {
+    if DshProbed() return DshInstance()
+    SetDshProbed(true)
+    var root = values.EnvironmentText("SINGULARITY_EDIT_DSH_ROOT")
+    if root.IsNone() {
+        if !unported("dsh:38", "function Singularity.Runtime.is_sinty_os") return NoDsh()
+        root = .Some(values.JoinPath([values.HomeDirectory(), ".local", "share", "ush", "layers", "persistent", "dev-home"]))
+    }
+    const program = unported("dsh:41", "function GLib.Environment.find_program_in_path")
+    if program.IsNone() || !values.IsDirectory(cells.OrEmpty(root)) return NoDsh()
+    SetDshInstance(NewDsh(cells.OrEmpty(program), cells.OrEmpty(root), values.HomeDirectory()))
+    return DshInstance()
+}
+
+fn DshForPath(path Option<String>) Dsh {
+    const dsh = DshGetDefault()
+    if dsh.IsNull() || path.IsNone() || !dsh.Owns(cells.OrEmpty(path)) return NoDsh()
+    return dsh
+}
+
+fn DshForFile(file platform.File) Dsh {
+    return DshForPath(file.GetPath()) if !file.IsNull() else NoDsh()
+}
+
+fn DshQuote(arg String) String {
+    return "'" + values.Replaced(arg, "'", "'\\''") + "'"
+}

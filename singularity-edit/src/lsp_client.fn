@@ -1,0 +1,640 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.streams
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct lspClientNotification {
+    method String
+    prm jsondoc.Node
+}
+
+struct lspPendingData {
+    callback SourceFunc
+    result jsondoc.Node
+    error Option<String>
+}
+
+struct LspPending implements cells.Handle<LspPending> {
+    cell cells.Cell<lspPendingData>
+
+    fn Clone(self) LspPending { LspPending { cell = self.cell.Clone() } }
+
+    fn Same(self, other LspPending) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Callback(self) SourceFunc { cells.Read(self.cell, fn(data lspPendingData) SourceFunc { data.callback.Clone() }) }
+
+    fn SetCallback(self, value SourceFunc) void { self.cell.Edit(fn(&data lspPendingData) void capture(value) { data.callback = value.Clone() }) }
+
+    fn Result(self) jsondoc.Node { cells.Read(self.cell, fn(data lspPendingData) jsondoc.Node { data.result.Clone() }) }
+
+    fn SetResult(self, value jsondoc.Node) void { self.cell.Edit(fn(&data lspPendingData) void capture(value) { data.result = value.Clone() }) }
+
+    fn Error(self) Option<String> { cells.Read(self.cell, fn(data lspPendingData) Option<String> { cells.CopyOption(data.error) }) }
+
+    fn SetError(self, value Option<String>) void { self.cell.Edit(fn(&data lspPendingData) void capture(value) { data.error = cells.CopyOption(value) }) }
+}
+
+fn NoLspPending() LspPending { LspPending { cell = cells.NullCell<lspPendingData>() } }
+
+fn lspPendingFields() lspPendingData {
+
+    lspPendingData {
+        callback = NoSourceFunc()
+        result = jsondoc.NoNode()
+        error = .None
+    }
+}
+
+fn freshLspPending() LspPending {
+
+    LspPending { cell = cells.NewCell(lspPendingFields()) }
+}
+
+fn NewLspPending() LspPending {
+    const made = freshLspPending()
+    made
+}
+
+struct lspClientData {
+    proc streams.Subprocess
+    input streams.InputStream
+    output streams.OutputStream
+    nextId i32
+    pending cells.Map<i32, LspPending>
+    background Option<sinty.BackgroundWork>
+    language String
+    rootPath String
+    capabilities jsondoc.Object
+    utf8Positions bool
+    alive bool
+    dsh Dsh
+    notificationEvent cells.Signal<lspClientNotification>
+    logLineEvent cells.Signal<String>
+    exitedEvent cells.Signal<bool>
+    applyEditRequestedEvent cells.Signal<jsondoc.Object>
+}
+
+struct LspClient implements cells.Handle<LspClient> {
+    cell cells.Cell<lspClientData>
+
+    fn Clone(self) LspClient { LspClient { cell = self.cell.Clone() } }
+
+    fn Same(self, other LspClient) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Proc(self) streams.Subprocess { cells.Read(self.cell, fn(data lspClientData) streams.Subprocess { data.proc.Clone() }) }
+
+    fn SetProc(self, value streams.Subprocess) void { self.cell.Edit(fn(&data lspClientData) void capture(value) { data.proc = value.Clone() }) }
+
+    fn Input(self) streams.InputStream { cells.Read(self.cell, fn(data lspClientData) streams.InputStream { data.input.Clone() }) }
+
+    fn SetInput(self, value streams.InputStream) void { self.cell.Edit(fn(&data lspClientData) void capture(value) { data.input = value.Clone() }) }
+
+    fn Output(self) streams.OutputStream { cells.Read(self.cell, fn(data lspClientData) streams.OutputStream { data.output.Clone() }) }
+
+    fn SetOutput(self, value streams.OutputStream) void { self.cell.Edit(fn(&data lspClientData) void capture(value) { data.output = value.Clone() }) }
+
+    fn NextId(self) i32 { cells.Read(self.cell, fn(data lspClientData) i32 { data.nextId }) }
+
+    fn SetNextId(self, value i32) void { self.cell.Edit(fn(&data lspClientData) void capture(value) { data.nextId = value }) }
+
+    fn Pending(self) cells.Map<i32, LspPending> { cells.Read(self.cell, fn(data lspClientData) cells.Map<i32, LspPending> { data.pending.Clone() }) }
+
+    fn SetPending(self, value cells.Map<i32, LspPending>) void { self.cell.Edit(fn(&data lspClientData) void capture(value) { data.pending = value.Clone() }) }
+
+    fn Background(self) Option<sinty.BackgroundWork> { cells.Read(self.cell, fn(data lspClientData) Option<sinty.BackgroundWork> { data.background }) }
+
+    fn SetBackground(self, value Option<sinty.BackgroundWork>) void { self.cell.Edit(fn(&data lspClientData) void capture(value) { data.background = value }) }
+
+    fn Language(self) String { cells.Read(self.cell, fn(data lspClientData) String { strings.Copy(data.language) }) }
+
+    fn SetLanguage(self, value String) void { self.cell.Edit(fn(&data lspClientData) void capture(value) { data.language = strings.Copy(value) }) }
+
+    fn RootPath(self) String { cells.Read(self.cell, fn(data lspClientData) String { strings.Copy(data.rootPath) }) }
+
+    fn SetRootPath(self, value String) void { self.cell.Edit(fn(&data lspClientData) void capture(value) { data.rootPath = strings.Copy(value) }) }
+
+    fn Capabilities(self) jsondoc.Object { cells.Read(self.cell, fn(data lspClientData) jsondoc.Object { data.capabilities.Clone() }) }
+
+    fn SetCapabilities(self, value jsondoc.Object) void { self.cell.Edit(fn(&data lspClientData) void capture(value) { data.capabilities = value.Clone() }) }
+
+    fn Utf8Positions(self) bool { cells.Read(self.cell, fn(data lspClientData) bool { data.utf8Positions }) }
+
+    fn SetUtf8Positions(self, value bool) void { self.cell.Edit(fn(&data lspClientData) void capture(value) { data.utf8Positions = value }) }
+
+    fn Alive(self) bool { cells.Read(self.cell, fn(data lspClientData) bool { data.alive }) }
+
+    fn SetAlive(self, value bool) void { self.cell.Edit(fn(&data lspClientData) void capture(value) { data.alive = value }) }
+
+    fn Dsh(self) Dsh { cells.Read(self.cell, fn(data lspClientData) Dsh { data.dsh.Clone() }) }
+
+    fn SetDsh(self, value Dsh) void { self.cell.Edit(fn(&data lspClientData) void capture(value) { data.dsh = value.Clone() }) }
+
+    fn OnNotification(self, $handler fn(String, jsondoc.Node) void) u64 { cells.Read(self.cell, fn(data lspClientData) cells.Signal<lspClientNotification> { data.notificationEvent.Clone() }).Connect(fn(value lspClientNotification) void capture($handler) { handler(value.method, value.prm) }) }
+
+    fn EmitNotification(self, method String, prm jsondoc.Node) void { cells.Read(self.cell, fn(data lspClientData) cells.Signal<lspClientNotification> { data.notificationEvent.Clone() }).Emit(lspClientNotification { method = strings.Copy(method) prm = prm.Clone() }) }
+
+    fn ForgetNotification(self, id u64) void { cells.Read(self.cell, fn(data lspClientData) cells.Signal<lspClientNotification> { data.notificationEvent.Clone() }).Disconnect(id) }
+
+    fn OnLogLine(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data lspClientData) cells.Signal<String> { data.logLineEvent.Clone() }).Connect($handler) }
+
+    fn EmitLogLine(self, line String) void { cells.Read(self.cell, fn(data lspClientData) cells.Signal<String> { data.logLineEvent.Clone() }).Emit(line) }
+
+    fn ForgetLogLine(self, id u64) void { cells.Read(self.cell, fn(data lspClientData) cells.Signal<String> { data.logLineEvent.Clone() }).Disconnect(id) }
+
+    fn OnExited(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data lspClientData) cells.Signal<bool> { data.exitedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitExited(self) void { cells.Read(self.cell, fn(data lspClientData) cells.Signal<bool> { data.exitedEvent.Clone() }).Emit(true) }
+
+    fn ForgetExited(self, id u64) void { cells.Read(self.cell, fn(data lspClientData) cells.Signal<bool> { data.exitedEvent.Clone() }).Disconnect(id) }
+
+    fn OnApplyEditRequested(self, $handler fn(jsondoc.Object) void) u64 { cells.Read(self.cell, fn(data lspClientData) cells.Signal<jsondoc.Object> { data.applyEditRequestedEvent.Clone() }).Connect($handler) }
+
+    fn EmitApplyEditRequested(self, editValue jsondoc.Object) void { cells.Read(self.cell, fn(data lspClientData) cells.Signal<jsondoc.Object> { data.applyEditRequestedEvent.Clone() }).Emit(editValue) }
+
+    fn ForgetApplyEditRequested(self, id u64) void { cells.Read(self.cell, fn(data lspClientData) cells.Signal<jsondoc.Object> { data.applyEditRequestedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data lspClientData) cells.Signal<lspClientNotification> { data.notificationEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data lspClientData) cells.Signal<String> { data.logLineEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data lspClientData) cells.Signal<bool> { data.exitedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data lspClientData) cells.Signal<jsondoc.Object> { data.applyEditRequestedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn FollowActiveWindow(self, work sinty.BackgroundWork) void {
+        self.SetBackground(.Some(work))
+        const app = unported("lsp_lsp_client:45", "cast from GLib.Application? to Sit.Application?")
+        if app.IsNone() return
+        if !values.Must(app).GetActiveWindow().IsNone() {
+            work.Follow(values.Must(values.Must(app).GetActiveWindow()))
+        }
+        const owner = self.Clone()
+        discard values.Must(app).OnActiveWindowChanged(fn() void capture($owner, work, app) {
+            if owner.Background().Same(work) && !values.Must(app).GetActiveWindow().IsNone() {
+                work.Follow(values.Must(values.Must(app).GetActiveWindow()))
+            }
+        })
+    }
+
+    fn Start(self, argv cells.List<String>) Result<bool, values.Fault> {
+        const launcher = streams.NewSubprocessLauncher((1 | 4) | 16)
+        launcher.SetCwd(self.RootPath())
+        launcher.SetNice(19)
+        const got = launcher.Spawnv(self.Dsh().Wrap(argv, .Some(self.RootPath()), cells.NullList<String>()) if !self.Dsh().IsNull() else argv.Copy()) else fault { return .Err(fault) }
+        self.SetProc(got.Clone())
+        self.FollowActiveWindow(sinty.BackgroundWorkForProcess(numeric.ParseInt(cells.OrEmpty(self.Proc().Identifier()))))
+        self.SetInput(self.Proc().StdoutPipe().Clone())
+        self.Input().SetNewlineType(streams.Newline.Any)
+        self.SetOutput(self.Proc().StdinPipe())
+        self.SetAlive(true)
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.ReadLoop()
+        })
+        const owner2 = self.Clone()
+        fibers.Start(fn() void capture($owner2) {
+            owner2.ReadStderr(owner2.Proc().StderrPipe().Clone())
+        })
+        unported("lsp_lsp_client:65", "call GLib.Subprocess.wait_async on GLib.Subprocess.wait_async")
+        .Ok(true)
+    }
+
+    fn Stop(self) void {
+        if !self.Alive() return
+        self.NotifyServer("exit", jsondoc.NoNode())
+        self.Proc().ForceExit()
+    }
+
+    fn FailPending(self, message String) void {
+        const ids = self.Pending().Keys()
+        for id in ids.Items() {
+            const p = values.ValueOr<LspPending>(self.Pending().Get(id), NoLspPending())
+            discard self.Pending().Unset(id)
+            p.SetError(.Some(strings.Copy(message)))
+            const resume = p.Callback().Clone()
+            discard sit.AddIdle(200, fn() bool capture($resume) { resume.Call() })
+        }
+    }
+
+    fn Send(self, message jsondoc.Object) void {
+        if !self.Alive() return
+        message.SetStringMember("jsonrpc", "2.0")
+        const root = jsondoc.NewNode(jsondoc.NodeType.Object)
+        root.SetObject(message)
+        var body = jsondoc.ToString(root, false)
+        if !self.Dsh().IsNull() {
+            body = self.Dsh().ToGuestText(body)
+        }
+        const frame = "Content-Length: " + format.I32(cells.Length(body)) + "\r\n\r\n" + body
+        var failure Option<values.Fault> = .None
+        while true {
+            var written u64 = 0
+            var count i64 = 0
+            const got = self.Output().WriteAll(values.OctetsOfText(frame), &count, streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            written = values.UlongOfI64(count)
+            const got2 = self.Output().Flush(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                self.EmitLogLine("write failed: " + e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn NotifyServer(self, method String, prm jsondoc.Node) void {
+        const msg = jsondoc.NewObject()
+        msg.SetStringMember("method", method)
+        if !prm.IsNull() {
+            msg.SetMember("params", prm)
+        }
+        self.Send(msg)
+    }
+
+    fn Request(self, method String, prm jsondoc.Node) Result<jsondoc.Node, values.Fault> {
+        if !self.Alive() {
+            return .Err(values.NewFault("Singularity.Apps.LspError.CLOSED", "language server is not running"))
+        }
+        const before = self.NextId()
+        self.SetNextId(self.NextId() + 1)
+        const id = before
+        const p = NewLspPending()
+        const waiting = fibers.Current()
+        const resume = NewSourceFunc(fn() bool capture($waiting) {
+            waiting.Resume()
+            false
+        })
+        p.SetCallback(resume.Clone())
+        self.Pending().Set(id, p.Clone())
+        const msg = jsondoc.NewObject()
+        msg.SetIntMember("id", i64.From(id))
+        msg.SetStringMember("method", method)
+        if !prm.IsNull() {
+            msg.SetMember("params", prm)
+        }
+        self.Send(msg)
+        fibers.Pause()
+        if !p.Error().IsNone() {
+            return .Err(values.NewFault("Singularity.Apps.LspError.RESPONSE", cells.OrEmpty(p.Error())))
+        }
+        return .Ok(p.Result())
+    }
+
+    fn CancelUnused(self, id i32) void {
+        const prm = jsondoc.NewObject()
+        prm.SetIntMember("id", i64.From(id))
+        const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+        node.SetObject(prm)
+        self.NotifyServer("$/cancelRequest", node)
+    }
+
+    fn Reply(self, id jsondoc.Node, result jsondoc.Node) void {
+        const msg = jsondoc.NewObject()
+        msg.SetMember("id", id.Clone())
+        const found = result.Clone()
+        msg.SetMember("result", found.Clone() if !found.IsNull() else jsondoc.NewNode(jsondoc.NodeType.Null))
+        self.Send(msg)
+    }
+
+    fn HandleServerRequest(self, msg jsondoc.Object) void {
+        const method = msg.GetStringMember("method")
+        const id = msg.GetMember("id")
+        if method == "workspace/configuration" {
+            const arr = jsondoc.NewArray()
+            const items = msg.GetObjectMember("params").GetArrayMember("items")
+            var i u32 = 0
+            while i < items.GetLength() {
+                arr.AddNullElement()
+                i = values.AddU32(i, 1)
+            }
+            const node = jsondoc.NewNode(jsondoc.NodeType.Array)
+            node.SetArray(arr)
+            self.Reply(id, node)
+            return
+        }
+        if method == "workspace/applyEdit" {
+            const prm = msg.GetObjectMember("params")
+            if !prm.IsNull() && prm.HasMember("edit") {
+                self.EmitApplyEditRequested(prm.GetObjectMember("edit"))
+            }
+            const res = jsondoc.NewObject()
+            res.SetBooleanMember("applied", true)
+            self.Reply(id, unported("lsp_lsp_client:162", "call Json.Node.init_object on Json.Node"))
+            return
+        }
+        if method == "workspace/workspaceFolders" {
+            const arr = jsondoc.NewArray()
+            arr.AddObjectElement(self.FolderObject())
+            const node = jsondoc.NewNode(jsondoc.NodeType.Array)
+            node.SetArray(arr)
+            self.Reply(id, node)
+            return
+        }
+        self.Reply(id, jsondoc.NoNode())
+    }
+
+    fn Dispatch(self, msg jsondoc.Object) void {
+        if msg.HasMember("method") && msg.HasMember("id") {
+            self.HandleServerRequest(msg)
+            return
+        }
+        if msg.HasMember("method") {
+            self.EmitNotification(msg.GetStringMember("method"), msg.GetMember("params") if msg.HasMember("params") else jsondoc.NoNode())
+            return
+        }
+        if !msg.HasMember("id") return
+        const id = values.IntOfI64(msg.GetIntMember("id"))
+        const p = values.ValueOr<LspPending>(self.Pending().Get(id), NoLspPending())
+        if p.IsNull() return
+        discard self.Pending().Unset(id)
+        if msg.HasMember("error") {
+            const err = msg.GetObjectMember("error")
+            p.SetError(.Some(err.GetStringMember("message")) if err.HasMember("message") else .Some("error"))
+        } else {
+            if msg.HasMember("result") {
+                p.SetResult(msg.GetMember("result").Clone())
+            }
+        }
+        const resume = p.Callback().Clone()
+        discard sit.AddIdle(200, fn() bool capture($resume) { resume.Call() })
+    }
+
+    fn ReadLoop(self) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            while self.Alive() {
+                var length i64 = -1
+                while true {
+                    var len u64 = 0
+                    const got = self.Input().ReadLine(streams.NoCancellable()) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    var line = cells.CopyOption(got)
+                    if line.IsNone() return
+                    line = .Some(cells.Strip(cells.OrEmpty(line)))
+                    if cells.IsText(line, "") break
+                    if strings.StartsWith(values.Down(cells.OrEmpty(line)), "content-length:") {
+                        length = numeric.ParseInt64(cells.Strip(cells.Substring(cells.OrEmpty(line), 15, -1)))
+                    }
+                }
+                if !failure.IsNone() break
+                if length <= 0 continue
+                const buf = values.NewOctets(values.IntOfI64(length + 1))
+                var read u64 = 0
+                var count i64 = 0
+                const got = self.Input().ReadAll(buf.Slice(0, values.IntOfI64(length)), &count, streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                read = values.UlongOfI64(count)
+                if read != values.UlongOfI64(length) return
+                buf.Set(values.IntOfI64(length), 0)
+                var text = buf.Text()
+                if !self.Dsh().IsNull() {
+                    text = self.Dsh().ToHostText(text)
+                }
+                const parser = jsondoc.NewParser()
+                const got2 = parser.LoadFromData(text) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const root = parser.GetRoot()
+                if !root.IsNull() && root.GetNodeType() == jsondoc.NodeType.Object {
+                    self.Dispatch(root.GetObject())
+                }
+            }
+            if !failure.IsNone() break
+            break
+        }
+        match failure {
+            Some(e): {
+                self.EmitLogLine("read failed: " + e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn ReadStderr(self, err streams.InputStream) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            while true {
+                var len u64 = 0
+                const got = err.ReadLine(streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const line = cells.CopyOption(got)
+                if line.IsNone() return
+                self.EmitLogLine(cells.OrEmpty(line))
+            }
+            if !failure.IsNone() break
+            break
+        }
+    }
+
+    fn FolderObject(self) jsondoc.Object {
+        const folder = jsondoc.NewObject()
+        folder.SetStringMember("uri", platform.FileForPath(self.RootPath()).GetUri())
+        folder.SetStringMember("name", values.BaseName(self.RootPath()))
+        return folder
+    }
+
+    fn Initialize(self, options jsondoc.Node) Result<bool, values.Fault> {
+        const b = jsondoc.NewBuilder()
+        b.BeginObject()
+        b.SetMemberName("processId")
+        b.AddNullValue()
+        b.SetMemberName("rootUri")
+        b.AddStringValue(platform.FileForPath(self.RootPath()).GetUri())
+        b.SetMemberName("clientInfo")
+        b.BeginObject()
+        b.SetMemberName("name")
+        b.AddStringValue("Singularity Edit")
+        b.EndObject()
+        b.SetMemberName("workspaceFolders")
+        b.BeginArray()
+        b.AddValue(unported("lsp_lsp_client:265", "call Json.Node.init_object on Json.Node"))
+        b.EndArray()
+        b.SetMemberName("capabilities")
+        b.BeginObject()
+        b.SetMemberName("general")
+        b.BeginObject()
+        b.SetMemberName("positionEncodings")
+        b.BeginArray()
+        b.AddStringValue("utf-8")
+        b.AddStringValue("utf-16")
+        b.EndArray()
+        b.EndObject()
+        b.SetMemberName("workspace")
+        b.BeginObject()
+        b.SetMemberName("configuration")
+        b.AddBooleanValue(true)
+        b.SetMemberName("workspaceFolders")
+        b.AddBooleanValue(true)
+        b.SetMemberName("applyEdit")
+        b.AddBooleanValue(true)
+        b.SetMemberName("workspaceEdit")
+        b.BeginObject()
+        b.SetMemberName("documentChanges")
+        b.AddBooleanValue(true)
+        b.EndObject()
+        b.EndObject()
+        b.SetMemberName("textDocument")
+        b.BeginObject()
+        b.SetMemberName("synchronization")
+        b.BeginObject()
+        b.SetMemberName("didSave")
+        b.AddBooleanValue(true)
+        b.EndObject()
+        b.SetMemberName("completion")
+        b.BeginObject()
+        b.SetMemberName("completionItem")
+        b.BeginObject()
+        b.SetMemberName("snippetSupport")
+        b.AddBooleanValue(false)
+        b.SetMemberName("documentationFormat")
+        b.BeginArray()
+        b.AddStringValue("plaintext")
+        b.AddStringValue("markdown")
+        b.EndArray()
+        b.EndObject()
+        b.EndObject()
+        b.SetMemberName("hover")
+        b.BeginObject()
+        b.SetMemberName("contentFormat")
+        b.BeginArray()
+        b.AddStringValue("plaintext")
+        b.AddStringValue("markdown")
+        b.EndArray()
+        b.EndObject()
+        b.SetMemberName("publishDiagnostics")
+        b.BeginObject()
+        b.SetMemberName("relatedInformation")
+        b.AddBooleanValue(false)
+        b.EndObject()
+        b.SetMemberName("codeAction")
+        b.BeginObject()
+        b.SetMemberName("dataSupport")
+        b.AddBooleanValue(true)
+        b.SetMemberName("isPreferredSupport")
+        b.AddBooleanValue(true)
+        b.SetMemberName("resolveSupport")
+        b.BeginObject()
+        b.SetMemberName("properties")
+        b.BeginArray()
+        b.AddStringValue("edit")
+        b.EndArray()
+        b.EndObject()
+        b.SetMemberName("codeActionLiteralSupport")
+        b.BeginObject()
+        b.SetMemberName("codeActionKind")
+        b.BeginObject()
+        b.SetMemberName("valueSet")
+        b.BeginArray()
+        for kind in cells.TextsOf(["", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports"]).Items() {
+            b.AddStringValue(kind)
+        }
+        b.EndArray()
+        b.EndObject()
+        b.EndObject()
+        b.EndObject()
+        for cap in cells.TextsOf(["definition", "formatting", "rename", "signatureHelp"]).Items() {
+            b.SetMemberName(cap)
+            b.BeginObject()
+            b.EndObject()
+        }
+        b.EndObject()
+        b.EndObject()
+        if !options.IsNull() {
+            b.SetMemberName("initializationOptions")
+            b.AddValue(options)
+        }
+        b.EndObject()
+        const got = self.Request("initialize", b.GetRoot()) else fault { return .Err(fault) }
+        const result = got.Clone()
+        if !result.IsNull() && result.GetNodeType() == jsondoc.NodeType.Object {
+            const obj = result.GetObject()
+            if obj.HasMember("capabilities") {
+                self.SetCapabilities(obj.GetObjectMember("capabilities"))
+                self.SetUtf8Positions(self.Capabilities().HasMember("positionEncoding") && self.Capabilities().GetStringMember("positionEncoding") == "utf-8")
+            }
+        }
+        self.NotifyServer("initialized", unported("lsp_lsp_client:370", "call Json.Node.init_object on Json.Node"))
+        .Ok(true)
+    }
+
+    fn SupportsMember(self, capability String, member String) bool {
+        if self.Capabilities().IsNull() || !self.Capabilities().HasMember(capability) return false
+        const node = self.Capabilities().GetMember(capability)
+        if node.GetNodeType() != jsondoc.NodeType.Object return false
+        const obj = node.GetObject()
+        return obj.HasMember(member) && obj.GetBooleanMember(member)
+    }
+
+    fn Supports(self, capability String) bool {
+        if self.Capabilities().IsNull() || !self.Capabilities().HasMember(capability) return false
+        const node = self.Capabilities().GetMember(capability)
+        if node.GetNodeType() == jsondoc.NodeType.Value return node.GetValueKind() != jsondoc.ValueKind.Bool || node.GetBoolean()
+        return node.GetNodeType() == jsondoc.NodeType.Object
+    }
+}
+
+fn NoLspClient() LspClient { LspClient { cell = cells.NullCell<lspClientData>() } }
+
+fn lspClientFields() lspClientData {
+
+    lspClientData {
+        proc = streams.NoSubprocess()
+        input = streams.NoInputStream()
+        output = streams.NoOutputStream()
+        nextId = 1
+        pending = cells.IntMap<LspPending>(fn(value LspPending) LspPending { value.Clone() })
+        background = .None
+        language = ""
+        rootPath = ""
+        capabilities = jsondoc.NoObject()
+        utf8Positions = false
+        alive = false
+        dsh = NoDsh()
+        notificationEvent = cells.NewSignal<lspClientNotification>()
+        logLineEvent = cells.NewSignal<String>()
+        exitedEvent = cells.NewSignal<bool>()
+        applyEditRequestedEvent = cells.NewSignal<jsondoc.Object>()
+    }
+}
+
+fn freshLspClient() LspClient {
+
+    LspClient { cell = cells.NewCell(lspClientFields()) }
+}
+
+fn NewLspClient(language String, rootPath String) LspClient {
+    const made = freshLspClient()
+    made.SetLanguage(strings.Copy(language))
+    made.SetRootPath(strings.Copy(rootPath))
+    made
+}

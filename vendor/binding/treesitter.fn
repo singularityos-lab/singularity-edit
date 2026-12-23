@@ -1,0 +1,287 @@
+package treesitter
+
+import std.text
+import texts
+
+extern c fn retain(handle *void) void as treesitter_retain
+
+extern c fn release(handle *void) void as treesitter_release
+
+extern c fn parserNew(language i32) *void as treesitter_parser_new
+
+extern c fn parse(parser *void, old *void, source *const u8, length u32) *void as treesitter_parse
+
+extern c fn treeEdit(tree *void, numbers *const u32) void as treesitter_tree_edit
+
+extern c fn queryNew(language i32, source *const u8, length u32, offset *u32, problem *i32) *void as treesitter_query_new
+
+extern c fn queryPatterns(query *void) u32 as treesitter_query_patterns
+
+extern c fn querySteps(query *void, pattern u32) u32 as treesitter_query_steps
+
+extern c fn queryStep(query *void, pattern u32, index u32, kind *i32) u32 as treesitter_query_step
+
+extern c fn queryText(query *void, id u32) *const u8 as treesitter_query_text
+
+extern c fn queryCaptureName(query *void, id u32) *const u8 as treesitter_query_capture_name
+
+extern c fn cursorNew(query *void, tree *void) *void as treesitter_cursor_new
+
+extern c fn cursorNextMatch(cursor *void) i32 as treesitter_cursor_next_match
+
+extern c fn cursorNextCapture(cursor *void) i32 as treesitter_cursor_next_capture
+
+extern c fn cursorPattern(cursor *void) u32 as treesitter_cursor_pattern
+
+extern c fn cursorCaptures(cursor *void) u32 as treesitter_cursor_captures
+
+extern c fn cursorCapture(cursor *void, index u32, numbers *u32) void as treesitter_cursor_capture
+
+/// The languages with a grammar in this package.
+enum Language {
+    Go
+    Rust
+    Python
+    Typescript
+    Tsx
+}
+
+fn languageCode(language Language) i32 {
+    match language {
+        Go: 0
+        Rust: 1
+        Python: 2
+        Typescript: 3
+        Tsx: 4
+    }
+}
+
+/// A place in a text: the line and the byte in the line, from 0.
+struct Point {
+    Row u32
+    Column u32
+}
+
+/// A change of a text, told to a tree before the text is parsed again.
+struct InputEdit {
+    StartByte u32
+    OldEndByte u32
+    NewEndByte u32
+    StartPoint Point
+    OldEndPoint Point
+    NewEndPoint Point
+}
+
+fn byteLength(value String) u32 {
+    const length = u32.From(text.ByteLen(value)) else { 0 }
+    length
+}
+
+/// The syntax tree of a text; clones share it.
+struct Tree {
+    raw *void
+
+    fn drop(&self) void {
+        // SAFETY: gives back the reference this value holds.
+        unsafe { release(self.raw) }
+    }
+
+    fn Clone(self) Tree {
+        // SAFETY: the new value holds its own reference.
+        unsafe { retain(self.raw) }
+        Tree { raw = self.raw }
+    }
+
+    /// Moves the nodes after a change of the text.
+    fn Edit(self, change InputEdit) void {
+        var numbers [9]u32 = [
+            change.StartByte, change.OldEndByte, change.NewEndByte,
+            change.StartPoint.Row, change.StartPoint.Column,
+            change.OldEndPoint.Row, change.OldEndPoint.Column,
+            change.NewEndPoint.Row, change.NewEndPoint.Column
+        ]
+        // SAFETY: the native call reads nine numbers.
+        unsafe { treeEdit(self.raw, addressOf(numbers[0])) }
+    }
+}
+
+/// Reads texts of one language.
+struct Parser {
+    raw *void
+
+    fn drop(&self) void {
+        // SAFETY: gives back the reference this value holds.
+        unsafe { release(self.raw) }
+    }
+
+    /// Parses a text, keeping what did not change since an edited tree.
+    fn Parse(self, old Option<Tree>, source String) Option<Tree> {
+        const bytes = texts.NewCText(source)
+        // SAFETY: the text outlives the call and the answer holds one reference.
+        unsafe {
+            const before = match old {
+                Some(tree): tree.raw
+                None: null<*void>()
+            }
+            const raw = parse(self.raw, before, bytes.Pointer(), byteLength(source))
+            if isNull(raw) return .None
+            return .Some(Tree { raw = raw })
+        }
+    }
+}
+
+/// Creates a parser of a language.
+fn NewParser(language Language) Parser {
+    // SAFETY: the answer holds one reference.
+    unsafe { return Parser { raw = parserNew(languageCode(language)) } }
+}
+
+/// The kind of a step of a predicate.
+enum StepKind {
+    Done
+    Capture
+    Text
+}
+
+/// A step of the predicates of a pattern, with the number of its capture or text.
+struct Step {
+    Kind StepKind
+    Value u32
+}
+
+/// Why a query was not accepted, and the byte where it stopped.
+struct QueryProblem {
+    Offset u32
+    Code i32
+}
+
+/// Patterns to find in trees; clones share them.
+struct Query {
+    raw *void
+
+    fn drop(&self) void {
+        // SAFETY: gives back the reference this value holds.
+        unsafe { release(self.raw) }
+    }
+
+    fn Clone(self) Query {
+        // SAFETY: the new value holds its own reference.
+        unsafe { retain(self.raw) }
+        Query { raw = self.raw }
+    }
+
+    fn PatternCount(self) u32 {
+        // SAFETY: the query is alive.
+        unsafe { return queryPatterns(self.raw) }
+    }
+
+    /// Returns how many predicate steps a pattern has.
+    fn StepCount(self, pattern u32) u32 {
+        // SAFETY: the query is alive.
+        unsafe { return querySteps(self.raw, pattern) }
+    }
+
+    fn StepAt(self, pattern u32, index u32) Step {
+        var kind = 0
+        // SAFETY: the index is below StepCount.
+        unsafe {
+            const value = queryStep(self.raw, pattern, index, addressOf(kind))
+            if kind == 1 return Step { Kind = .Capture Value = value }
+            if kind == 2 return Step { Kind = .Text Value = value }
+            return Step { Kind = .Done Value = value }
+        }
+    }
+
+    /// Returns the text of a step.
+    fn TextOf(self, id u32) String {
+        // SAFETY: the query owns the text.
+        unsafe { return texts.TextFromPointer(queryText(self.raw, id)) }
+    }
+
+    fn CaptureName(self, id u32) String {
+        // SAFETY: the query owns the text.
+        unsafe { return texts.TextFromPointer(queryCaptureName(self.raw, id)) }
+    }
+}
+
+/// Compiles the patterns of a query.
+fn NewQuery(language Language, source String) Result<Query, QueryProblem> {
+    const bytes = texts.NewCText(source)
+    var offset u32 = 0
+    var problem = 0
+    // SAFETY: the text outlives the call and the answer holds one reference.
+    unsafe {
+        const raw = queryNew(
+            languageCode(language),
+            bytes.Pointer(),
+            byteLength(source),
+            addressOf(offset),
+            addressOf(problem)
+        )
+        if isNull(raw) return .Err(QueryProblem { Offset = offset Code = problem })
+        return .Ok(Query { raw = raw })
+    }
+}
+
+/// A named node found by a query.
+struct Capture {
+    Index u32
+    StartByte u32
+    EndByte u32
+    StartPoint Point
+    EndPoint Point
+}
+
+/// Walks the matches of a query in a tree, which must stay alive meanwhile.
+struct QueryCursor {
+    raw *void
+
+    fn drop(&self) void {
+        // SAFETY: gives back the reference this value holds.
+        unsafe { release(self.raw) }
+    }
+
+    fn NextMatch(self) bool {
+        // SAFETY: the cursor is alive.
+        unsafe { return cursorNextMatch(self.raw) != 0 }
+    }
+
+    /// Moves to the next capture and returns its place in the match, or nothing at the end.
+    fn NextCapture(self) Option<u32> {
+        // SAFETY: the cursor is alive.
+        unsafe {
+            const found = u32.From(cursorNextCapture(self.raw)) else { return .None }
+            return .Some(found)
+        }
+    }
+
+    /// Returns the number of the pattern that matched.
+    fn Pattern(self) u32 {
+        // SAFETY: the cursor is alive.
+        unsafe { return cursorPattern(self.raw) }
+    }
+
+    fn CaptureCount(self) u32 {
+        // SAFETY: the cursor is alive.
+        unsafe { return cursorCaptures(self.raw) }
+    }
+
+    fn CaptureAt(self, index u32) Capture {
+        var numbers [7]u32 = [0, 0, 0, 0, 0, 0, 0]
+        // SAFETY: the native call writes seven numbers, and the index is below CaptureCount.
+        unsafe { cursorCapture(self.raw, index, addressOf(numbers[0])) }
+        Capture {
+            Index = numbers[0]
+            StartByte = numbers[1]
+            EndByte = numbers[2]
+            StartPoint = Point { Row = numbers[3] Column = numbers[4] }
+            EndPoint = Point { Row = numbers[5] Column = numbers[6] }
+        }
+    }
+}
+
+/// Starts a query over a whole tree.
+fn RunQuery(query Query, tree Tree) QueryCursor {
+    // SAFETY: the answer holds one reference.
+    unsafe { return QueryCursor { raw = cursorNew(query.raw, tree.raw) } }
+}

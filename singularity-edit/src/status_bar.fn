@@ -1,0 +1,183 @@
+package main
+
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import sit
+import std.format
+
+struct statusBarData {
+    posLbl Option<sit.Label>
+    encLbl Option<sit.Label>
+    eolLbl Option<sit.Label>
+    langLbl Option<sit.Label>
+    modeLbl Option<sit.Label>
+    wordsLbl Option<sit.Label>
+    outlineBtn Option<sit.ToggleButton>
+    outlineToggledEvent cells.Signal<bool>
+}
+
+struct StatusBar implements cells.Handle<StatusBar> {
+    native Option<sit.Box>
+    cell cells.Cell<statusBarData>
+
+    fn Clone(self) StatusBar { StatusBar { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other StatusBar) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn PosLbl(self) sit.Label { cells.Read(self.cell, fn(data statusBarData) sit.Label { values.Must(data.posLbl) }) }
+
+    fn SetPosLbl(self, value sit.Label) void { self.cell.Edit(fn(&data statusBarData) void capture(value) { data.posLbl = .Some(value) }) }
+
+    fn EncLbl(self) sit.Label { cells.Read(self.cell, fn(data statusBarData) sit.Label { values.Must(data.encLbl) }) }
+
+    fn SetEncLbl(self, value sit.Label) void { self.cell.Edit(fn(&data statusBarData) void capture(value) { data.encLbl = .Some(value) }) }
+
+    fn EolLbl(self) sit.Label { cells.Read(self.cell, fn(data statusBarData) sit.Label { values.Must(data.eolLbl) }) }
+
+    fn SetEolLbl(self, value sit.Label) void { self.cell.Edit(fn(&data statusBarData) void capture(value) { data.eolLbl = .Some(value) }) }
+
+    fn LangLbl(self) sit.Label { cells.Read(self.cell, fn(data statusBarData) sit.Label { values.Must(data.langLbl) }) }
+
+    fn SetLangLbl(self, value sit.Label) void { self.cell.Edit(fn(&data statusBarData) void capture(value) { data.langLbl = .Some(value) }) }
+
+    fn ModeLbl(self) sit.Label { cells.Read(self.cell, fn(data statusBarData) sit.Label { values.Must(data.modeLbl) }) }
+
+    fn SetModeLbl(self, value sit.Label) void { self.cell.Edit(fn(&data statusBarData) void capture(value) { data.modeLbl = .Some(value) }) }
+
+    fn WordsLbl(self) sit.Label { cells.Read(self.cell, fn(data statusBarData) sit.Label { values.Must(data.wordsLbl) }) }
+
+    fn SetWordsLbl(self, value sit.Label) void { self.cell.Edit(fn(&data statusBarData) void capture(value) { data.wordsLbl = .Some(value) }) }
+
+    fn OutlineBtn(self) sit.ToggleButton { cells.Read(self.cell, fn(data statusBarData) sit.ToggleButton { values.Must(data.outlineBtn) }) }
+
+    fn SetOutlineBtn(self, value sit.ToggleButton) void { self.cell.Edit(fn(&data statusBarData) void capture(value) { data.outlineBtn = .Some(value) }) }
+
+    fn OnOutlineToggled(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data statusBarData) cells.Signal<bool> { data.outlineToggledEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitOutlineToggled(self) void { cells.Read(self.cell, fn(data statusBarData) cells.Signal<bool> { data.outlineToggledEvent.Clone() }).Emit(true) }
+
+    fn ForgetOutlineToggled(self, id u64) void { cells.Read(self.cell, fn(data statusBarData) cells.Signal<bool> { data.outlineToggledEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data statusBarData) cells.Signal<bool> { data.outlineToggledEvent.Clone() }).Disconnect(id)
+    }
+
+    fn AttachItems(self, start sit.Box, end sit.Box) void {
+        self.base().InsertChildAfter(start, self.WordsLbl())
+        self.base().InsertChildAfter(end, values.Must(start.GetNextSibling()))
+    }
+
+    fn SetOutlineAvailable(self, available bool) void {
+        self.OutlineBtn().SetSensitive(available)
+        if !available {
+            self.OutlineBtn().SetActive(false)
+        }
+    }
+
+    fn SepLabel(self, text String) sit.Label {
+        const sep = sit.NewSeparator(sit.Orientation.Vertical)
+        self.base().Append(sep)
+        const l = sit.NewLabel(text)
+        l.SetMarginStart(8)
+        l.SetMarginEnd(8)
+        self.base().Append(l)
+        return l
+    }
+
+    fn UpdateForTab(self, tab EditorTab) void {
+        if tab.IsNull() {
+            self.PosLbl().SetLabel("-")
+            self.LangLbl().SetLabel("-")
+            self.WordsLbl().SetLabel("-")
+            self.ModeLbl().SetLabel("-")
+            self.EolLbl().SetLabel("-")
+            return
+        }
+        const buf = tab.Buffer()
+        var cursor = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        cursor = sit.TextBufferIterAtMark(buf, buf.GetInsert())
+        self.PosLbl().SetLabel(i18n.Fill2(i18n.Tr("Ln %d, Col %d"), format.I32(sit.TextIterLine(cursor) + 1), format.I32(sit.TextIterLineOffset(cursor) + 1)))
+        const lang = unported("status_bar:82", "call Sit.TextBuffer.get_language on Sit.TextBuffer")
+        self.LangLbl().SetLabel(unported("status_bar:83", "member GtkSource.Language.name of GtkSource.Language?") if !lang.IsNone() else i18n.Tr("Plain Text"))
+        var ts = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var te = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        ts = sit.TextBufferIterAtOffset(buf, 0)
+        te = sit.TextBufferIterAtOffset(buf, -1)
+        const txt = sit.TextBufferRangeText(buf, ts, te, false)
+        self.EolLbl().SetLabel(i18n.Tr("CRLF") if unported("status_bar:88", "in on string") else (i18n.Tr("CR") if unported("status_bar:88", "in on string") else i18n.Tr("LF")))
+        self.WordsLbl().SetLabel(i18n.Fill1(i18n.Tr("%d words"), format.I32(StatusBarCountWords(txt))))
+        self.ModeLbl().SetLabel(i18n.Tr("OVR") if tab.View().GetOverwrite() else i18n.Tr("INS"))
+    }
+}
+
+fn NoStatusBar() StatusBar { StatusBar { native = .None cell = cells.NullCell<statusBarData>() } }
+
+fn statusBarFields() statusBarData {
+
+    statusBarData {
+        posLbl = .None
+        encLbl = .None
+        eolLbl = .None
+        langLbl = .None
+        modeLbl = .None
+        wordsLbl = .None
+        outlineBtn = .None
+        outlineToggledEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshStatusBar() StatusBar {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    StatusBar { native = .Some(base) cell = cells.NewCell(statusBarFields()) }
+}
+
+fn NewStatusBar() StatusBar {
+    const made = freshStatusBar()
+    made.base().SetOrientation(sit.Orientation.Horizontal)
+    made.base().SetSpacing(0)
+    made.base().AddCssClass("edit-statusbar")
+    made.SetPosLbl(made.SepLabel("Ln 1, Col 1"))
+    made.SetEncLbl(made.SepLabel("UTF-8"))
+    made.SetEolLbl(made.SepLabel("LF"))
+    made.SetLangLbl(made.SepLabel("Plain Text"))
+    made.SetModeLbl(made.SepLabel("INS"))
+    made.SetWordsLbl(made.SepLabel("0 words"))
+    const spacer = sit.NewBox(sit.Orientation.Horizontal, 0)
+    spacer.SetHexpand(true)
+    made.base().Append(spacer)
+    made.SetOutlineBtn(sit.NewToggleButton())
+    made.OutlineBtn().SetIconName("view-list-symbolic")
+    made.OutlineBtn().SetTooltipText(i18n.Tr("Toggle outline panel"))
+    made.OutlineBtn().AddCssClass("flat")
+    made.OutlineBtn().SetSensitive(false)
+    const owner = made.Clone()
+    discard made.OutlineBtn().OnToggled(fn() void capture($owner) {
+        owner.EmitOutlineToggled()
+    })
+    made.base().Append(made.OutlineBtn())
+    made
+}
+
+fn StatusBarCountWords(txt String) i32 {
+    var n = 0
+    var inW = false
+    for i in range(0, cells.Length(txt), 1) {
+        const alnum = cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(cells.ByteAt(txt, i)))) || cells.ByteAt(txt, i) == 95
+        if alnum && !inW {
+            n += 1
+            inW = true
+        } else {
+            if !alnum {
+                inW = false
+            }
+        }
+    }
+    return n
+}

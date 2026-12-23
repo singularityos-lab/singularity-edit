@@ -1,0 +1,81 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.platform
+import sit
+
+struct fileChosenData {
+    run fn(platform.File) void
+}
+
+struct FileChosen implements cells.Handle<FileChosen> {
+    cell cells.Cell<fileChosenData>
+
+    fn Clone(self) FileChosen { FileChosen { cell = self.cell.Clone() } }
+
+    fn Same(self, other FileChosen) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, file platform.File) void { self.cell.With(fn(data fileChosenData) void capture(file) { runFileChosen(data.run, file) }) }
+}
+
+fn NoFileChosen() FileChosen { FileChosen { cell = cells.NullCell<fileChosenData>() } }
+
+fn NewFileChosen($run fn(platform.File) void) FileChosen { FileChosen { cell = cells.NewCell<fileChosenData>(fileChosenData { run = run }) } }
+
+fn runFileChosen(action fn(platform.File) void, file platform.File) void { action(file) }
+
+struct askData {
+    made bool
+}
+
+struct Ask implements cells.Handle<Ask> {
+    cell cells.Cell<askData>
+
+    fn Clone(self) Ask { Ask { cell = self.cell.Clone() } }
+
+    fn Same(self, other Ask) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoAsk() Ask { Ask { cell = cells.NullCell<askData>() } }
+
+fn askFields() askData {
+
+    askData {
+        made = true
+    }
+}
+
+fn freshAsk() Ask {
+
+    Ask { cell = cells.NewCell(askFields()) }
+}
+
+fn NewAsk() Ask {
+    const made = freshAsk()
+    made
+}
+
+fn AskFolder(window sit.Window, shortcut platform.File, start platform.File, done FileChosen) void {
+    done.Call(platform.FileForPath("/"))
+}
+
+fn AskFile(window sit.Window, shortcut platform.File, start platform.File, done FileChosen) void {
+    done.Call(platform.FileForPath("/"))
+}
+
+fn AskSave(window Option<sit.Window>, initial platform.File, done FileChosen) void {
+    done.Call(platform.FileForPath("/"))
+}
+
+fn AskPalette(palette sinty.CommandPalette, items cells.List<PaletteCommand>) void {
+    palette.Open()
+}

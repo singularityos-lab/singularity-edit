@@ -1,0 +1,353 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.values
+import sit
+import std.bytes
+import std.text as strings
+import treesitter
+
+struct tsHighlighterData {
+    parser treesitter.Parser
+    tree Option<treesitter.Tree>
+    tags cells.Map<String, sit.TextTag>
+    unstyled cells.Set<String>
+    reparse u32
+    inserted Option<sit.Subscription>
+    removing Option<sit.Subscription>
+    scheme i32
+    buffer sit.TextBuffer
+    def TsLanguageDef
+    treeUpdated cells.Signal0
+}
+
+/// Parses the text of a buffer after every change and paints what the highlight query finds. The colours come from
+/// the style scheme when it has them, otherwise from a standard palette.
+struct TsHighlighter implements cells.Handle<TsHighlighter> {
+    cell cells.Cell<tsHighlighterData>
+
+    fn Clone(self) TsHighlighter { TsHighlighter { cell = self.cell.Clone() } }
+
+    fn Same(self, other TsHighlighter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Buffer(self) sit.TextBuffer { cells.Read(self.cell, fn(data tsHighlighterData) sit.TextBuffer { data.buffer }) }
+
+    fn Def(self) TsLanguageDef { cells.Read(self.cell, fn(data tsHighlighterData) TsLanguageDef { data.def.Clone() }) }
+
+    fn Tree(self) Option<treesitter.Tree> { cells.Read(self.cell, fn(data tsHighlighterData) Option<treesitter.Tree> { copyTree(data.tree) }) }
+
+    fn OnTreeUpdated(self, $handler fn() void) u64 { self.treeUpdatedEvent().Connect($handler) }
+
+    fn EmitTreeUpdated(self) void { self.treeUpdatedEvent().Emit() }
+
+    fn treeUpdatedEvent(self) cells.Signal0 { cells.Read(self.cell, fn(data tsHighlighterData) cells.Signal0 { data.treeUpdated.Clone() }) }
+
+    /// Stops following the buffer and takes its colours away.
+    fn Detach(self) void {
+        const buffer = self.Buffer()
+        self.cell.Edit(fn(&data tsHighlighterData) void capture(buffer) {
+            cancelSubscription(data.inserted)
+            cancelSubscription(data.removing)
+            data.inserted = .None
+            data.removing = .None
+            if data.scheme != 0 { sinty.ForgetSourceStyleScheme(buffer, data.scheme) }
+            data.scheme = 0
+            if data.reparse != 0 { discard sit.RemoveSource(data.reparse) }
+            data.reparse = 0
+            data.tree = .None
+        })
+        removeTsTags(buffer)
+    }
+
+    fn insertedText(self, at sit.TextIter, value String) void {
+        const buffer = self.Buffer()
+        const start = sit.TextBufferIterAtOffset(buffer, sit.TextIterOffset(at) - cells.CharCount(value))
+        const endByte = byteOf(buffer, at)
+        const startByte = endByte - values.UintOfI32(cells.Length(value))
+        self.changed(treesitter.InputEdit {
+            StartByte = startByte
+            OldEndByte = startByte
+            NewEndByte = endByte
+            StartPoint = pointOf(buffer, start)
+            OldEndPoint = pointOf(buffer, start)
+            NewEndPoint = pointOf(buffer, at)
+        })
+    }
+
+    fn deletingText(self, start sit.TextIter, end sit.TextIter) void {
+        const buffer = self.Buffer()
+        const startByte = byteOf(buffer, start)
+        self.changed(treesitter.InputEdit {
+            StartByte = startByte
+            OldEndByte = byteOf(buffer, end)
+            NewEndByte = startByte
+            StartPoint = pointOf(buffer, start)
+            OldEndPoint = pointOf(buffer, end)
+            NewEndPoint = pointOf(buffer, start)
+        })
+    }
+
+    fn changed(self, change treesitter.InputEdit) void {
+        match self.Tree() {
+            Some(tree): { tree.Edit(change) }
+            None: {}
+        }
+        self.schedule(true)
+    }
+
+    /// Paints again when the program is idle, after a new parse when the text changed.
+    fn schedule(self, parse bool) void {
+        const waiting = cells.Read(self.cell, fn(data tsHighlighterData) bool { data.reparse != 0 })
+        if waiting return
+        const owner = self.Clone()
+        const id = sit.AddIdle(200, fn() bool capture($owner, parse) {
+            owner.cell.Edit(fn(&data tsHighlighterData) void { data.reparse = 0 })
+            if parse { owner.parse() }
+            owner.paint()
+            if parse { owner.EmitTreeUpdated() }
+            false
+        })
+        self.cell.Edit(fn(&data tsHighlighterData) void capture(id) { data.reparse = id })
+    }
+
+    fn parse(self) void {
+        const source = sit.TextBufferText(self.Buffer())
+        self.cell.Edit(fn(&data tsHighlighterData) void capture(source) { data.tree = data.parser.Parse(data.tree, source) })
+    }
+
+    fn tagFor(self, name String) Option<sit.TextTag> {
+        const known = cells.Read(self.cell, fn(data tsHighlighterData) Option<sit.TextTag> capture(name) { data.tags.Get(name) })
+        if known.IsSome() return known
+        const plain = cells.Read(self.cell, fn(data tsHighlighterData) bool capture(name) { data.unstyled.Has(name) })
+        if plain return .None
+        const style = CaptureStyle(name)
+        if style == "" {
+            self.cell.Edit(fn(&data tsHighlighterData) void capture(name) { discard data.unstyled.Add(strings.Copy(name)) })
+            return .None
+        }
+        const buffer = self.Buffer()
+        const table = buffer.GetTagTable()
+        const tag = tableTag(table, "ts:" + name)
+        const look = sinty.SourceBufferStyle(buffer, style)
+        tag.SetForeground(if look.Foreground == "" { FallbackStyleColor(style) } else { strings.Copy(look.Foreground) })
+        if look.Bold { tag.SetWeight(700) }
+        if look.Italic { tag.SetNumberProperty("style", 2.0) }
+        self.cell.Edit(fn(&data tsHighlighterData) void capture(name, tag) { data.tags.Set(strings.Copy(name), tag) })
+        .Some(tag)
+    }
+
+    fn paint(self) void {
+        const def = self.Def()
+        const query = def.HighlightsQuery() else { return }
+        const tree = self.Tree() else { return }
+        const buffer = self.Buffer()
+        removeTsTags(buffer)
+        const source = sit.TextBufferText(buffer)
+        const key = sinty.ComputeKey("edit-highlights:" + def.Name(), bytes.FromText(source))
+        const predicates = def.HighlightsPredicates()
+        const patterns = query.Clone()
+        const contents = strings.Copy(source)
+        const packed = values.OctetsOfBytes(sinty.SharedCompute().Call(1, key, fn() own bytes.Bytes capture($patterns, $predicates, $contents, $tree) {
+            CollectSpans(patterns, predicates, tree, contents).ToBytes()
+        }))
+        var at = 0
+        while at + 12 <= packed.Size() {
+            const first = packedNumber(packed, at)
+            const last = packedNumber(packed, at + 4)
+            const name = query.CaptureName(values.UintOfI32(packedNumber(packed, at + 8)))
+            at += 12
+            match self.tagFor(name) {
+                Some(tag): { sit.TextBufferApplyTag(buffer, tag, sit.TextBufferIterAtOffset(buffer, first), sit.TextBufferIterAtOffset(buffer, last)) }
+                None: {}
+            }
+        }
+    }
+}
+
+fn NoTsHighlighter() TsHighlighter { TsHighlighter { cell = cells.NullCell<tsHighlighterData>() } }
+
+fn cancelSubscription(kept Option<sit.Subscription>) void {
+    match kept {
+        Some(subscription): { subscription.Cancel() }
+        None: {}
+    }
+}
+
+fn copyTree(tree Option<treesitter.Tree>) Option<treesitter.Tree> {
+    match tree {
+        Some(known): .Some(known.Clone())
+        None: .None
+    }
+}
+
+fn tableTag(table sit.TextTagTable, name String) sit.TextTag {
+    match table.Lookup(name) {
+        Some(known): { return known }
+        None: {}
+    }
+    const tag = sit.NewTextTag(name)
+    discard table.Add(tag)
+    tag
+}
+
+fn removeTsTags(buffer sit.TextBuffer) void {
+    const start = sit.TextBufferStartIter(buffer)
+    const end = sit.TextBufferEndIter(buffer)
+    const found = cells.NewList<sit.TextTag>(fn(tag sit.TextTag) sit.TextTag { tag }, fn(left sit.TextTag, right sit.TextTag) bool { left.Identity() == right.Identity() })
+    buffer.GetTagTable().Foreach(fn(tag sit.TextTag) void capture(found) {
+        if strings.StartsWith(tag.GetName(), "ts:") { found.Add(tag) }
+    })
+    for tag in found.Items() { sit.TextBufferRemoveTag(buffer, tag, start, end) }
+}
+
+fn byteOf(buffer sit.TextBuffer, at sit.TextIter) u32 {
+    values.UintOfI32(cells.Length(sit.TextBufferRangeText(buffer, sit.TextBufferStartIter(buffer), at, true)))
+}
+
+fn pointOf(buffer sit.TextBuffer, at sit.TextIter) treesitter.Point {
+    const start = sit.TextIterSetLineOffset(at, 0)
+    treesitter.Point {
+        Row = values.UintOfI32(sit.TextIterLine(at))
+        Column = values.UintOfI32(cells.Length(sit.TextBufferRangeText(buffer, start, at, true)))
+    }
+}
+
+/// Follows a buffer with the grammar of a language.
+fn NewTsHighlighter(buffer sit.TextBuffer, def TsLanguageDef) TsHighlighter {
+    TsLangRegistryGetDefault().EnsureQueriesLoaded(def)
+    const made = TsHighlighter {
+        cell = cells.NewCell<tsHighlighterData>(tsHighlighterData {
+            parser = treesitter.NewParser(def.Language())
+            tree = .None
+            tags = cells.TextMap<sit.TextTag>(fn(tag sit.TextTag) sit.TextTag { tag })
+            unstyled = cells.TextSet()
+            reparse = 0
+            inserted = .None
+            removing = .None
+            scheme = 0
+            buffer = buffer
+            def = def.Clone()
+            treeUpdated = cells.NewSignal0()
+        })
+    }
+    const writer = made.Clone()
+    const inserted = sit.TextBufferConnectInsertText(buffer, fn(at sit.TextIter, value String) void capture($writer) { writer.insertedText(at, value) })
+    const eraser = made.Clone()
+    const removing = sit.TextBufferConnectDeleteRange(buffer, fn(start sit.TextIter, end sit.TextIter) void capture($eraser) { eraser.deletingText(start, end) })
+    const painter = made.Clone()
+    const scheme = sinty.OnSourceStyleScheme(buffer, fn() void capture($painter) {
+        painter.cell.Edit(fn(&data tsHighlighterData) void {
+            data.tags.Clear()
+            data.unstyled.Clear()
+        })
+        painter.schedule(false)
+    })
+    made.cell.Edit(fn(&data tsHighlighterData) void capture(inserted, removing, scheme) {
+        data.inserted = .Some(inserted)
+        data.removing = .Some(removing)
+        data.scheme = scheme
+    })
+    made.parse()
+    made.paint()
+    const owner = made.Clone()
+    discard sit.AddIdle(200, fn() bool capture($owner) {
+        owner.EmitTreeUpdated()
+        false
+    })
+    made
+}
+
+/// The style of a capture name of a highlight query, or an empty text when it has none.
+fn CaptureStyle(name String) String {
+    const styles = [
+        "comment", "def:comment", "string", "def:string", "character", "def:string", "number", "def:number",
+        "float", "def:floating-point", "boolean", "def:boolean", "constant.builtin", "def:special-constant",
+        "constant", "def:constant", "keyword", "def:keyword", "conditional", "def:keyword", "repeat", "def:keyword",
+        "include", "def:keyword", "exception", "def:keyword", "operator", "def:operator", "function.builtin", "def:builtin",
+        "function", "def:function", "method", "def:function", "constructor", "def:function", "type.builtin", "def:builtin",
+        "type", "def:type", "attribute", "def:preprocessor", "preproc", "def:preprocessor", "macro", "def:preprocessor",
+        "label", "def:preprocessor", "namespace", "def:type", "module", "def:type", "tag", "def:keyword",
+        "punctuation", "def:operator", "property", "def:identifier", "field", "def:identifier",
+        "variable", "def:identifier", "parameter", "def:identifier"
+    ]
+    var prefix = ""
+    var style = ""
+    var first = true
+    for each in styles {
+        if first {
+            prefix = strings.Copy(each)
+        } else {
+            if style == "" && strings.StartsWith(name, prefix) { style = strings.Copy(each) }
+        }
+        first = !first
+    }
+    style
+}
+
+/// The colour of a style that the scheme does not set.
+fn FallbackStyleColor(style String) String {
+    if style == "def:keyword" return "#c678dd"
+    if style == "def:function" return "#61afef"
+    if style == "def:builtin" || style == "def:operator" return "#56b6c2"
+    if style == "def:type" return "#e5c07b"
+    if style == "def:string" return "#98c379"
+    if style == "def:number" || style == "def:floating-point" || style == "def:boolean" return "#d19a66"
+    if style == "def:constant" || style == "def:special-constant" return "#d19a66"
+    if style == "def:comment" return "#7f848e"
+    if style == "def:preprocessor" return "#e06c75"
+    "#abb2bf"
+}
+
+fn packNumber(into values.Octets, number i32) void {
+    var rest = number
+    for _ in range(0, 4, 1) {
+        into.Add(values.ByteOfI32(rest % 256))
+        rest = rest / 256
+    }
+}
+
+fn packedNumber(from values.Octets, at i32) i32 {
+    i32.From(from.At(at)) + i32.From(from.At(at + 1)) * 256 + i32.From(from.At(at + 2)) * 65536 + i32.From(from.At(at + 3)) * 16777216
+}
+
+/// Counts the characters between two bytes of a text.
+fn charsBetween(source String, from i32, to i32) i32 {
+    var count = 0
+    var at = from
+    while at < to {
+        const byte = cells.ByteAt(source, at)
+        if byte < 128 || byte >= 192 { count += 1 }
+        at += 1
+    }
+    count
+}
+
+/// Runs the highlight query and packs, for every capture, its first character, its end and the number of its name.
+fn CollectSpans(query treesitter.Query, predicates TsPredicates, tree treesitter.Tree, source String) values.Octets {
+    const spans = values.NewOctets(0)
+    const length = cells.Length(source)
+    var cursorByte = 0
+    var cursorChar = 0
+    const cursor = treesitter.RunQuery(query, tree)
+    while true {
+        const place = cursor.NextCapture() else { break }
+        if !predicates.IsNull() && !predicates.Accepts(cursor, source) continue
+        const found = cursor.CaptureAt(place)
+        const start = values.IntOfU32(found.StartByte)
+        const end = values.IntOfU32(found.EndByte)
+        if start >= end || end > length continue
+        if start < cursorByte {
+            cursorByte = 0
+            cursorChar = 0
+        }
+        cursorChar += charsBetween(source, cursorByte, start)
+        cursorByte = start
+        packNumber(spans, cursorChar)
+        packNumber(spans, cursorChar + charsBetween(source, start, end))
+        packNumber(spans, values.IntOfU32(found.Index))
+    }
+    spans
+}

@@ -1,0 +1,496 @@
+package main
+
+import sinty.cells
+import sinty.fibers
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sit
+import std.text as strings
+
+struct lspManagerDiagnostics {
+    uri String
+    items jsondoc.Array
+}
+
+struct lspManagerServerState {
+    name String
+    stateValue String
+}
+
+struct lspManagerLogLine {
+    name String
+    line String
+}
+
+struct lspManagerWorkspaceEdit {
+    editValue jsondoc.Object
+    utf8 bool
+}
+
+struct lspServerSpecData {
+    name String
+    languageId String
+    argv cells.List<String>
+    markers cells.List<String>
+}
+
+struct LspServerSpec implements cells.Handle<LspServerSpec> {
+    cell cells.Cell<lspServerSpecData>
+
+    fn Clone(self) LspServerSpec { LspServerSpec { cell = self.cell.Clone() } }
+
+    fn Same(self, other LspServerSpec) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data lspServerSpecData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data lspServerSpecData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn LanguageId(self) String { cells.Read(self.cell, fn(data lspServerSpecData) String { strings.Copy(data.languageId) }) }
+
+    fn SetLanguageId(self, value String) void { self.cell.Edit(fn(&data lspServerSpecData) void capture(value) { data.languageId = strings.Copy(value) }) }
+
+    fn Argv(self) cells.List<String> { cells.Read(self.cell, fn(data lspServerSpecData) cells.List<String> { data.argv.Clone() }) }
+
+    fn SetArgv(self, value cells.List<String>) void { self.cell.Edit(fn(&data lspServerSpecData) void capture(value) { data.argv = value.Clone() }) }
+
+    fn Markers(self) cells.List<String> { cells.Read(self.cell, fn(data lspServerSpecData) cells.List<String> { data.markers.Clone() }) }
+
+    fn SetMarkers(self, value cells.List<String>) void { self.cell.Edit(fn(&data lspServerSpecData) void capture(value) { data.markers = value.Clone() }) }
+}
+
+fn NoLspServerSpec() LspServerSpec { LspServerSpec { cell = cells.NullCell<lspServerSpecData>() } }
+
+fn lspServerSpecFields() lspServerSpecData {
+
+    lspServerSpecData {
+        name = ""
+        languageId = ""
+        argv = cells.NullList<String>()
+        markers = cells.NullList<String>()
+    }
+}
+
+fn freshLspServerSpec() LspServerSpec {
+
+    LspServerSpec { cell = cells.NewCell(lspServerSpecFields()) }
+}
+
+fn NewLspServerSpec(name String, languageId String, argv cells.List<String>, markers cells.List<String>) LspServerSpec {
+    const made = freshLspServerSpec()
+    made.SetName(strings.Copy(name))
+    made.SetLanguageId(strings.Copy(languageId))
+    made.SetArgv(argv.Copy())
+    made.SetMarkers(markers.Copy())
+    made
+}
+
+struct lspWaiterData {
+    callback SourceFunc
+}
+
+struct LspWaiter implements cells.Handle<LspWaiter> {
+    cell cells.Cell<lspWaiterData>
+
+    fn Clone(self) LspWaiter { LspWaiter { cell = self.cell.Clone() } }
+
+    fn Same(self, other LspWaiter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Callback(self) SourceFunc { cells.Read(self.cell, fn(data lspWaiterData) SourceFunc { data.callback.Clone() }) }
+
+    fn SetCallback(self, value SourceFunc) void { self.cell.Edit(fn(&data lspWaiterData) void capture(value) { data.callback = value.Clone() }) }
+}
+
+fn NoLspWaiter() LspWaiter { LspWaiter { cell = cells.NullCell<lspWaiterData>() } }
+
+fn lspWaiterFields() lspWaiterData {
+
+    lspWaiterData {
+        callback = NoSourceFunc()
+    }
+}
+
+fn freshLspWaiter() LspWaiter {
+
+    LspWaiter { cell = cells.NewCell(lspWaiterFields()) }
+}
+
+fn NewLspWaiter() LspWaiter {
+    const made = freshLspWaiter()
+    made
+}
+
+struct lspManagerData {
+    byLanguage cells.Map<String, cells.List<LspServerSpec>>
+    nativeTsc i32
+    clients cells.Map<String, LspClient>
+    starting cells.Map<String, cells.List<LspWaiter>>
+    diagnosticsEvent cells.Signal<lspManagerDiagnostics>
+    serverStateEvent cells.Signal<lspManagerServerState>
+    logLineEvent cells.Signal<lspManagerLogLine>
+    workspaceEditEvent cells.Signal<lspManagerWorkspaceEdit>
+}
+
+struct LspManager implements cells.Handle<LspManager> {
+    cell cells.Cell<lspManagerData>
+
+    fn Clone(self) LspManager { LspManager { cell = self.cell.Clone() } }
+
+    fn Same(self, other LspManager) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn ByLanguage(self) cells.Map<String, cells.List<LspServerSpec>> { cells.Read(self.cell, fn(data lspManagerData) cells.Map<String, cells.List<LspServerSpec>> { data.byLanguage.Clone() }) }
+
+    fn SetByLanguage(self, value cells.Map<String, cells.List<LspServerSpec>>) void { self.cell.Edit(fn(&data lspManagerData) void capture(value) { data.byLanguage = value.Clone() }) }
+
+    fn NativeTsc(self) i32 { cells.Read(self.cell, fn(data lspManagerData) i32 { data.nativeTsc }) }
+
+    fn SetNativeTsc(self, value i32) void { self.cell.Edit(fn(&data lspManagerData) void capture(value) { data.nativeTsc = value }) }
+
+    fn Clients(self) cells.Map<String, LspClient> { cells.Read(self.cell, fn(data lspManagerData) cells.Map<String, LspClient> { data.clients.Clone() }) }
+
+    fn SetClients(self, value cells.Map<String, LspClient>) void { self.cell.Edit(fn(&data lspManagerData) void capture(value) { data.clients = value.Clone() }) }
+
+    fn Starting(self) cells.Map<String, cells.List<LspWaiter>> { cells.Read(self.cell, fn(data lspManagerData) cells.Map<String, cells.List<LspWaiter>> { data.starting.Clone() }) }
+
+    fn SetStarting(self, value cells.Map<String, cells.List<LspWaiter>>) void { self.cell.Edit(fn(&data lspManagerData) void capture(value) { data.starting = value.Clone() }) }
+
+    fn OnDiagnostics(self, $handler fn(String, jsondoc.Array) void) u64 { cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerDiagnostics> { data.diagnosticsEvent.Clone() }).Connect(fn(value lspManagerDiagnostics) void capture($handler) { handler(value.uri, value.items) }) }
+
+    fn EmitDiagnostics(self, uri String, items jsondoc.Array) void { cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerDiagnostics> { data.diagnosticsEvent.Clone() }).Emit(lspManagerDiagnostics { uri = strings.Copy(uri) items = items.Clone() }) }
+
+    fn ForgetDiagnostics(self, id u64) void { cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerDiagnostics> { data.diagnosticsEvent.Clone() }).Disconnect(id) }
+
+    fn OnServerState(self, $handler fn(String, String) void) u64 { cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerServerState> { data.serverStateEvent.Clone() }).Connect(fn(value lspManagerServerState) void capture($handler) { handler(value.name, value.stateValue) }) }
+
+    fn EmitServerState(self, name String, stateValue String) void { cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerServerState> { data.serverStateEvent.Clone() }).Emit(lspManagerServerState { name = strings.Copy(name) stateValue = strings.Copy(stateValue) }) }
+
+    fn ForgetServerState(self, id u64) void { cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerServerState> { data.serverStateEvent.Clone() }).Disconnect(id) }
+
+    fn OnLogLine(self, $handler fn(String, String) void) u64 { cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerLogLine> { data.logLineEvent.Clone() }).Connect(fn(value lspManagerLogLine) void capture($handler) { handler(value.name, value.line) }) }
+
+    fn EmitLogLine(self, name String, line String) void { cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerLogLine> { data.logLineEvent.Clone() }).Emit(lspManagerLogLine { name = strings.Copy(name) line = strings.Copy(line) }) }
+
+    fn ForgetLogLine(self, id u64) void { cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerLogLine> { data.logLineEvent.Clone() }).Disconnect(id) }
+
+    fn OnWorkspaceEdit(self, $handler fn(jsondoc.Object, bool) void) u64 { cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerWorkspaceEdit> { data.workspaceEditEvent.Clone() }).Connect(fn(value lspManagerWorkspaceEdit) void capture($handler) { handler(value.editValue, value.utf8) }) }
+
+    fn EmitWorkspaceEdit(self, editValue jsondoc.Object, utf8 bool) void { cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerWorkspaceEdit> { data.workspaceEditEvent.Clone() }).Emit(lspManagerWorkspaceEdit { editValue = editValue.Clone() utf8 = utf8 }) }
+
+    fn ForgetWorkspaceEdit(self, id u64) void { cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerWorkspaceEdit> { data.workspaceEditEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerDiagnostics> { data.diagnosticsEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerServerState> { data.serverStateEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerLogLine> { data.logLineEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data lspManagerData) cells.Signal<lspManagerWorkspaceEdit> { data.workspaceEditEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Add(self, spec LspServerSpec, ids cells.List<String>) void {
+        for id in ids.Items() {
+            var list = values.ValueOr<cells.List<LspServerSpec>>(self.ByLanguage().Get(id), cells.NullList<LspServerSpec>())
+            if list.IsNull() {
+                list = cells.Handles<LspServerSpec>()
+                self.ByLanguage().Set(id, list.Clone())
+            }
+            list.Add(spec.Clone())
+        }
+    }
+
+    fn SpecFor(self, language Option<String>, file platform.File) LspServerSpec {
+        if language.IsNone() return NoLspServerSpec()
+        const list = values.ValueOr<cells.List<LspServerSpec>>(self.ByLanguage().Get(cells.OrEmpty(language)), cells.NullList<LspServerSpec>())
+        if list.IsNull() return NoLspServerSpec()
+        const dsh = DshForFile(file)
+        for spec in list.Items() {
+            if !dsh.IsNull() {
+                if spec.Name() == "tsc" || !dsh.HasProgram(spec.Argv().At(0)) continue
+                return spec
+            }
+            if unported("lsp_lsp_manager:75", "function GLib.Environment.find_program_in_path").IsNone() continue
+            if self.Usable(spec, file) return spec
+        }
+        return NoLspServerSpec()
+    }
+
+    fn Usable(self, spec LspServerSpec, file platform.File) bool {
+        if spec.Name() == "typescript-language-server" {
+            const root = LspManagerRootFor(file, spec.Markers()) if !file.IsNull() else values.HomeDirectory()
+            return !LspManagerFindTsserver(root, spec.Argv().At(0)).IsNone()
+        }
+        if spec.Name() == "tsc" {
+            if self.NativeTsc() < 0 {
+                self.SetNativeTsc(1 if LspManagerTscMajor() >= 7 else 0)
+            }
+            return self.NativeTsc() == 1
+        }
+        return true
+    }
+
+    fn ClientFor(self, language String, file platform.File) LspClient {
+        const spec = self.SpecFor(.Some(strings.Copy(language)), file)
+        if spec.IsNull() return NoLspClient()
+        const root = LspManagerRootFor(file, spec.Markers())
+        const dsh = DshForFile(file)
+        const key = ("dsh|" if !dsh.IsNull() else "") + spec.Name() + "|" + root
+        const existing = values.ValueOr<LspClient>(self.Clients().Get(key), NoLspClient())
+        if !existing.IsNull() && !self.Starting().Has(key) {
+            return existing.Clone() if existing.Alive() else NoLspClient()
+        }
+        const waiters = values.ValueOr<cells.List<LspWaiter>>(self.Starting().Get(key), cells.NullList<LspWaiter>())
+        if !waiters.IsNull() {
+            const w = NewLspWaiter()
+            const waiting = fibers.Current()
+            const resume = NewSourceFunc(fn() bool capture($waiting) {
+                waiting.Resume()
+                false
+            })
+            w.SetCallback(resume.Clone())
+            waiters.Add(w.Clone())
+            fibers.Pause()
+            const c = values.ValueOr<LspClient>(self.Clients().Get(key), NoLspClient())
+            return c.Clone() if !c.IsNull() && c.Alive() else NoLspClient()
+        }
+        self.Starting().Set(key, cells.Handles<LspWaiter>())
+        const client = values.NewVar<LspClient>(NewLspClient(spec.Name(), root), fn(value LspClient) LspClient { value.Clone() })
+        client.Get().SetDsh(dsh.Clone())
+        self.Clients().Set(key, client.Get())
+        const owner = self.Clone()
+        const client2 = client.Clone()
+        discard client.Get().OnNotification(fn(method String, prm jsondoc.Node) void capture($owner, $client2) {
+            owner.OnNotification(client2.Get(), method, prm)
+        })
+        const owner2 = self.Clone()
+        const spec2 = spec.Clone()
+        discard client.Get().OnLogLine(fn(line String) void capture($owner2, $spec2) {
+            owner2.EmitLogLine(spec2.Name(), line)
+        })
+        const owner3 = self.Clone()
+        const client3 = client.Clone()
+        discard client.Get().OnApplyEditRequested(fn(editValue jsondoc.Object) void capture($owner3, $client3) {
+            owner3.EmitWorkspaceEdit(editValue, client3.Get().Utf8Positions())
+        })
+        const owner4 = self.Clone()
+        const key2 = strings.Copy(key)
+        const spec3 = spec.Clone()
+        discard client.Get().OnExited(fn() void capture($owner4, $key2, $spec3) {
+            discard owner4.Clients().Unset(key2)
+            owner4.EmitServerState(spec3.Name(), "stopped")
+        })
+        self.EmitServerState(spec.Name(), "starting")
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = client.Get().Start(spec.Argv()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            const done2 = client.Get().Initialize(jsondoc.NoNode() if !dsh.IsNull() else self.InitOptions(spec, root)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done2
+            self.EmitServerState(spec.Name(), "ready")
+            break
+        }
+        match failure {
+            Some(e): {
+                self.EmitLogLine(spec.Name(), "start failed: " + e.Message)
+                self.EmitServerState(spec.Name(), "failed")
+                discard self.Clients().Unset(key)
+                client.Set(NoLspClient())
+            }
+            None: {}
+        }
+        const list = values.ValueOr<cells.List<LspWaiter>>(self.Starting().Get(key), cells.NullList<LspWaiter>())
+        discard self.Starting().Unset(key)
+        if !list.IsNull() {
+            for w in list.Items() {
+                const resume = w.Callback().Clone()
+                discard sit.AddIdle(200, fn() bool capture($resume) { resume.Call() })
+            }
+        }
+        return client.Get()
+    }
+
+    fn InitOptions(self, spec LspServerSpec, root String) jsondoc.Node {
+        if spec.Name() != "typescript-language-server" return jsondoc.NoNode()
+        const tsserver = LspManagerFindTsserver(root, spec.Argv().At(0))
+        if tsserver.IsNone() return jsondoc.NoNode()
+        const path = jsondoc.NewObject()
+        path.SetStringMember("path", cells.OrEmpty(tsserver))
+        const obj = jsondoc.NewObject()
+        obj.SetObjectMember("tsserver", path)
+        return unported("lsp_lsp_manager:187", "call Json.Node.init_object on Json.Node")
+    }
+
+    fn OnNotification(self, client LspClient, method String, prm jsondoc.Node) void {
+        if method == "textDocument/publishDiagnostics" && !prm.IsNull() {
+            const obj = prm.GetObject()
+            self.EmitDiagnostics(obj.GetStringMember("uri"), obj.GetArrayMember("diagnostics"))
+        } else {
+            if method == "window/logMessage" && !prm.IsNull() {
+                self.EmitLogLine(client.Language(), prm.GetObject().GetStringMember("message"))
+            }
+        }
+    }
+
+    fn Shutdown(self) void {
+        for c in unported("lsp_lsp_manager:226", "call GLib.HashTable.get_values on GLib.HashTable<string,Singularity.Apps.LspClient>").Items() {
+            c.Stop()
+        }
+        self.Clients().Clear()
+    }
+}
+
+fn NoLspManager() LspManager { LspManager { cell = cells.NullCell<lspManagerData>() } }
+
+fn lspManagerFields() lspManagerData {
+
+    lspManagerData {
+        byLanguage = cells.TextMap<cells.List<LspServerSpec>>(fn(value cells.List<LspServerSpec>) cells.List<LspServerSpec> { value.Clone() })
+        nativeTsc = -1
+        clients = cells.TextMap<LspClient>(fn(value LspClient) LspClient { value.Clone() })
+        starting = cells.TextMap<cells.List<LspWaiter>>(fn(value cells.List<LspWaiter>) cells.List<LspWaiter> { value.Clone() })
+        diagnosticsEvent = cells.NewSignal<lspManagerDiagnostics>()
+        serverStateEvent = cells.NewSignal<lspManagerServerState>()
+        logLineEvent = cells.NewSignal<lspManagerLogLine>()
+        workspaceEditEvent = cells.NewSignal<lspManagerWorkspaceEdit>()
+    }
+}
+
+fn freshLspManager() LspManager {
+
+    LspManager { cell = cells.NewCell(lspManagerFields()) }
+}
+
+fn NewLspManager() LspManager {
+    const made = freshLspManager()
+    made.Add(NewLspServerSpec("rust-analyzer", "rust", cells.TextsOf(["rust-analyzer"]), cells.TextsOf(["Cargo.toml"])), cells.TextsOf(["rust"]))
+    made.Add(NewLspServerSpec("pylsp", "python", cells.TextsOf(["pylsp"]), cells.TextsOf(["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt"])), cells.TextsOf(["python", "python3"]))
+    made.Add(NewLspServerSpec("typescript-language-server", "typescript", cells.TextsOf(["typescript-language-server", "--stdio"]), cells.TextsOf(["tsconfig.json", "package.json"])), cells.TextsOf(["typescript", "js", "javascript", "typescript-jsx", "jsx"]))
+    made.Add(NewLspServerSpec("tsc", "typescript", cells.TextsOf(["tsc", "--lsp", "--stdio"]), cells.TextsOf(["tsconfig.json", "package.json"])), cells.TextsOf(["typescript", "js", "javascript", "typescript-jsx", "jsx"]))
+    made.Add(NewLspServerSpec("gopls", "go", cells.TextsOf(["gopls"]), cells.TextsOf(["go.mod", "go.work"])), cells.TextsOf(["go"]))
+    made.Add(NewLspServerSpec("clangd", "c", cells.TextsOf(["clangd"]), cells.TextsOf(["compile_commands.json", "meson.build", "CMakeLists.txt", "Makefile"])), cells.TextsOf(["c", "cpp", "chdr", "cpphdr"]))
+    made.Add(NewLspServerSpec("vala-language-server", "vala", cells.TextsOf(["vala-language-server"]), cells.TextsOf(["meson.build"])), cells.TextsOf(["vala"]))
+    if !values.EnvironmentText("SINGULARITY_EDIT_LSP_LOG").IsNone() {
+        discard made.OnLogLine(fn(name String, line String) void {
+            values.PrintError("[" + name + "] " + line + "\n")
+        })
+        discard made.OnServerState(fn(name String, stateValue String) void {
+            values.PrintError("[" + name + "] state " + stateValue + "\n")
+        })
+    }
+    made
+}
+
+@threadlocal
+var lspManagerInstanceKept LspManager = NoLspManager()
+
+fn LspManagerInstance() LspManager { lspManagerInstanceKept.With(fn(value LspManager) LspManager { value.Clone() }) }
+
+fn SetLspManagerInstance(fresh LspManager) void {
+    lspManagerInstanceKept.Edit(fn(&value LspManager) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn LspManagerGetDefault() LspManager {
+    if LspManagerInstance().IsNull() {
+        SetLspManagerInstance(NewLspManager())
+    }
+    return LspManagerInstance()
+}
+
+fn LspManagerTscMajor() i32 {
+    var failure Option<values.Fault> = .None
+    while true {
+        var output Option<String> = .None
+        var status = 0
+        unported("lsp_lsp_manager:97", "function GLib.Process.spawn_sync")
+        const parts = cells.Split(cells.Strip(cells.OrEmpty(output)), " ", 0)
+        return numeric.ParseInt(cells.Split(parts.At(1), ".", 0).At(0)) if parts.Size() >= 2 else 0
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("GLib.SpawnError") {
+                const e = raised.Clone()
+                return 0
+            } else {
+            }
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn LspManagerLanguageIdFor(language String) String {
+    if language == "cpp" || language == "cpphdr" return "cpp"
+    if language == "chdr" return "c"
+    if language == "js" || language == "javascript" return "javascript"
+    if language == "jsx" return "javascriptreact"
+    if language == "typescript-jsx" return "typescriptreact"
+    if language == "python3" return "python"
+    return strings.Copy(language)
+}
+
+fn LspManagerRootFor(file platform.File, markers cells.List<String>) String {
+    var dir = file.GetParent()
+    const start = dir.Clone()
+    while !dir.IsNull() {
+        for marker in markers.Items() {
+            if dir.GetChild(marker).QueryExists() return cells.OrEmpty(dir.GetPath())
+        }
+        if dir.GetChild(".git").QueryExists() return cells.OrEmpty(dir.GetPath())
+        dir = dir.GetParent()
+    }
+    return cells.OrEmpty(start.GetPath() if !start.IsNull() else .Some(values.HomeDirectory()))
+}
+
+fn LspManagerFindTsserver(root String, program String) Option<String> {
+    var dir = platform.FileForPath(root)
+    while !dir.IsNull() {
+        const lib = dir.GetChild("node_modules").GetChild("typescript").GetChild("lib")
+        if lib.GetChild("tsserver.js").QueryExists() return lib.GetPath()
+        dir = dir.GetParent()
+    }
+    const bin = unported("lsp_lsp_manager:197", "function GLib.Environment.find_program_in_path")
+    if bin.IsNone() return .None
+    var real = cells.CopyOption(bin)
+    var failure Option<values.Fault> = .None
+    while true {
+        real = .Some(readLink(cells.OrEmpty(bin)))
+        if !strings.StartsWith(cells.OrEmpty(real), "/") {
+            real = .Some(values.JoinPath([values.DirectoryName(cells.OrEmpty(bin)), cells.OrEmpty(real)]))
+        }
+        break
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("GLib.FileError") {
+            } else {
+            }
+        }
+        None: {}
+    }
+    var nodeModules = platform.FileForPath(cells.OrEmpty(real)).GetParent()
+    while !nodeModules.IsNull() && !cells.IsText(nodeModules.GetBasename(), "node_modules") {
+        nodeModules = nodeModules.GetParent()
+    }
+    if nodeModules.IsNull() {
+        const prefix = platform.FileForPath(cells.OrEmpty(bin)).GetParent().GetParent()
+        nodeModules = prefix.GetChild("lib").GetChild("node_modules")
+    }
+    const lib = nodeModules.GetChild("typescript").GetChild("lib")
+    return lib.GetPath() if lib.GetChild("tsserver.js").QueryExists() else .None
+}

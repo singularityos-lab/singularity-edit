@@ -1,0 +1,192 @@
+package main
+
+import sinty.cells
+import sinty.values
+import std.text as strings
+import treesitter
+
+/// A language with a grammar, and its queries once they were read.
+struct tsLanguageDefData {
+    name String
+    language treesitter.Language
+    highlights Option<treesitter.Query>
+    folds Option<treesitter.Query>
+    locals Option<treesitter.Query>
+    predicates TsPredicates
+    loaded bool
+}
+
+struct TsLanguageDef implements cells.Handle<TsLanguageDef> {
+    cell cells.Cell<tsLanguageDefData>
+
+    fn Clone(self) TsLanguageDef { TsLanguageDef { cell = self.cell.Clone() } }
+
+    fn Same(self, other TsLanguageDef) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data tsLanguageDefData) String { strings.Copy(data.name) }) }
+
+    fn Language(self) treesitter.Language { cells.Read(self.cell, fn(data tsLanguageDefData) treesitter.Language { data.language }) }
+
+    fn HighlightsQuery(self) Option<treesitter.Query> { cells.Read(self.cell, fn(data tsLanguageDefData) Option<treesitter.Query> { copyQuery(data.highlights) }) }
+
+    fn FoldsQuery(self) Option<treesitter.Query> { cells.Read(self.cell, fn(data tsLanguageDefData) Option<treesitter.Query> { copyQuery(data.folds) }) }
+
+    fn LocalsQuery(self) Option<treesitter.Query> { cells.Read(self.cell, fn(data tsLanguageDefData) Option<treesitter.Query> { copyQuery(data.locals) }) }
+
+    fn HighlightsPredicates(self) TsPredicates { cells.Read(self.cell, fn(data tsLanguageDefData) TsPredicates { data.predicates.Clone() }) }
+}
+
+fn NoTsLanguageDef() TsLanguageDef { TsLanguageDef { cell = cells.NullCell<tsLanguageDefData>() } }
+
+fn copyQuery(query Option<treesitter.Query>) Option<treesitter.Query> {
+    match query {
+        Some(known): .Some(known.Clone())
+        None: .None
+    }
+}
+
+fn newTsLanguageDef(name String, language treesitter.Language) TsLanguageDef {
+    TsLanguageDef {
+        cell = cells.NewCell<tsLanguageDefData>(tsLanguageDefData {
+            name = strings.Copy(name)
+            language = language
+            highlights = .None
+            folds = .None
+            locals = .None
+            predicates = NoTsPredicates()
+            loaded = false
+        })
+    }
+}
+
+/// The languages by file extension.
+struct TsLangRegistry {
+    extensions cells.Map<String, TsLanguageDef>
+
+    /// Returns the language of a file name, or the null language.
+    fn LookupForName(self, name String) TsLanguageDef {
+        const dot = values.LastIndexOf(name, ".", 0)
+        if dot < 0 return NoTsLanguageDef()
+        const found = self.extensions.Get(values.Down(cells.Substring(name, dot + 1, -1))) else { return NoTsLanguageDef() }
+        found
+    }
+
+    /// Reads the queries of a language the first time it is used.
+    fn EnsureQueriesLoaded(self, def TsLanguageDef) void {
+        discard self
+        const ready = cells.Change(def.cell, fn(&data tsLanguageDefData) bool {
+            const before = data.loaded
+            data.loaded = true
+            before
+        })
+        if ready return
+        const name = def.Name()
+        const highlights = ReadTsQuery(name, "highlights", 0) else {
+            values.Warn("tree-sitter: no queries found for " + name)
+            return
+        }
+        const query = loadTsQuery(def.Language(), name, "highlights", highlights)
+        const predicates = predicatesOf(query)
+        const folds = loadNamedQuery(def, "folds")
+        const locals = loadNamedQuery(def, "locals")
+        def.cell.Edit(fn(&data tsLanguageDefData) void capture(query, predicates, folds, locals) {
+            data.highlights = copyQuery(query)
+            data.predicates = predicates.Clone()
+            data.folds = copyQuery(folds)
+            data.locals = copyQuery(locals)
+        })
+    }
+}
+
+fn predicatesOf(query Option<treesitter.Query>) TsPredicates {
+    match query {
+        Some(known): NewTsPredicates(known)
+        None: NoTsPredicates()
+    }
+}
+
+fn loadNamedQuery(def TsLanguageDef, kind String) Option<treesitter.Query> {
+    const source = ReadTsQuery(def.Name(), kind, 0) else { return .None }
+    loadTsQuery(def.Language(), def.Name(), kind, source)
+}
+
+@threadlocal
+var tsLangRegistry cells.Map<String, TsLanguageDef> = cells.NullMap<String, TsLanguageDef>()
+
+/// Returns the registry of the program.
+fn TsLangRegistryGetDefault() TsLangRegistry {
+    const known = tsLangRegistry.With(fn(kept cells.Map<String, TsLanguageDef>) cells.Map<String, TsLanguageDef> { kept.Clone() })
+    if !known.IsNull() return TsLangRegistry { extensions = known }
+    const made = cells.TextMap<TsLanguageDef>(fn(def TsLanguageDef) TsLanguageDef { def.Clone() })
+    registerTsLanguage(made, "go", .Go, ["go"])
+    registerTsLanguage(made, "rust", .Rust, ["rs"])
+    registerTsLanguage(made, "python", .Python, ["py", "pyi", "pyw"])
+    registerTsLanguage(made, "typescript", .Typescript, ["ts", "mts", "cts"])
+    registerTsLanguage(made, "tsx", .Tsx, ["tsx", "jsx"])
+    tsLangRegistry.Edit(fn(&kept cells.Map<String, TsLanguageDef>) void capture(made) { kept = made.Clone() })
+    TsLangRegistry { extensions = made }
+}
+
+fn registerTsLanguage(extensions cells.Map<String, TsLanguageDef>, name String, language treesitter.Language, names [String]) void {
+    const def = newTsLanguageDef(name, language)
+    for each in names { extensions.Set(strings.Copy(each), def.Clone()) }
+}
+
+/// The folders with the queries, those of the user first.
+fn TsQueryRoots() cells.List<String> {
+    const roots = cells.Texts()
+    roots.Add(values.JoinPath([values.UserDataDirectory(), "singularity-edit", "queries"]))
+    for folder in values.SystemDataDirectories().Items() { roots.Add(values.JoinPath([folder, "singularity-edit", "queries"])) }
+    roots.Add("/usr/share/singularity-edit/queries")
+    roots.Add("/usr/local/share/singularity-edit/queries")
+    roots
+}
+
+/// Reads a query file with the queries of the languages it inherits from before it.
+fn ReadTsQuery(name String, kind String, depth i32) Option<String> {
+    if depth > 4 return .None
+    for root in TsQueryRoots().Items() {
+        const path = values.JoinPath([root, name, kind + ".scm"])
+        if !values.FileExists(path) continue
+        const read = values.ReadFile(path) else problem {
+            values.Warn("ts: read " + path + " failed: " + problem.Message)
+            return .None
+        }
+        const contents = read.Text()
+        var source = ""
+        for parent in inheritedLanguages(contents).Items() {
+            match ReadTsQuery(parent, kind, depth + 1) {
+                Some(above): { source = source + above + "\n" }
+                None: {}
+            }
+        }
+        return .Some(source + contents)
+    }
+    .None
+}
+
+fn inheritedLanguages(contents String) cells.List<String> {
+    const parents = cells.Texts()
+    const end = cells.IndexOf(contents, "\n", 0)
+    const first = cells.Strip(cells.Substring(contents, 0, end))
+    if !strings.StartsWith(first, ";") return parents
+    const directive = cells.Strip(cells.Substring(first, 1, -1))
+    if !strings.StartsWith(directive, "inherits:") return parents
+    for item in cells.Split(cells.Substring(directive, 9, -1), ",").Items() {
+        const parent = values.Replaced(values.Replaced(cells.Strip(item), "(", ""), ")", "")
+        if parent != "" { parents.Add(strings.Copy(parent)) }
+    }
+    parents
+}
+
+fn loadTsQuery(language treesitter.Language, name String, kind String, contents String) Option<treesitter.Query> {
+    match treesitter.NewQuery(language, contents) {
+        Ok(query): { return .Some(query) }
+        Err(problem): {
+            values.Warn("ts: query " + name + "/" + kind + " rejected at byte " + values.FormatLong(i64.From(problem.Offset), "%d") + " (error code " + values.FormatLong(i64.From(problem.Code), "%d") + ")")
+            return .None
+        }
+    }
+}

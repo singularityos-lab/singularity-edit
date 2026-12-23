@@ -1,0 +1,1576 @@
+package main
+
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.streams
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+import texts
+
+struct agentSessionTextChunk {
+    role String
+    text String
+}
+
+struct agentSessionTouched {
+    path String
+    line i32
+}
+
+enum Mode {
+    Plan
+    Ask
+    AutoEdit
+    Autopilot
+}
+
+methods Mode {
+    fn Value(self) i32 {
+        match self {
+            Plan: 0
+            Ask: 1
+            AutoEdit: 2
+            Autopilot: 3
+        }
+    }
+
+    fn Label(self) String {
+        match self {
+            Plan: {
+                return i18n.Tr("Plan")
+            }
+            AutoEdit: {
+                return i18n.Tr("Auto Edit")
+            }
+            Autopilot: {
+                return i18n.Tr("Autopilot")
+            }
+            _: {
+                return i18n.Tr("Ask First")
+            }
+        }
+    }
+
+    fn Summary(self) String {
+        match self {
+            Plan: {
+                return i18n.Tr("Reads and proposes, changes nothing")
+            }
+            AutoEdit: {
+                return i18n.Tr("Edits project files, asks before commands")
+            }
+            Autopilot: {
+                return i18n.Tr("Works until done inside the project, with a restore point")
+            }
+            _: {
+                return i18n.Tr("Asks before every change")
+            }
+        }
+    }
+
+    fn AgentModeHints(self) cells.List<String> {
+        match self {
+            Plan: {
+                return cells.TextsOf(["plan"])
+            }
+            AutoEdit: {
+                return cells.TextsOf(["acceptEdits", "accept-edits", "auto_edit", "auto-edit", "auto"])
+            }
+            Autopilot: {
+                return cells.TextsOf(["bypassPermissions", "yolo", "full-access", "full_access"])
+            }
+            _: {
+                return cells.TextsOf(["default", "ask", "read-only"])
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn ModeOf(value i32) Mode {
+    if value == 1 return Mode.Ask
+    if value == 2 return Mode.AutoEdit
+    if value == 3 return Mode.Autopilot
+    Mode.Plan
+}
+
+struct toolCallData {
+    id String
+    title String
+    kind String
+    status String
+    content jsondoc.Array
+    locations jsondoc.Array
+    changedEvent cells.Signal<bool>
+}
+
+struct ToolCall implements cells.Handle<ToolCall> {
+    cell cells.Cell<toolCallData>
+
+    fn Clone(self) ToolCall { ToolCall { cell = self.cell.Clone() } }
+
+    fn Same(self, other ToolCall) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data toolCallData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data toolCallData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Title(self) String { cells.Read(self.cell, fn(data toolCallData) String { strings.Copy(data.title) }) }
+
+    fn SetTitle(self, value String) void { self.cell.Edit(fn(&data toolCallData) void capture(value) { data.title = strings.Copy(value) }) }
+
+    fn Kind(self) String { cells.Read(self.cell, fn(data toolCallData) String { strings.Copy(data.kind) }) }
+
+    fn SetKind(self, value String) void { self.cell.Edit(fn(&data toolCallData) void capture(value) { data.kind = strings.Copy(value) }) }
+
+    fn Status(self) String { cells.Read(self.cell, fn(data toolCallData) String { strings.Copy(data.status) }) }
+
+    fn SetStatus(self, value String) void { self.cell.Edit(fn(&data toolCallData) void capture(value) { data.status = strings.Copy(value) }) }
+
+    fn Content(self) jsondoc.Array { cells.Read(self.cell, fn(data toolCallData) jsondoc.Array { data.content.Clone() }) }
+
+    fn SetContent(self, value jsondoc.Array) void { self.cell.Edit(fn(&data toolCallData) void capture(value) { data.content = value.Clone() }) }
+
+    fn Locations(self) jsondoc.Array { cells.Read(self.cell, fn(data toolCallData) jsondoc.Array { data.locations.Clone() }) }
+
+    fn SetLocations(self, value jsondoc.Array) void { self.cell.Edit(fn(&data toolCallData) void capture(value) { data.locations = value.Clone() }) }
+
+    fn OnChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data toolCallData) cells.Signal<bool> { data.changedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChanged(self) void { cells.Read(self.cell, fn(data toolCallData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data toolCallData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data toolCallData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Update(self, u jsondoc.Object) void {
+        if u.HasMember("title") && u.GetMember("title").GetNodeType() == jsondoc.NodeType.Value {
+            self.SetTitle(u.GetStringMember("title"))
+        }
+        if u.HasMember("kind") && u.GetMember("kind").GetNodeType() == jsondoc.NodeType.Value {
+            self.SetKind(u.GetStringMember("kind"))
+        }
+        if u.HasMember("status") && u.GetMember("status").GetNodeType() == jsondoc.NodeType.Value {
+            self.SetStatus(u.GetStringMember("status"))
+        }
+        if u.HasMember("content") && u.GetMember("content").GetNodeType() == jsondoc.NodeType.Array {
+            self.SetContent(u.GetArrayMember("content"))
+        }
+        if u.HasMember("locations") && u.GetMember("locations").GetNodeType() == jsondoc.NodeType.Array {
+            self.SetLocations(u.GetArrayMember("locations"))
+        }
+        self.EmitChanged()
+    }
+}
+
+fn NoToolCall() ToolCall { ToolCall { cell = cells.NullCell<toolCallData>() } }
+
+fn toolCallFields() toolCallData {
+
+    toolCallData {
+        id = ""
+        title = ""
+        kind = "other"
+        status = "pending"
+        content = jsondoc.NewArray()
+        locations = jsondoc.NewArray()
+        changedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshToolCall() ToolCall {
+
+    ToolCall { cell = cells.NewCell(toolCallFields()) }
+}
+
+fn NewToolCall() ToolCall {
+    const made = freshToolCall()
+    made
+}
+
+struct permissionRequestData {
+    call ToolCall
+    options jsondoc.Array
+    reply AcpReply
+    settledEvent cells.Signal<bool>
+}
+
+struct PermissionRequest implements cells.Handle<PermissionRequest> {
+    cell cells.Cell<permissionRequestData>
+
+    fn Clone(self) PermissionRequest { PermissionRequest { cell = self.cell.Clone() } }
+
+    fn Same(self, other PermissionRequest) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) ToolCall { cells.Read(self.cell, fn(data permissionRequestData) ToolCall { data.call.Clone() }) }
+
+    fn SetCall(self, value ToolCall) void { self.cell.Edit(fn(&data permissionRequestData) void capture(value) { data.call = value.Clone() }) }
+
+    fn Options(self) jsondoc.Array { cells.Read(self.cell, fn(data permissionRequestData) jsondoc.Array { data.options.Clone() }) }
+
+    fn SetOptions(self, value jsondoc.Array) void { self.cell.Edit(fn(&data permissionRequestData) void capture(value) { data.options = value.Clone() }) }
+
+    fn Reply(self) AcpReply { cells.Read(self.cell, fn(data permissionRequestData) AcpReply { data.reply.Clone() }) }
+
+    fn SetReply(self, value AcpReply) void { self.cell.Edit(fn(&data permissionRequestData) void capture(value) { data.reply = value.Clone() }) }
+
+    fn OnSettled(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data permissionRequestData) cells.Signal<bool> { data.settledEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitSettled(self) void { cells.Read(self.cell, fn(data permissionRequestData) cells.Signal<bool> { data.settledEvent.Clone() }).Emit(true) }
+
+    fn ForgetSettled(self, id u64) void { cells.Read(self.cell, fn(data permissionRequestData) cells.Signal<bool> { data.settledEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data permissionRequestData) cells.Signal<bool> { data.settledEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Choose(self, optionId Option<String>) void {
+        const outcome = jsondoc.NewObject()
+        if optionId.IsNone() {
+            outcome.SetStringMember("outcome", "cancelled")
+        } else {
+            outcome.SetStringMember("outcome", "selected")
+            outcome.SetStringMember("optionId", cells.OrEmpty(optionId))
+        }
+        const res = jsondoc.NewObject()
+        res.SetObjectMember("outcome", outcome)
+        self.Reply().ResultObject(res)
+        self.EmitSettled()
+    }
+
+    fn OptionOfKind(self, kinds cells.List<String>) Option<String> {
+        for k in kinds.Items() {
+            var i u32 = 0
+            while i < self.Options().GetLength() {
+                const o = self.Options().GetObjectElement(i)
+                if o.GetStringMember("kind") == k return .Some(o.GetStringMember("optionId"))
+                i = values.AddU32(i, 1)
+            }
+        }
+        return .None
+    }
+}
+
+fn NoPermissionRequest() PermissionRequest { PermissionRequest { cell = cells.NullCell<permissionRequestData>() } }
+
+fn permissionRequestFields() permissionRequestData {
+
+    permissionRequestData {
+        call = NoToolCall()
+        options = jsondoc.NoArray()
+        reply = NoAcpReply()
+        settledEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshPermissionRequest() PermissionRequest {
+
+    PermissionRequest { cell = cells.NewCell(permissionRequestFields()) }
+}
+
+fn NewPermissionRequest() PermissionRequest {
+    const made = freshPermissionRequest()
+    made
+}
+
+struct changedFileData {
+    path String
+    original Option<String>
+    added i32
+    removed i32
+}
+
+struct ChangedFile implements cells.Handle<ChangedFile> {
+    cell cells.Cell<changedFileData>
+
+    fn Clone(self) ChangedFile { ChangedFile { cell = self.cell.Clone() } }
+
+    fn Same(self, other ChangedFile) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data changedFileData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data changedFileData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Original(self) Option<String> { cells.Read(self.cell, fn(data changedFileData) Option<String> { cells.CopyOption(data.original) }) }
+
+    fn SetOriginal(self, value Option<String>) void { self.cell.Edit(fn(&data changedFileData) void capture(value) { data.original = cells.CopyOption(value) }) }
+
+    fn Added(self) i32 { cells.Read(self.cell, fn(data changedFileData) i32 { data.added }) }
+
+    fn SetAdded(self, value i32) void { self.cell.Edit(fn(&data changedFileData) void capture(value) { data.added = value }) }
+
+    fn Removed(self) i32 { cells.Read(self.cell, fn(data changedFileData) i32 { data.removed }) }
+
+    fn SetRemoved(self, value i32) void { self.cell.Edit(fn(&data changedFileData) void capture(value) { data.removed = value }) }
+}
+
+fn NoChangedFile() ChangedFile { ChangedFile { cell = cells.NullCell<changedFileData>() } }
+
+fn changedFileFields() changedFileData {
+
+    changedFileData {
+        path = ""
+        original = .None
+        added = 0
+        removed = 0
+    }
+}
+
+fn freshChangedFile() ChangedFile {
+
+    ChangedFile { cell = cells.NewCell(changedFileFields()) }
+}
+
+fn NewChangedFile() ChangedFile {
+    const made = freshChangedFile()
+    made
+}
+
+struct agentTerminalData {
+    proc streams.Subprocess
+    output cells.Writer
+    limit i64
+    truncated bool
+    done bool
+    exitCode i32
+    signalNo i32
+    waiters cells.List<AcpReply>
+}
+
+struct AgentTerminal implements cells.Handle<AgentTerminal> {
+    cell cells.Cell<agentTerminalData>
+
+    fn Clone(self) AgentTerminal { AgentTerminal { cell = self.cell.Clone() } }
+
+    fn Same(self, other AgentTerminal) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Proc(self) streams.Subprocess { cells.Read(self.cell, fn(data agentTerminalData) streams.Subprocess { data.proc.Clone() }) }
+
+    fn SetProc(self, value streams.Subprocess) void { self.cell.Edit(fn(&data agentTerminalData) void capture(value) { data.proc = value.Clone() }) }
+
+    fn Output(self) cells.Writer { cells.Read(self.cell, fn(data agentTerminalData) cells.Writer { data.output.Clone() }) }
+
+    fn SetOutput(self, value cells.Writer) void { self.cell.Edit(fn(&data agentTerminalData) void capture(value) { data.output = value.Clone() }) }
+
+    fn Limit(self) i64 { cells.Read(self.cell, fn(data agentTerminalData) i64 { data.limit }) }
+
+    fn SetLimit(self, value i64) void { self.cell.Edit(fn(&data agentTerminalData) void capture(value) { data.limit = value }) }
+
+    fn Truncated(self) bool { cells.Read(self.cell, fn(data agentTerminalData) bool { data.truncated }) }
+
+    fn SetTruncated(self, value bool) void { self.cell.Edit(fn(&data agentTerminalData) void capture(value) { data.truncated = value }) }
+
+    fn Done(self) bool { cells.Read(self.cell, fn(data agentTerminalData) bool { data.done }) }
+
+    fn SetDone(self, value bool) void { self.cell.Edit(fn(&data agentTerminalData) void capture(value) { data.done = value }) }
+
+    fn ExitCode(self) i32 { cells.Read(self.cell, fn(data agentTerminalData) i32 { data.exitCode }) }
+
+    fn SetExitCode(self, value i32) void { self.cell.Edit(fn(&data agentTerminalData) void capture(value) { data.exitCode = value }) }
+
+    fn SignalNo(self) i32 { cells.Read(self.cell, fn(data agentTerminalData) i32 { data.signalNo }) }
+
+    fn SetSignalNo(self, value i32) void { self.cell.Edit(fn(&data agentTerminalData) void capture(value) { data.signalNo = value }) }
+
+    fn Waiters(self) cells.List<AcpReply> { cells.Read(self.cell, fn(data agentTerminalData) cells.List<AcpReply> { data.waiters.Clone() }) }
+
+    fn SetWaiters(self, value cells.List<AcpReply>) void { self.cell.Edit(fn(&data agentTerminalData) void capture(value) { data.waiters = value.Clone() }) }
+}
+
+fn NoAgentTerminal() AgentTerminal { AgentTerminal { cell = cells.NullCell<agentTerminalData>() } }
+
+fn agentTerminalFields() agentTerminalData {
+
+    agentTerminalData {
+        proc = streams.NoSubprocess()
+        output = cells.NewWriter()
+        limit = i64.From(1024 * 1024)
+        truncated = false
+        done = false
+        exitCode = -1
+        signalNo = 0
+        waiters = cells.Handles<AcpReply>()
+    }
+}
+
+fn freshAgentTerminal() AgentTerminal {
+
+    AgentTerminal { cell = cells.NewCell(agentTerminalFields()) }
+}
+
+fn NewAgentTerminal() AgentTerminal {
+    const made = freshAgentTerminal()
+    made
+}
+
+struct weakAgentSession {
+    cell cells.Weak<agentSessionData>
+
+    fn Clone(self) weakAgentSession { weakAgentSession { cell = self.cell.Clone() } }
+
+    fn Get(self) AgentSession { AgentSession { cell = self.cell.Get() } }
+}
+
+struct agentSessionData {
+    client AcpClient
+    sessionId Option<String>
+    calls cells.Map<String, ToolCall>
+    terminals cells.Map<String, AgentTerminal>
+    nextTerminal i32
+    changes cells.Map<String, ChangedFile>
+    restore RestorePoint
+    proxy HostProxy
+    dsh Dsh
+    deadline u32
+    cancel streams.Cancellable
+    finished bool
+    agent AgentEntry
+    workspace EditWindow
+    root String
+    mode Mode
+    busy bool
+    running bool
+    status String
+    autopilotMinutes i32
+    agentModes jsondoc.Array
+    agentMode Option<String>
+    mcp McpServer
+    authMethods jsondoc.Array
+    needsAuth bool
+    authMethod Option<String>
+    textChunkEvent cells.Signal<agentSessionTextChunk>
+    toolAddedEvent cells.Signal<ToolCall>
+    planChangedEvent cells.Signal<jsondoc.Array>
+    permissionAskedEvent cells.Signal<PermissionRequest>
+    changesChangedEvent cells.Signal<bool>
+    turnFinishedEvent cells.Signal<String>
+    endedEvent cells.Signal<String>
+    touchedEvent cells.Signal<agentSessionTouched>
+}
+
+struct AgentSession implements cells.Handle<AgentSession> {
+    cell cells.Cell<agentSessionData>
+
+    fn Clone(self) AgentSession { AgentSession { cell = self.cell.Clone() } }
+
+    fn Same(self, other AgentSession) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Weak(self) weakAgentSession { weakAgentSession { cell = self.cell.Weak() } }
+
+    fn Client(self) AcpClient { cells.Read(self.cell, fn(data agentSessionData) AcpClient { data.client.Clone() }) }
+
+    fn SetClient(self, value AcpClient) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.client = value.Clone() }) }
+
+    fn SessionId(self) Option<String> { cells.Read(self.cell, fn(data agentSessionData) Option<String> { cells.CopyOption(data.sessionId) }) }
+
+    fn SetSessionId(self, value Option<String>) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.sessionId = cells.CopyOption(value) }) }
+
+    fn Calls(self) cells.Map<String, ToolCall> { cells.Read(self.cell, fn(data agentSessionData) cells.Map<String, ToolCall> { data.calls.Clone() }) }
+
+    fn SetCalls(self, value cells.Map<String, ToolCall>) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.calls = value.Clone() }) }
+
+    fn Terminals(self) cells.Map<String, AgentTerminal> { cells.Read(self.cell, fn(data agentSessionData) cells.Map<String, AgentTerminal> { data.terminals.Clone() }) }
+
+    fn SetTerminals(self, value cells.Map<String, AgentTerminal>) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.terminals = value.Clone() }) }
+
+    fn NextTerminal(self) i32 { cells.Read(self.cell, fn(data agentSessionData) i32 { data.nextTerminal }) }
+
+    fn SetNextTerminal(self, value i32) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.nextTerminal = value }) }
+
+    fn Changes(self) cells.Map<String, ChangedFile> { cells.Read(self.cell, fn(data agentSessionData) cells.Map<String, ChangedFile> { data.changes.Clone() }) }
+
+    fn SetChanges(self, value cells.Map<String, ChangedFile>) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.changes = value.Clone() }) }
+
+    fn Restore(self) RestorePoint { cells.Read(self.cell, fn(data agentSessionData) RestorePoint { data.restore.Clone() }) }
+
+    fn SetRestore(self, value RestorePoint) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.restore = value.Clone() }) }
+
+    fn Proxy(self) HostProxy { cells.Read(self.cell, fn(data agentSessionData) HostProxy { data.proxy.Clone() }) }
+
+    fn SetProxy(self, value HostProxy) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.proxy = value.Clone() }) }
+
+    fn Dsh(self) Dsh { cells.Read(self.cell, fn(data agentSessionData) Dsh { data.dsh.Clone() }) }
+
+    fn SetDsh(self, value Dsh) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.dsh = value.Clone() }) }
+
+    fn Deadline(self) u32 { cells.Read(self.cell, fn(data agentSessionData) u32 { data.deadline }) }
+
+    fn SetDeadline(self, value u32) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.deadline = value }) }
+
+    fn Cancel(self) streams.Cancellable { cells.Read(self.cell, fn(data agentSessionData) streams.Cancellable { data.cancel.Clone() }) }
+
+    fn SetCancel(self, value streams.Cancellable) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.cancel = value.Clone() }) }
+
+    fn Finished(self) bool { cells.Read(self.cell, fn(data agentSessionData) bool { data.finished }) }
+
+    fn SetFinished(self, value bool) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.finished = value }) }
+
+    fn Agent(self) AgentEntry { cells.Read(self.cell, fn(data agentSessionData) AgentEntry { data.agent.Clone() }) }
+
+    fn SetAgent(self, value AgentEntry) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.agent = value.Clone() }) }
+
+    fn Workspace(self) EditWindow { cells.Read(self.cell, fn(data agentSessionData) EditWindow { data.workspace.Clone() }) }
+
+    fn SetWorkspace(self, value EditWindow) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.workspace = value.Clone() }) }
+
+    fn Root(self) String { cells.Read(self.cell, fn(data agentSessionData) String { strings.Copy(data.root) }) }
+
+    fn SetRoot(self, value String) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.root = strings.Copy(value) }) }
+
+    fn Mode(self) Mode { cells.Read(self.cell, fn(data agentSessionData) Mode { data.mode }) }
+
+    fn SetMode(self, value Mode) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.mode = value }) }
+
+    fn Busy(self) bool { cells.Read(self.cell, fn(data agentSessionData) bool { data.busy }) }
+
+    fn SetBusy(self, value bool) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.busy = value }) }
+
+    fn Running(self) bool { cells.Read(self.cell, fn(data agentSessionData) bool { data.running }) }
+
+    fn SetRunning(self, value bool) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.running = value }) }
+
+    fn Status(self) String { cells.Read(self.cell, fn(data agentSessionData) String { strings.Copy(data.status) }) }
+
+    fn SetStatus(self, value String) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.status = strings.Copy(value) }) }
+
+    fn AutopilotMinutes(self) i32 { cells.Read(self.cell, fn(data agentSessionData) i32 { data.autopilotMinutes }) }
+
+    fn SetAutopilotMinutes(self, value i32) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.autopilotMinutes = value }) }
+
+    fn AgentModes(self) jsondoc.Array { cells.Read(self.cell, fn(data agentSessionData) jsondoc.Array { data.agentModes.Clone() }) }
+
+    fn SetAgentModes(self, value jsondoc.Array) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.agentModes = value.Clone() }) }
+
+    fn AgentMode(self) Option<String> { cells.Read(self.cell, fn(data agentSessionData) Option<String> { cells.CopyOption(data.agentMode) }) }
+
+    fn SetAgentMode(self, value Option<String>) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.agentMode = cells.CopyOption(value) }) }
+
+    fn Mcp(self) McpServer { cells.Read(self.cell, fn(data agentSessionData) McpServer { data.mcp.Clone() }) }
+
+    fn SetMcp(self, value McpServer) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.mcp = value.Clone() }) }
+
+    fn AuthMethods(self) jsondoc.Array { cells.Read(self.cell, fn(data agentSessionData) jsondoc.Array { data.authMethods.Clone() }) }
+
+    fn SetAuthMethods(self, value jsondoc.Array) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.authMethods = value.Clone() }) }
+
+    fn NeedsAuth(self) bool { cells.Read(self.cell, fn(data agentSessionData) bool { data.needsAuth }) }
+
+    fn SetNeedsAuth(self, value bool) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.needsAuth = value }) }
+
+    fn AuthMethod(self) Option<String> { cells.Read(self.cell, fn(data agentSessionData) Option<String> { cells.CopyOption(data.authMethod) }) }
+
+    fn SetAuthMethod(self, value Option<String>) void { self.cell.Edit(fn(&data agentSessionData) void capture(value) { data.authMethod = cells.CopyOption(value) }) }
+
+    fn OnTextChunk(self, $handler fn(String, String) void) u64 { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<agentSessionTextChunk> { data.textChunkEvent.Clone() }).Connect(fn(value agentSessionTextChunk) void capture($handler) { handler(value.role, value.text) }) }
+
+    fn EmitTextChunk(self, role String, text String) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<agentSessionTextChunk> { data.textChunkEvent.Clone() }).Emit(agentSessionTextChunk { role = strings.Copy(role) text = strings.Copy(text) }) }
+
+    fn ForgetTextChunk(self, id u64) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<agentSessionTextChunk> { data.textChunkEvent.Clone() }).Disconnect(id) }
+
+    fn OnToolAdded(self, $handler fn(ToolCall) void) u64 { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<ToolCall> { data.toolAddedEvent.Clone() }).Connect($handler) }
+
+    fn EmitToolAdded(self, call ToolCall) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<ToolCall> { data.toolAddedEvent.Clone() }).Emit(call) }
+
+    fn ForgetToolAdded(self, id u64) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<ToolCall> { data.toolAddedEvent.Clone() }).Disconnect(id) }
+
+    fn OnPlanChanged(self, $handler fn(jsondoc.Array) void) u64 { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<jsondoc.Array> { data.planChangedEvent.Clone() }).Connect($handler) }
+
+    fn EmitPlanChanged(self, entries jsondoc.Array) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<jsondoc.Array> { data.planChangedEvent.Clone() }).Emit(entries) }
+
+    fn ForgetPlanChanged(self, id u64) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<jsondoc.Array> { data.planChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnPermissionAsked(self, $handler fn(PermissionRequest) void) u64 { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<PermissionRequest> { data.permissionAskedEvent.Clone() }).Connect($handler) }
+
+    fn EmitPermissionAsked(self, request PermissionRequest) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<PermissionRequest> { data.permissionAskedEvent.Clone() }).Emit(request) }
+
+    fn ForgetPermissionAsked(self, id u64) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<PermissionRequest> { data.permissionAskedEvent.Clone() }).Disconnect(id) }
+
+    fn OnChangesChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<bool> { data.changesChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChangesChanged(self) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<bool> { data.changesChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChangesChanged(self, id u64) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<bool> { data.changesChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnTurnFinished(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<String> { data.turnFinishedEvent.Clone() }).Connect($handler) }
+
+    fn EmitTurnFinished(self, stopReason String) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<String> { data.turnFinishedEvent.Clone() }).Emit(stopReason) }
+
+    fn ForgetTurnFinished(self, id u64) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<String> { data.turnFinishedEvent.Clone() }).Disconnect(id) }
+
+    fn OnEnded(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<String> { data.endedEvent.Clone() }).Connect($handler) }
+
+    fn EmitEnded(self, reason String) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<String> { data.endedEvent.Clone() }).Emit(reason) }
+
+    fn ForgetEnded(self, id u64) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<String> { data.endedEvent.Clone() }).Disconnect(id) }
+
+    fn OnTouched(self, $handler fn(String, i32) void) u64 { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<agentSessionTouched> { data.touchedEvent.Clone() }).Connect(fn(value agentSessionTouched) void capture($handler) { handler(value.path, value.line) }) }
+
+    fn EmitTouched(self, path String, line i32) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<agentSessionTouched> { data.touchedEvent.Clone() }).Emit(agentSessionTouched { path = strings.Copy(path) line = line }) }
+
+    fn ForgetTouched(self, id u64) void { cells.Read(self.cell, fn(data agentSessionData) cells.Signal<agentSessionTouched> { data.touchedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data agentSessionData) cells.Signal<agentSessionTextChunk> { data.textChunkEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data agentSessionData) cells.Signal<ToolCall> { data.toolAddedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data agentSessionData) cells.Signal<jsondoc.Array> { data.planChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data agentSessionData) cells.Signal<PermissionRequest> { data.permissionAskedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data agentSessionData) cells.Signal<bool> { data.changesChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data agentSessionData) cells.Signal<String> { data.turnFinishedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data agentSessionData) cells.Signal<String> { data.endedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data agentSessionData) cells.Signal<agentSessionTouched> { data.touchedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn RunsInDsh(self) bool {
+        return !self.Dsh().IsNull()
+    }
+
+    fn HasRestorePoint(self) bool {
+        return !self.Restore().IsNull()
+    }
+
+    fn Start(self) bool {
+        self.SetStatus(i18n.Fill1(i18n.Tr("Starting %s"), self.Agent().Name()))
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = AgentCatalogGetDefault().LaunchFor(self.Agent(), self.Cancel()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const launch = got.Clone()
+            var launchEnv = launch.Env().Copy()
+            const key = AgentKeysLookup(self.Agent().IdValue())
+            if !key.IsNone() && unported("agents_agent_session:165", "in on string?") {
+                launchEnv.Add(cells.OrEmpty(key))
+            }
+            var env = unported("agents_agent_session:166", "function GLib.Environ.get")
+            for e in launchEnv.Items() {
+                env.Add(strings.Copy(e))
+            }
+            var argv = launch.Argv().Copy()
+            const shell = DshForPath(.Some(self.Root()))
+            if self.Mode() != Mode.Autopilot && !shell.IsNull() && argv.Size() > 0 && (!strings.StartsWith(argv.At(0), "/") || shell.Owns(argv.At(0))) && shell.HasProgram(shell.ToGuest(argv.At(0))) {
+                self.SetDsh(shell.Clone())
+                self.Client().SetDsh(shell.Clone())
+                argv = shell.Wrap(argv, .Some(self.Root()), launchEnv)
+                env = unported("agents_agent_session:175", "function GLib.Environ.get")
+            }
+            if self.Dsh().IsNull() && argv.Size() > 0 && !strings.StartsWith(argv.At(0), "/") && unported("agents_agent_session:178", "function GLib.Environment.find_program_in_path").IsNone() {
+                const any = DshGetDefault()
+                if !any.IsNull() && any.HasProgram(argv.At(0)) {
+                    failure = .Some(values.NewFault("GLib.IOError.NOT_FOUND", i18n.Fill1(i18n.Tr("%s runs from the developer shell: open your project from Developer Files to use it"), self.Agent().Name())))
+                    break
+                }
+            }
+            if self.Mode() == Mode.Autopilot {
+                const got2 = RestorePointCreate(self.Root()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                self.SetRestore(got2.Clone())
+                self.SetProxy(NewHostProxy(self.Agent().Hosts()))
+                env = self.Proxy().Apply(env)
+                argv = SandboxWrap(argv, self.Root())
+            }
+            const done = self.Client().Start(argv, values.HomeDirectory() if !self.Dsh().IsNull() else self.Root(), env) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            self.SetRunning(true)
+            const caps = jsondoc.NewObject()
+            const fs = jsondoc.NewObject()
+            fs.SetBooleanMember("readTextFile", true)
+            fs.SetBooleanMember("writeTextFile", true)
+            caps.SetObjectMember("fs", fs)
+            caps.SetBooleanMember("terminal", true)
+            const info = jsondoc.NewObject()
+            info.SetStringMember("name", "singularity-edit")
+            info.SetStringMember("title", "Singularity Edit")
+            info.SetStringMember("version", "1.0")
+            const init = jsondoc.NewObject()
+            init.SetIntMember("protocolVersion", 1)
+            init.SetObjectMember("clientCapabilities", caps)
+            init.SetObjectMember("clientInfo", info)
+            self.SetStatus(i18n.Fill1(i18n.Tr("Connecting to %s"), self.Agent().Name()))
+            const got2 = self.Client().Call("initialize", init) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const ready = got2.Clone()
+            if !ready.IsNull() && ready.GetNodeType() == jsondoc.NodeType.Object && ready.GetObject().HasMember("authMethods") {
+                self.SetAuthMethods(ready.GetObject().GetArrayMember("authMethods"))
+            }
+            if !self.AuthMethod().IsNone() {
+                const auth = jsondoc.NewObject()
+                auth.SetStringMember("methodId", cells.OrEmpty(self.AuthMethod()))
+                self.SetStatus(i18n.Fill1(i18n.Tr("Signing in to %s"), self.Agent().Name()))
+                const got3 = self.Client().Call("authenticate", auth) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+            }
+            const neu = jsondoc.NewObject()
+            neu.SetStringMember("cwd", self.Root())
+            const servers = jsondoc.NewArray()
+            const server = self.Mcp().Descriptor(self.Dsh()) if !self.Mcp().IsNull() else jsondoc.NoObject()
+            if !server.IsNull() {
+                servers.AddObjectElement(server)
+            }
+            neu.SetArrayMember("mcpServers", servers)
+            var created = jsondoc.NoNode()
+            var failure2 Option<values.Fault> = .None
+            while true {
+                const got3 = self.Client().Call("session/new", neu) else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                created = got3.Clone()
+                break
+            }
+            match failure2 {
+                Some(e): {
+                    if unported("agents_agent_session:225", "in on string") || unported("agents_agent_session:225", "in on string") || unported("agents_agent_session:225", "in on string") {
+                        self.SetNeedsAuth(true)
+                        self.End(i18n.Fill1(i18n.Tr("Sign in to %s to continue"), self.Agent().Name()))
+                        return false
+                    }
+                    failure = .Some(e.Clone())
+                    break
+                }
+                None: {}
+            }
+            const obj = created.GetObject()
+            self.SetSessionId(.Some(obj.GetStringMember("sessionId")))
+            if obj.HasMember("modes") && obj.GetMember("modes").GetNodeType() == jsondoc.NodeType.Object {
+                const modes = obj.GetObjectMember("modes")
+                self.SetAgentModes(modes.GetArrayMember("availableModes"))
+                self.SetAgentMode(.Some(modes.GetStringMember("currentModeId")))
+            }
+            self.ApplyAgentMode()
+            if self.Mode() == Mode.Autopilot {
+                const owner = self.Clone()
+                self.SetDeadline(sit.AddTimeoutSeconds(0, values.MulU32(values.UintOfI32(self.AutopilotMinutes()), 60), fn() bool capture($owner) {
+                    owner.SetDeadline(0)
+                    owner.StopTurn()
+                    owner.End(i18n.Tr("Autopilot reached its time limit"))
+                    return false
+                }))
+            }
+            self.SetStatus(i18n.Tr("Ready"))
+            return true
+        }
+        match failure {
+            Some(e): {
+                self.End(e.Message)
+                return false
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn ApplyAgentMode(self) void {
+        if self.AgentModes().IsNull() || self.SessionId().IsNone() return
+        for hint in self.Mode().AgentModeHints().Items() {
+            var i u32 = 0
+            while i < self.AgentModes().GetLength() {
+                const m = self.AgentModes().GetObjectElement(i)
+                if values.Down(m.GetStringMember("id")) != values.Down(hint) {
+                    i = values.AddU32(i, 1)
+                    continue
+                }
+                const prm = jsondoc.NewObject()
+                prm.SetStringMember("sessionId", cells.OrEmpty(self.SessionId()))
+                prm.SetStringMember("modeId", m.GetStringMember("id"))
+                var failure Option<values.Fault> = .None
+                while true {
+                    const got = self.Client().Call("session/set_mode", prm) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    self.SetAgentMode(.Some(m.GetStringMember("id")))
+                    break
+                }
+                return
+            }
+        }
+    }
+
+    fn ChangeMode(self, m Mode) void {
+        if m == Mode.Autopilot && self.Mode() != Mode.Autopilot return
+        self.SetMode(m)
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.ApplyAgentMode()
+        })
+    }
+
+    fn Prompt(self, text String, context EditorTab) void {
+        if self.SessionId().IsNone() || self.Busy() return
+        self.SetBusy(true)
+        self.SetStatus(i18n.Tr("Working"))
+        self.EmitTextChunk("user", text)
+        const blocks = jsondoc.NewArray()
+        const t = jsondoc.NewObject()
+        t.SetStringMember("type", "text")
+        const preface = i18n.Tr("Plan only: do not modify files or run commands.\n\n") if self.Mode() == Mode.Plan else ""
+        t.SetStringMember("text", preface + text)
+        blocks.AddObjectElement(t)
+        if !context.IsNull() && !context.GetFile().IsNull() {
+            const link = jsondoc.NewObject()
+            link.SetStringMember("type", "resource_link")
+            link.SetStringMember("uri", context.GetFile().GetUri())
+            link.SetStringMember("name", cells.OrEmpty(context.GetFile().GetBasename()))
+            blocks.AddObjectElement(link)
+        }
+        const prm = jsondoc.NewObject()
+        prm.SetStringMember("sessionId", cells.OrEmpty(self.SessionId()))
+        prm.SetArrayMember("prompt", blocks)
+        var reason = "end_turn"
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Client().Call("session/prompt", prm) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const res = got.Clone()
+            if !res.IsNull() && res.GetNodeType() == jsondoc.NodeType.Object && res.GetObject().HasMember("stopReason") {
+                reason = res.GetObject().GetStringMember("stopReason")
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                reason = "error"
+                self.EmitTextChunk("error", e.Message)
+            }
+            None: {}
+        }
+        self.SetBusy(false)
+        self.SetStatus(i18n.Tr("Stopped") if reason == "cancelled" else i18n.Tr("Ready"))
+        self.EmitTurnFinished(reason)
+    }
+
+    fn StopTurn(self) void {
+        if self.SessionId().IsNone() return
+        const prm = jsondoc.NewObject()
+        prm.SetStringMember("sessionId", cells.OrEmpty(self.SessionId()))
+        self.Client().Notify("session/cancel", prm)
+    }
+
+    fn End(self, reason String) void {
+        if self.Finished() || !self.Running() && self.SessionId().IsNone() && self.Status() == reason return
+        self.SetFinished(true)
+        if self.Deadline() != 0 {
+            discard sit.RemoveSource(self.Deadline())
+            self.SetDeadline(0)
+        }
+        self.Cancel().Cancel()
+        for t in unported("agents_agent_session:333", "call GLib.HashTable.get_values on GLib.HashTable<string,EditAgents.AgentTerminal>").Items() {
+            if !t.Done() {
+                t.Proc().ForceExit()
+            }
+        }
+        if self.Client().Alive() {
+            self.Client().Stop()
+        }
+        if !self.Proxy().IsNull() {
+            self.Proxy().Stop()
+        }
+        self.SetRunning(false)
+        self.SetBusy(false)
+        self.SetSessionId(.None)
+        self.SetStatus(strings.Copy(reason))
+        self.EmitEnded(reason)
+    }
+
+    fn OnNotification(self, method String, prm jsondoc.Object) void {
+        if method != "session/update" || !prm.HasMember("update") return
+        const u = prm.GetObjectMember("update")
+        const kind = u.GetStringMember("sessionUpdate")
+        if kind == "agent_message_chunk" || kind == "agent_thought_chunk" || kind == "user_message_chunk" {
+            const c = u.GetObjectMember("content")
+            if !c.IsNull() && c.HasMember("text") {
+                self.EmitTextChunk("thought" if kind == "agent_thought_chunk" else ("user" if kind == "user_message_chunk" else "agent"), c.GetStringMember("text"))
+            }
+        }
+        if kind == "tool_call" {
+            const call = NewToolCall()
+            call.SetIdValue(u.GetStringMember("toolCallId"))
+            call.Update(u)
+            self.Calls().Set(call.IdValue(), call.Clone())
+            self.EmitToolAdded(call)
+            self.FollowLocations(call)
+        }
+        if kind == "tool_call_update" {
+            var existing = values.ValueOr<ToolCall>(self.Calls().Get(u.GetStringMember("toolCallId")), NoToolCall())
+            if existing.IsNull() {
+                existing = NewToolCall()
+                existing.SetIdValue(u.GetStringMember("toolCallId"))
+                self.Calls().Set(existing.IdValue(), existing.Clone())
+                existing.Update(u)
+                self.EmitToolAdded(existing)
+            } else {
+                existing.Update(u)
+            }
+            self.FollowLocations(existing)
+        }
+        if kind == "plan" {
+            self.EmitPlanChanged(u.GetArrayMember("entries"))
+        }
+        if kind == "current_mode_update" {
+            self.SetAgentMode(.Some(u.GetStringMember("currentModeId")))
+        }
+    }
+
+    fn FollowLocations(self, call ToolCall) void {
+        var i u32 = 0
+        while i < call.Locations().GetLength() {
+            const l = call.Locations().GetObjectElement(i)
+            if !l.HasMember("path") {
+                i = values.AddU32(i, 1)
+                continue
+            }
+            const line = values.IntOfI64(l.GetIntMember("line")) - 1 if l.HasMember("line") && l.GetMember("line").GetNodeType() == jsondoc.NodeType.Value else 0
+            self.EmitTouched(l.GetStringMember("path"), line)
+            i = values.AddU32(i, 1)
+        }
+    }
+
+    fn InsideRoot(self, path String) bool {
+        const f = platform.FileForPath(path)
+        const r = platform.FileForPath(self.Root())
+        return f.Equal(r) || unported("agents_agent_session:397", "call GLib.File.has_prefix on GLib.File")
+    }
+
+    fn OnRequest(self, method String, prm jsondoc.Object, reply AcpReply) void {
+        if method == "session/request_permission" {
+            self.HandlePermission(prm, reply)
+        }
+        if method == "fs/read_text_file" {
+            self.HandleRead(prm, reply)
+        }
+        if method == "fs/write_text_file" {
+            self.HandleWrite(prm, reply)
+        }
+        if method == "terminal/create" {
+            self.HandleTerminalCreate(prm, reply)
+        }
+        if method == "terminal/output" {
+            self.HandleTerminalOutput(prm, reply)
+        }
+        if method == "terminal/wait_for_exit" {
+            self.HandleTerminalWait(prm, reply)
+        }
+        if method == "terminal/kill" || method == "terminal/release" {
+            const t = values.ValueOr<AgentTerminal>(self.Terminals().Get(prm.GetStringMember("terminalId")), NoAgentTerminal())
+            if !t.IsNull() && !t.Done() {
+                t.Proc().ForceExit()
+            }
+            if method == "terminal/release" {
+                discard self.Terminals().Unset(prm.GetStringMember("terminalId"))
+            }
+            reply.ResultObject(jsondoc.NewObject())
+        }
+    }
+
+    fn HandlePermission(self, prm jsondoc.Object, reply AcpReply) void {
+        const req = NewPermissionRequest()
+        const tc = prm.GetObjectMember("toolCall")
+        const id = tc.GetStringMember("toolCallId")
+        req.SetCall(values.ValueOr<ToolCall>(self.Calls().Get(id), NoToolCall()))
+        if req.Call().IsNull() {
+            req.SetCall(NewToolCall())
+            req.Call().SetIdValue(strings.Copy(id))
+            self.Calls().Set(id, req.Call())
+        }
+        req.Call().Update(tc)
+        req.SetOptions(prm.GetArrayMember("options"))
+        req.SetReply(reply.Clone())
+        const kind = req.Call().Kind()
+        const writes = kind == "edit" || kind == "delete" || kind == "move"
+        const executes = kind == "execute"
+        var outside = false
+        var i u32 = 0
+        while i < req.Call().Locations().GetLength() {
+            const l = req.Call().Locations().GetObjectElement(i)
+            if l.HasMember("path") && !self.InsideRoot(l.GetStringMember("path")) {
+                outside = true
+            }
+            i = values.AddU32(i, 1)
+        }
+        var auto Option<String> = .None
+        const subject = self.Mode()
+        match subject {
+            Plan: {
+                if writes || executes {
+                    auto = req.OptionOfKind(cells.TextsOf(["reject_once", "reject_always"]))
+                } else {
+                    auto = req.OptionOfKind(cells.TextsOf(["allow_once", "allow_always"]))
+                }
+            }
+            AutoEdit: {
+                if !executes && !outside {
+                    auto = req.OptionOfKind(cells.TextsOf(["allow_once", "allow_always"]))
+                }
+            }
+            Autopilot: {
+                auto = req.OptionOfKind(cells.TextsOf(["reject_once", "reject_always"])) if outside else req.OptionOfKind(cells.TextsOf(["allow_once", "allow_always"]))
+            }
+            _: {
+            }
+        }
+        if !auto.IsNone() {
+            req.Choose(auto)
+            return
+        }
+        unported("agents_agent_session:470", "call GLib.Object.set_data on x")
+        self.EmitPermissionAsked(req)
+    }
+
+    fn OpenDocument(self, path String) EditorTab {
+        const f = platform.FileForPath(path)
+        for d in self.Workspace().Documents().Items() {
+            if !d.GetFile().IsNull() && d.GetFile().Equal(f) return d
+        }
+        return NoEditorTab()
+    }
+
+    fn HandleRead(self, prm jsondoc.Object, reply AcpReply) void {
+        const path = prm.GetStringMember("path")
+        if self.Mode() == Mode.Autopilot && !self.InsideRoot(path) {
+            reply.Error(-32602, i18n.Tr("Autopilot can only read inside the project"))
+            return
+        }
+        var content Option<String> = .None
+        const doc = self.OpenDocument(path)
+        if !doc.IsNull() {
+            content = .Some(AgentSessionTextOf(doc))
+        } else {
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = values.ReadFile(path) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                content = .Some(got.Text())
+                break
+            }
+            match failure {
+                Some(e): {
+                    reply.Error(-32602, e.Message)
+                    return
+                }
+                None: {}
+            }
+        }
+        if prm.HasMember("line") && prm.GetMember("line").GetNodeType() == jsondoc.NodeType.Value {
+            const start = numeric.MaxInt(1, values.IntOfI64(prm.GetIntMember("line"))) - 1
+            const limit = values.IntOfI64(prm.GetIntMember("limit")) if prm.HasMember("limit") && prm.GetMember("limit").GetNodeType() == jsondoc.NodeType.Value else 2147483647
+            const lines = cells.Split(cells.OrEmpty(content), "\n", 0)
+            const sb = cells.NewWriter()
+            var i = start
+            while i < lines.Size() && i - start < limit {
+                sb.Append(lines.At(i))
+                if i + 1 < lines.Size() {
+                    sb.AppendChar(10)
+                }
+                i += 1
+            }
+            content = .Some(sb.Text())
+        }
+        const res = jsondoc.NewObject()
+        res.SetStringMember("content", cells.OrEmpty(content))
+        reply.ResultObject(res)
+    }
+
+    fn HandleWrite(self, prm jsondoc.Object, reply AcpReply) void {
+        const path = prm.GetStringMember("path")
+        const content = prm.GetStringMember("content")
+        if self.Mode() == Mode.Plan {
+            reply.Error(-32602, i18n.Tr("Plan mode does not change files"))
+            return
+        }
+        if self.Mode() == Mode.Autopilot && !self.InsideRoot(path) {
+            reply.Error(-32602, i18n.Tr("Autopilot can only write inside the project"))
+            return
+        }
+        var doc = self.OpenDocument(path)
+        var before Option<String> = .None
+        if !doc.IsNull() {
+            before = .Some(AgentSessionTextOf(doc))
+        } else {
+            if values.FileExists(path) {
+                var failure Option<values.Fault> = .None
+                while true {
+                    const got = values.ReadFile(path) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    before = .Some(got.Text())
+                    break
+                }
+            }
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            discard values.MakeDirectories(values.DirectoryName(path))
+            const done = values.WriteFile(path, values.OctetsOfText(content)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        match failure {
+            Some(e): {
+                reply.Error(-32603, e.Message)
+                return
+            }
+            None: {}
+        }
+        if doc.IsNull() {
+            doc = self.Workspace().OpenFile(platform.FileForPath(path), -1, -1)
+        }
+        const first = AgentSessionFirstDifference(cells.Or(before, ""), content)
+        if !doc.IsNull() {
+            const buffer = doc.GetBuffer()
+            if AgentSessionTextOf(doc) != content {
+                var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+                var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+                s = sit.TextBufferIterAtOffset(buffer, 0)
+                e = sit.TextBufferIterAtOffset(buffer, -1)
+                buffer.BeginUserAction()
+                const offset = sit.TextIterOffset(s)
+                sit.TextBufferDeleteRange(buffer, s, e)
+                s = sit.TextBufferIterAtOffset(buffer, offset)
+                e = sit.TextBufferIterAtOffset(buffer, offset)
+                const added = content
+                const offset2 = s.GetOffset()
+                sit.TextBufferInsertAt(buffer, s, added)
+                s = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(added))
+                buffer.EndUserAction()
+            }
+            buffer.SetModified(false)
+        }
+        self.RecordChange(path, before, content)
+        self.EmitTouched(path, first)
+        reply.ResultObject(jsondoc.NewObject())
+    }
+
+    fn RecordChange(self, path String, before Option<String>, after String) void {
+        var c = values.ValueOr<ChangedFile>(self.Changes().Get(path), NoChangedFile())
+        if c.IsNull() {
+            c = NewChangedFile()
+            c.SetPath(strings.Copy(path))
+            c.SetOriginal(cells.CopyOption(before))
+            self.Changes().Set(path, c.Clone())
+        }
+        c.SetAdded(0)
+        c.SetRemoved(0)
+        for ch in unported("agents_agent_session:586", "function Singularity.Git.LineDiff.compare").Items() {
+            c.SetAdded(c.Added() + ch.Count)
+            c.SetRemoved(c.Removed() + unported("agents_agent_session:588", "member length of #texts.List"))
+        }
+        if !c.Original().IsNone() && cells.IsText(c.Original(), after) {
+            discard self.Changes().Unset(path)
+        }
+        self.EmitChangesChanged()
+    }
+
+    fn Accept(self, path String) void {
+        discard self.Changes().Unset(path)
+        self.EmitChangesChanged()
+    }
+
+    fn Revert(self, path String) void {
+        const c = values.ValueOr<ChangedFile>(self.Changes().Get(path), NoChangedFile())
+        if c.IsNull() return
+        const doc = self.OpenDocument(path)
+        var failure Option<values.Fault> = .None
+        while true {
+            if c.Original().IsNone() {
+                discard values.RemoveFile(path)
+            } else {
+                const done = values.WriteFile(path, values.OctetsOfText(cells.OrEmpty(c.Original()))) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                if !doc.IsNull() {
+                    const buffer = doc.GetBuffer()
+                    var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+                    var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+                    s = sit.TextBufferIterAtOffset(buffer, 0)
+                    e = sit.TextBufferIterAtOffset(buffer, -1)
+                    buffer.BeginUserAction()
+                    const offset = sit.TextIterOffset(s)
+                    sit.TextBufferDeleteRange(buffer, s, e)
+                    s = sit.TextBufferIterAtOffset(buffer, offset)
+                    e = sit.TextBufferIterAtOffset(buffer, offset)
+                    const added = cells.OrEmpty(c.Original())
+                    const offset2 = s.GetOffset()
+                    sit.TextBufferInsertAt(buffer, s, added)
+                    s = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(added))
+                    buffer.EndUserAction()
+                    buffer.SetModified(false)
+                }
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                self.Workspace().NotifyUser(e.Message)
+            }
+            None: {}
+        }
+        discard self.Changes().Unset(path)
+        self.EmitChangesChanged()
+    }
+
+    fn AcceptAll(self) void {
+        self.Changes().Clear()
+        self.EmitChangesChanged()
+    }
+
+    fn RevertAll(self) void {
+        for p in self.Changes().Keys().Items() {
+            self.Revert(p)
+        }
+    }
+
+    fn RestoreProject(self) void {
+        if self.Restore().IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = self.Restore().Apply() else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            for d in self.Workspace().Documents().Items() {
+                const f = d.GetFile()
+                if f.IsNull() || f.GetPath().IsNone() || !self.InsideRoot(cells.OrEmpty(f.GetPath())) continue
+                var text Option<String> = .None
+                const got = values.ReadFile(cells.OrEmpty(f.GetPath())) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                text = .Some(got.Text())
+                if true && !cells.IsText(text, AgentSessionTextOf(d)) {
+                    const buffer = d.GetBuffer()
+                    var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+                    var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+                    s = sit.TextBufferIterAtOffset(buffer, 0)
+                    e = sit.TextBufferIterAtOffset(buffer, -1)
+                    const offset = sit.TextIterOffset(s)
+                    sit.TextBufferDeleteRange(buffer, s, e)
+                    s = sit.TextBufferIterAtOffset(buffer, offset)
+                    e = sit.TextBufferIterAtOffset(buffer, offset)
+                    const added = cells.OrEmpty(text)
+                    const offset2 = s.GetOffset()
+                    sit.TextBufferInsertAt(buffer, s, added)
+                    s = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(added))
+                    buffer.SetModified(false)
+                }
+            }
+            if !failure.IsNone() break
+            self.Changes().Clear()
+            self.EmitChangesChanged()
+            self.Workspace().NotifyUser(i18n.Tr("Project restored to the point before Autopilot"))
+            break
+        }
+        match failure {
+            Some(e): {
+                self.Workspace().NotifyUser(e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn HandleTerminalCreate(self, prm jsondoc.Object, reply AcpReply) void {
+        if self.Mode() == Mode.Plan {
+            reply.Error(-32602, i18n.Tr("Plan mode does not run commands"))
+            return
+        }
+        var argv = cells.TextsOf([prm.GetStringMember("command")])
+        if prm.HasMember("args") {
+            const args = prm.GetArrayMember("args")
+            var i u32 = 0
+            while i < args.GetLength() {
+                argv.Add(args.GetStringElement(i))
+                i = values.AddU32(i, 1)
+            }
+        }
+        if argv.Size() == 1 && unported("agents_agent_session:670", "in on string") {
+            argv = cells.TextsOf(["sh", "-c", argv.At(0)])
+        }
+        var cwd = prm.GetStringMember("cwd") if prm.HasMember("cwd") && prm.GetMember("cwd").GetNodeType() == jsondoc.NodeType.Value else self.Root()
+        if self.Mode() == Mode.Autopilot && !self.InsideRoot(cwd) {
+            cwd = self.Root()
+        }
+        var env = unported("agents_agent_session:673", "function GLib.Environ.get")
+        if prm.HasMember("env") {
+            const e = prm.GetArrayMember("env")
+            var i u32 = 0
+            while i < e.GetLength() {
+                const v = e.GetObjectElement(i)
+                env = unported("agents_agent_session:678", "function GLib.Environ.set_variable")
+                i = values.AddU32(i, 1)
+            }
+        }
+        if self.Mode() == Mode.Autopilot {
+            if !self.Proxy().IsNull() {
+                env = self.Proxy().Apply(env)
+            }
+            argv = SandboxWrap(argv, self.Root())
+        }
+        if !self.Dsh().IsNull() {
+            var extra = cells.Texts()
+            if prm.HasMember("env") {
+                const e = prm.GetArrayMember("env")
+                var i u32 = 0
+                while i < e.GetLength() {
+                    const v = e.GetObjectElement(i)
+                    extra.Add(v.GetStringMember("name") + "=" + v.GetStringMember("value"))
+                    i = values.AddU32(i, 1)
+                }
+            }
+            argv = self.Dsh().Wrap(argv, .Some(strings.Copy(cwd)), extra)
+            cwd = values.HomeDirectory()
+            env = unported("agents_agent_session:696", "function GLib.Environ.get")
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const launcher = streams.NewSubprocessLauncher(4 | 64)
+            launcher.SetCwd(cwd)
+            launcher.SetEnviron(env)
+            const t = NewAgentTerminal()
+            const got = launcher.Spawnv(argv) else fault {
+                failure = .Some(fault)
+                break
+            }
+            t.SetProc(got.Clone())
+            if prm.HasMember("outputByteLimit") && prm.GetMember("outputByteLimit").GetNodeType() == jsondoc.NodeType.Value {
+                t.SetLimit(prm.GetIntMember("outputByteLimit"))
+            }
+            const before = self.NextTerminal()
+            self.SetNextTerminal(self.NextTerminal() + 1)
+            const id = "term-" + format.I32(before)
+            self.Terminals().Set(id, t.Clone())
+            const owner = self.Clone()
+            const t2 = t.Clone()
+            fibers.Start(fn() void capture($owner, $t2) {
+                owner.Pump(t2)
+            })
+            const res = jsondoc.NewObject()
+            res.SetStringMember("terminalId", id)
+            reply.ResultObject(res)
+            break
+        }
+        match failure {
+            Some(e): {
+                reply.Error(-32603, e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn Pump(self, t AgentTerminal) void {
+        const stream = t.Proc().StdoutPipe()
+        const buf = values.NewOctets(8192)
+        var failure Option<values.Fault> = .None
+        while true {
+            while true {
+                const got = stream.Read(buf, streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const n = got
+                if n <= 0 break
+                t.Output().Append(cells.Substring(buf.Text(), 0, values.IntOfI64(n)))
+                if i64.From(t.Output().Len()) > t.Limit() {
+                    t.Output().Erase(0, values.IntOfI64(i64.From(t.Output().Len()) - t.Limit()))
+                    t.SetTruncated(true)
+                }
+            }
+            if !failure.IsNone() break
+            const got = t.Proc().Wait(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+        t.SetDone(true)
+        if t.Proc().IfExited() {
+            t.SetExitCode(t.Proc().ExitStatus())
+        } else {
+            if t.Proc().IfSignaled() {
+                t.SetSignalNo(t.Proc().TermSig())
+            }
+        }
+        for w in t.Waiters().Items() {
+            w.ResultObject(AgentSessionExitObject(t))
+        }
+        t.SetWaiters(cells.Handles<AcpReply>())
+    }
+
+    fn HandleTerminalOutput(self, prm jsondoc.Object, reply AcpReply) void {
+        const t = values.ValueOr<AgentTerminal>(self.Terminals().Get(prm.GetStringMember("terminalId")), NoAgentTerminal())
+        if t.IsNull() {
+            reply.Error(-32602, "unknown terminal")
+            return
+        }
+        const res = jsondoc.NewObject()
+        res.SetStringMember("output", strings.Copy(t.Output().Text()))
+        res.SetBooleanMember("truncated", t.Truncated())
+        if t.Done() {
+            res.SetObjectMember("exitStatus", AgentSessionExitObject(t))
+        }
+        reply.ResultObject(res)
+    }
+
+    fn HandleTerminalWait(self, prm jsondoc.Object, reply AcpReply) void {
+        const t = values.ValueOr<AgentTerminal>(self.Terminals().Get(prm.GetStringMember("terminalId")), NoAgentTerminal())
+        if t.IsNull() {
+            reply.Error(-32602, "unknown terminal")
+            return
+        }
+        if t.Done() {
+            reply.ResultObject(AgentSessionExitObject(t))
+            return
+        }
+        unported("agents_agent_session:772", "call GLib.Object.set_data on x")
+        t.Waiters().Add(reply.Clone())
+    }
+
+    fn TerminalOutput(self, id String) String {
+        const t = values.ValueOr<AgentTerminal>(self.Terminals().Get(id), NoAgentTerminal())
+        return strings.Copy(t.Output().Text()) if !t.IsNull() else ""
+    }
+}
+
+fn NoAgentSession() AgentSession { AgentSession { cell = cells.NullCell<agentSessionData>() } }
+
+fn agentSessionFields() agentSessionData {
+
+    agentSessionData {
+        client = NewAcpClient()
+        sessionId = .None
+        calls = cells.TextMap<ToolCall>(fn(value ToolCall) ToolCall { value.Clone() })
+        terminals = cells.TextMap<AgentTerminal>(fn(value AgentTerminal) AgentTerminal { value.Clone() })
+        nextTerminal = 1
+        changes = cells.TextMap<ChangedFile>(fn(value ChangedFile) ChangedFile { value.Clone() })
+        restore = NoRestorePoint()
+        proxy = NoHostProxy()
+        dsh = NoDsh()
+        deadline = 0
+        cancel = streams.NewCancellable()
+        finished = false
+        agent = NoAgentEntry()
+        workspace = NoEditWindow()
+        root = ""
+        mode = Mode.Plan
+        busy = false
+        running = false
+        status = ""
+        autopilotMinutes = 30
+        agentModes = jsondoc.NoArray()
+        agentMode = .None
+        mcp = NoMcpServer()
+        authMethods = jsondoc.NoArray()
+        needsAuth = false
+        authMethod = .None
+        textChunkEvent = cells.NewSignal<agentSessionTextChunk>()
+        toolAddedEvent = cells.NewSignal<ToolCall>()
+        planChangedEvent = cells.NewSignal<jsondoc.Array>()
+        permissionAskedEvent = cells.NewSignal<PermissionRequest>()
+        changesChangedEvent = cells.NewSignal<bool>()
+        turnFinishedEvent = cells.NewSignal<String>()
+        endedEvent = cells.NewSignal<String>()
+        touchedEvent = cells.NewSignal<agentSessionTouched>()
+    }
+}
+
+fn freshAgentSession() AgentSession {
+
+    AgentSession { cell = cells.NewCell(agentSessionFields()) }
+}
+
+fn NewAgentSession(agent AgentEntry, ws EditWindow, root String, mode Mode) AgentSession {
+    const made = freshAgentSession()
+    made.SetAgent(agent.Clone())
+    made.SetWorkspace(ws.Clone())
+    made.SetRoot(strings.Copy(root))
+    made.SetMode(mode)
+    const owner = made.Clone()
+    discard made.Client().OnNotification(fn(value1 String, value2 jsondoc.Object) void capture($owner) { discard owner.OnNotification(value1, value2) })
+    const owner2 = made.Clone()
+    discard made.Client().OnRequest(fn(value1 String, value2 jsondoc.Object, value3 AcpReply) void capture($owner2) { discard owner2.OnRequest(value1, value2, value3) })
+    const owner3 = made.Clone()
+    discard made.Client().OnExited(fn() void capture($owner3) {
+        owner3.End(i18n.Tr("The agent stopped"))
+    })
+    made
+}
+
+fn AgentSessionTextOf(d EditorTab) String {
+    var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+    var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+    s = sit.TextBufferIterAtOffset(d.GetBuffer(), 0)
+    e = sit.TextBufferIterAtOffset(d.GetBuffer(), -1)
+    return sit.TextBufferRangeText(d.GetBuffer(), s, e, false)
+}
+
+fn AgentSessionFirstDifference(a String, b String) i32 {
+    const la = cells.Split(a, "\n", 0)
+    const lb = cells.Split(b, "\n", 0)
+    var i = 0
+    while i < la.Size() && i < lb.Size() && la.At(i) == lb.At(i) {
+        i += 1
+    }
+    return i
+}
+
+fn AgentSessionExitObject(t AgentTerminal) jsondoc.Object {
+    const o = jsondoc.NewObject()
+    if t.ExitCode() >= 0 {
+        o.SetIntMember("exitCode", i64.From(t.ExitCode()))
+    } else {
+        o.SetNullMember("exitCode")
+    }
+    if t.SignalNo() > 0 {
+        o.SetStringMember("signal", "SIG" + format.I32(t.SignalNo()))
+    } else {
+        o.SetNullMember("signal")
+    }
+    return o
+}

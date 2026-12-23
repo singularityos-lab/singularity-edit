@@ -1,0 +1,961 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.jsondoc
+import sinty.streams
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct debugSessionOutput {
+    text String
+    category String
+}
+
+struct debugFrameData {
+    id i32
+    name String
+    path Option<String>
+    line i32
+    column i32
+}
+
+struct DebugFrame implements cells.Handle<DebugFrame> {
+    cell cells.Cell<debugFrameData>
+
+    fn Clone(self) DebugFrame { DebugFrame { cell = self.cell.Clone() } }
+
+    fn Same(self, other DebugFrame) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) i32 { cells.Read(self.cell, fn(data debugFrameData) i32 { data.id }) }
+
+    fn SetIdValue(self, value i32) void { self.cell.Edit(fn(&data debugFrameData) void capture(value) { data.id = value }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data debugFrameData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data debugFrameData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Path(self) Option<String> { cells.Read(self.cell, fn(data debugFrameData) Option<String> { cells.CopyOption(data.path) }) }
+
+    fn SetPath(self, value Option<String>) void { self.cell.Edit(fn(&data debugFrameData) void capture(value) { data.path = cells.CopyOption(value) }) }
+
+    fn Line(self) i32 { cells.Read(self.cell, fn(data debugFrameData) i32 { data.line }) }
+
+    fn SetLine(self, value i32) void { self.cell.Edit(fn(&data debugFrameData) void capture(value) { data.line = value }) }
+
+    fn Column(self) i32 { cells.Read(self.cell, fn(data debugFrameData) i32 { data.column }) }
+
+    fn SetColumn(self, value i32) void { self.cell.Edit(fn(&data debugFrameData) void capture(value) { data.column = value }) }
+}
+
+fn NoDebugFrame() DebugFrame { DebugFrame { cell = cells.NullCell<debugFrameData>() } }
+
+fn debugFrameFields() debugFrameData {
+
+    debugFrameData {
+        id = 0
+        name = ""
+        path = .None
+        line = 0
+        column = 0
+    }
+}
+
+fn freshDebugFrame() DebugFrame {
+
+    DebugFrame { cell = cells.NewCell(debugFrameFields()) }
+}
+
+fn NewDebugFrame() DebugFrame {
+    const made = freshDebugFrame()
+    made
+}
+
+struct debugTargetData {
+    adapterId String
+    label String
+    argv cells.List<String>
+    tcp bool
+    port u16
+    cwd String
+    build cells.List<String>
+    launch jsondoc.Object
+    dsh Dsh
+}
+
+struct DebugTarget implements cells.Handle<DebugTarget> {
+    cell cells.Cell<debugTargetData>
+
+    fn Clone(self) DebugTarget { DebugTarget { cell = self.cell.Clone() } }
+
+    fn Same(self, other DebugTarget) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn AdapterId(self) String { cells.Read(self.cell, fn(data debugTargetData) String { strings.Copy(data.adapterId) }) }
+
+    fn SetAdapterId(self, value String) void { self.cell.Edit(fn(&data debugTargetData) void capture(value) { data.adapterId = strings.Copy(value) }) }
+
+    fn Label(self) String { cells.Read(self.cell, fn(data debugTargetData) String { strings.Copy(data.label) }) }
+
+    fn SetLabel(self, value String) void { self.cell.Edit(fn(&data debugTargetData) void capture(value) { data.label = strings.Copy(value) }) }
+
+    fn Argv(self) cells.List<String> { cells.Read(self.cell, fn(data debugTargetData) cells.List<String> { data.argv.Clone() }) }
+
+    fn SetArgv(self, value cells.List<String>) void { self.cell.Edit(fn(&data debugTargetData) void capture(value) { data.argv = value.Clone() }) }
+
+    fn Tcp(self) bool { cells.Read(self.cell, fn(data debugTargetData) bool { data.tcp }) }
+
+    fn SetTcp(self, value bool) void { self.cell.Edit(fn(&data debugTargetData) void capture(value) { data.tcp = value }) }
+
+    fn Port(self) u16 { cells.Read(self.cell, fn(data debugTargetData) u16 { data.port }) }
+
+    fn SetPort(self, value u16) void { self.cell.Edit(fn(&data debugTargetData) void capture(value) { data.port = value }) }
+
+    fn Cwd(self) String { cells.Read(self.cell, fn(data debugTargetData) String { strings.Copy(data.cwd) }) }
+
+    fn SetCwd(self, value String) void { self.cell.Edit(fn(&data debugTargetData) void capture(value) { data.cwd = strings.Copy(value) }) }
+
+    fn Build(self) cells.List<String> { cells.Read(self.cell, fn(data debugTargetData) cells.List<String> { data.build.Clone() }) }
+
+    fn SetBuild(self, value cells.List<String>) void { self.cell.Edit(fn(&data debugTargetData) void capture(value) { data.build = value.Clone() }) }
+
+    fn Launch(self) jsondoc.Object { cells.Read(self.cell, fn(data debugTargetData) jsondoc.Object { data.launch.Clone() }) }
+
+    fn SetLaunch(self, value jsondoc.Object) void { self.cell.Edit(fn(&data debugTargetData) void capture(value) { data.launch = value.Clone() }) }
+
+    fn Dsh(self) Dsh { cells.Read(self.cell, fn(data debugTargetData) Dsh { data.dsh.Clone() }) }
+
+    fn SetDsh(self, value Dsh) void { self.cell.Edit(fn(&data debugTargetData) void capture(value) { data.dsh = value.Clone() }) }
+}
+
+fn NoDebugTarget() DebugTarget { DebugTarget { cell = cells.NullCell<debugTargetData>() } }
+
+fn debugTargetFields() debugTargetData {
+
+    debugTargetData {
+        adapterId = ""
+        label = ""
+        argv = cells.NullList<String>()
+        tcp = false
+        port = 0
+        cwd = ""
+        build = cells.NullList<String>()
+        launch = jsondoc.NoObject()
+        dsh = NoDsh()
+    }
+}
+
+fn freshDebugTarget() DebugTarget {
+
+    DebugTarget { cell = cells.NewCell(debugTargetFields()) }
+}
+
+fn NewDebugTarget() DebugTarget {
+    const made = freshDebugTarget()
+    made
+}
+
+struct debugManagerData {
+    lines cells.Map<String, cells.List<i32>>
+    session DebugSession
+    breakpointsChangedEvent cells.Signal<String>
+    sessionChangedEvent cells.Signal<bool>
+}
+
+struct DebugManager implements cells.Handle<DebugManager> {
+    cell cells.Cell<debugManagerData>
+
+    fn Clone(self) DebugManager { DebugManager { cell = self.cell.Clone() } }
+
+    fn Same(self, other DebugManager) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Lines(self) cells.Map<String, cells.List<i32>> { cells.Read(self.cell, fn(data debugManagerData) cells.Map<String, cells.List<i32>> { data.lines.Clone() }) }
+
+    fn SetLines(self, value cells.Map<String, cells.List<i32>>) void { self.cell.Edit(fn(&data debugManagerData) void capture(value) { data.lines = value.Clone() }) }
+
+    fn Session(self) DebugSession { cells.Read(self.cell, fn(data debugManagerData) DebugSession { data.session.Clone() }) }
+
+    fn SetSession(self, value DebugSession) void { self.cell.Edit(fn(&data debugManagerData) void capture(value) { data.session = value.Clone() }) }
+
+    fn OnBreakpointsChanged(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data debugManagerData) cells.Signal<String> { data.breakpointsChangedEvent.Clone() }).Connect($handler) }
+
+    fn EmitBreakpointsChanged(self, path String) void { cells.Read(self.cell, fn(data debugManagerData) cells.Signal<String> { data.breakpointsChangedEvent.Clone() }).Emit(path) }
+
+    fn ForgetBreakpointsChanged(self, id u64) void { cells.Read(self.cell, fn(data debugManagerData) cells.Signal<String> { data.breakpointsChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnSessionChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data debugManagerData) cells.Signal<bool> { data.sessionChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitSessionChanged(self) void { cells.Read(self.cell, fn(data debugManagerData) cells.Signal<bool> { data.sessionChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetSessionChanged(self, id u64) void { cells.Read(self.cell, fn(data debugManagerData) cells.Signal<bool> { data.sessionChangedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data debugManagerData) cells.Signal<String> { data.breakpointsChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data debugManagerData) cells.Signal<bool> { data.sessionChangedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Install(self, tab EditorTab) void {
+        const a = unported("dap_debug_session:42", "new GtkSource.MarkAttributes (GtkSource.MarkAttributes)")
+        unported("dap_debug_session:43", "assignment to GtkSource.MarkAttributes.icon_name")
+        unported("dap_debug_session:44", "call Sit.TextView.set_mark_attributes on Sit.TextView")
+        const c = unported("dap_debug_session:45", "new GtkSource.MarkAttributes (GtkSource.MarkAttributes)")
+        unported("dap_debug_session:46", "assignment to GtkSource.MarkAttributes.icon_name")
+        unported("dap_debug_session:47", "call Sit.TextView.set_mark_attributes on Sit.TextView")
+        unported("dap_debug_session:48", "assignment to Sit.TextView.show_line_marks")
+        if tab.File().IsNull() || tab.File().GetPath().IsNone() return
+        const list = values.ValueOr<cells.List<i32>>(self.Lines().Get(cells.OrEmpty(tab.File().GetPath())), cells.NullList<i32>())
+        if list.IsNull() return
+        for i in range(0, list.Size(), 1) {
+            const l = list.At(i)
+            if l >= tab.Buffer().GetLineCount() continue
+            var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+            const step = sinty.TextBufferIterAtLine(tab.Buffer(), l)
+            it = step.At
+            unported("dap_debug_session:57", "call Sit.TextBuffer.create_source_mark on Sit.TextBuffer")
+        }
+    }
+
+    fn Toggle(self, tab EditorTab, line i32) void {
+        if tab.File().IsNull() || tab.File().GetPath().IsNone() return
+        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        const step = sinty.TextBufferIterAtLine(tab.Buffer(), line)
+        it = step.At
+        const marks = unported("dap_debug_session:65", "call Sit.TextBuffer.get_source_marks_at_line on Sit.TextBuffer")
+        if !marks.IsNull() && unported("dap_debug_session:66", "call GLib.SList.length on GLib.SList<GtkSource.Mark>") > 0 {
+            const s = it
+            const e = it
+            if !sit.TextIterEndsLine(e) {
+                const step2 = sit.TextIterForwardToLineEnd(e)
+                e = step2.At
+            }
+            unported("dap_debug_session:69", "call Sit.TextBuffer.remove_source_marks on Sit.TextBuffer")
+        } else {
+            unported("dap_debug_session:71", "call Sit.TextBuffer.create_source_mark on Sit.TextBuffer")
+        }
+        self.Capture(tab)
+        self.EmitBreakpointsChanged(cells.OrEmpty(tab.File().GetPath()))
+        if !self.Session().IsNull() {
+            self.Session().SendBreakpoints(cells.OrEmpty(tab.File().GetPath()))
+        }
+    }
+
+    fn Capture(self, tab EditorTab) void {
+        if tab.File().IsNull() || tab.File().GetPath().IsNone() return
+        const list = cells.Ints()
+        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        it = sit.TextBufferIterAtOffset(tab.Buffer(), 0)
+        while unported("dap_debug_session:83", "call Sit.TextBuffer.forward_iter_to_source_mark on Sit.TextBuffer") {
+            const l = sit.TextIterLine(it)
+            var seen = false
+            for i in range(0, list.Size(), 1) {
+                if list.At(i) == l {
+                    seen = true
+                }
+            }
+            if !seen {
+                list.Add(l)
+            }
+        }
+        if list.Size() == 0 {
+            discard self.Lines().Unset(cells.OrEmpty(tab.File().GetPath()))
+        } else {
+            self.Lines().Set(cells.OrEmpty(tab.File().GetPath()), list.Clone())
+        }
+    }
+
+    fn Files(self) cells.List<String> {
+        return self.Lines().Keys()
+    }
+
+    fn LinesFor(self, path String) cells.List<i32> {
+        const list = values.ValueOr<cells.List<i32>>(self.Lines().Get(path), cells.NullList<i32>())
+        var result = cells.Ints()
+        if list.IsNull() return result.Copy()
+        for i in range(0, list.Size(), 1) {
+            result.Add(list.At(i))
+        }
+        return result.Copy()
+    }
+
+    fn BeginSession(self, s DebugSession) void {
+        self.SetSession(s.Clone())
+        const owner = self.Clone()
+        const s2 = s.Clone()
+        discard s.OnFinished(fn() void capture($owner, $s2) {
+            if owner.Session().Same(s2) {
+                owner.SetSession(NoDebugSession())
+                owner.EmitSessionChanged()
+            }
+        })
+        self.EmitSessionChanged()
+    }
+}
+
+fn NoDebugManager() DebugManager { DebugManager { cell = cells.NullCell<debugManagerData>() } }
+
+fn debugManagerFields() debugManagerData {
+
+    debugManagerData {
+        lines = cells.TextMap<cells.List<i32>>(fn(value cells.List<i32>) cells.List<i32> { value.Clone() })
+        session = NoDebugSession()
+        breakpointsChangedEvent = cells.NewSignal<String>()
+        sessionChangedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshDebugManager() DebugManager {
+
+    DebugManager { cell = cells.NewCell(debugManagerFields()) }
+}
+
+fn NewDebugManager() DebugManager {
+    const made = freshDebugManager()
+    made
+}
+
+fn DebugManagerBreakpoint() String { "edit-breakpoint" }
+
+fn DebugManagerCurrent() String { "edit-debug-current" }
+
+@threadlocal
+var debugManagerInstanceKept DebugManager = NoDebugManager()
+
+fn DebugManagerInstance() DebugManager { debugManagerInstanceKept.With(fn(value DebugManager) DebugManager { value.Clone() }) }
+
+fn SetDebugManagerInstance(fresh DebugManager) void {
+    debugManagerInstanceKept.Edit(fn(&value DebugManager) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn DebugManagerGetDefault() DebugManager {
+    if DebugManagerInstance().IsNull() {
+        SetDebugManagerInstance(NewDebugManager())
+    }
+    return DebugManagerInstance()
+}
+
+enum State {
+    Starting
+    Running
+    Stopped
+    Ended
+}
+
+methods State {
+    fn Value(self) i32 {
+        match self {
+            Starting: 0
+            Running: 1
+            Stopped: 2
+            Ended: 3
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn StateOf(value i32) State {
+    if value == 1 return State.Running
+    if value == 2 return State.Stopped
+    if value == 3 return State.Ended
+    State.Starting
+}
+
+struct debugSessionData {
+    client DapClient
+    initializedSeen bool
+    initializedCb SourceFunc
+    stateValue State
+    status String
+    target DebugTarget
+    threadId i32
+    frames cells.List<DebugFrame>
+    currentFrame i32
+    outputEvent cells.Signal<debugSessionOutput>
+    stoppedAtEvent cells.Signal<DebugFrame>
+    variablesInvalidatedEvent cells.Signal<bool>
+    finishedEvent cells.Signal<bool>
+}
+
+struct DebugSession implements cells.Handle<DebugSession> {
+    cell cells.Cell<debugSessionData>
+
+    fn Clone(self) DebugSession { DebugSession { cell = self.cell.Clone() } }
+
+    fn Same(self, other DebugSession) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Client(self) DapClient { cells.Read(self.cell, fn(data debugSessionData) DapClient { data.client.Clone() }) }
+
+    fn SetClient(self, value DapClient) void { self.cell.Edit(fn(&data debugSessionData) void capture(value) { data.client = value.Clone() }) }
+
+    fn InitializedSeen(self) bool { cells.Read(self.cell, fn(data debugSessionData) bool { data.initializedSeen }) }
+
+    fn SetInitializedSeen(self, value bool) void { self.cell.Edit(fn(&data debugSessionData) void capture(value) { data.initializedSeen = value }) }
+
+    fn InitializedCb(self) SourceFunc { cells.Read(self.cell, fn(data debugSessionData) SourceFunc { data.initializedCb.Clone() }) }
+
+    fn SetInitializedCb(self, value SourceFunc) void { self.cell.Edit(fn(&data debugSessionData) void capture(value) { data.initializedCb = value.Clone() }) }
+
+    fn State(self) State { cells.Read(self.cell, fn(data debugSessionData) State { data.stateValue }) }
+
+    fn SetState(self, value State) void { self.cell.Edit(fn(&data debugSessionData) void capture(value) { data.stateValue = value }) }
+
+    fn Status(self) String { cells.Read(self.cell, fn(data debugSessionData) String { strings.Copy(data.status) }) }
+
+    fn SetStatus(self, value String) void { self.cell.Edit(fn(&data debugSessionData) void capture(value) { data.status = strings.Copy(value) }) }
+
+    fn Target(self) DebugTarget { cells.Read(self.cell, fn(data debugSessionData) DebugTarget { data.target.Clone() }) }
+
+    fn SetTarget(self, value DebugTarget) void { self.cell.Edit(fn(&data debugSessionData) void capture(value) { data.target = value.Clone() }) }
+
+    fn ThreadId(self) i32 { cells.Read(self.cell, fn(data debugSessionData) i32 { data.threadId }) }
+
+    fn SetThreadId(self, value i32) void { self.cell.Edit(fn(&data debugSessionData) void capture(value) { data.threadId = value }) }
+
+    fn Frames(self) cells.List<DebugFrame> { cells.Read(self.cell, fn(data debugSessionData) cells.List<DebugFrame> { data.frames.Clone() }) }
+
+    fn SetFrames(self, value cells.List<DebugFrame>) void { self.cell.Edit(fn(&data debugSessionData) void capture(value) { data.frames = value.Clone() }) }
+
+    fn CurrentFrame(self) i32 { cells.Read(self.cell, fn(data debugSessionData) i32 { data.currentFrame }) }
+
+    fn SetCurrentFrame(self, value i32) void { self.cell.Edit(fn(&data debugSessionData) void capture(value) { data.currentFrame = value }) }
+
+    fn OnOutput(self, $handler fn(String, String) void) u64 { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<debugSessionOutput> { data.outputEvent.Clone() }).Connect(fn(value debugSessionOutput) void capture($handler) { handler(value.text, value.category) }) }
+
+    fn EmitOutput(self, text String, category String) void { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<debugSessionOutput> { data.outputEvent.Clone() }).Emit(debugSessionOutput { text = strings.Copy(text) category = strings.Copy(category) }) }
+
+    fn ForgetOutput(self, id u64) void { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<debugSessionOutput> { data.outputEvent.Clone() }).Disconnect(id) }
+
+    fn OnStoppedAt(self, $handler fn(DebugFrame) void) u64 { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<DebugFrame> { data.stoppedAtEvent.Clone() }).Connect($handler) }
+
+    fn EmitStoppedAt(self, frame DebugFrame) void { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<DebugFrame> { data.stoppedAtEvent.Clone() }).Emit(frame) }
+
+    fn ForgetStoppedAt(self, id u64) void { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<DebugFrame> { data.stoppedAtEvent.Clone() }).Disconnect(id) }
+
+    fn OnVariablesInvalidated(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<bool> { data.variablesInvalidatedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitVariablesInvalidated(self) void { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<bool> { data.variablesInvalidatedEvent.Clone() }).Emit(true) }
+
+    fn ForgetVariablesInvalidated(self, id u64) void { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<bool> { data.variablesInvalidatedEvent.Clone() }).Disconnect(id) }
+
+    fn OnFinished(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<bool> { data.finishedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitFinished(self) void { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<bool> { data.finishedEvent.Clone() }).Emit(true) }
+
+    fn ForgetFinished(self, id u64) void { cells.Read(self.cell, fn(data debugSessionData) cells.Signal<bool> { data.finishedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data debugSessionData) cells.Signal<debugSessionOutput> { data.outputEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data debugSessionData) cells.Signal<DebugFrame> { data.stoppedAtEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data debugSessionData) cells.Signal<bool> { data.variablesInvalidatedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data debugSessionData) cells.Signal<bool> { data.finishedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Start(self) bool {
+        self.SetStatus(i18n.Fill1(i18n.Tr("Starting %s"), self.Target().Label()))
+        if !self.Target().Build().IsNull() {
+            self.SetStatus(i18n.Tr("Building"))
+            self.EmitOutput("$ " + cells.Join(" ", self.Target().Build()) + "\n", "console")
+            if !self.RunBuild() {
+                self.End(i18n.Tr("Build failed"))
+                return false
+            }
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            self.Client().SetDsh(self.Target().Dsh())
+            if self.Target().Tcp() {
+                const done = self.Client().StartTcp(self.Target().Argv(), self.Target().Cwd(), self.Target().Port()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+            } else {
+                const done = self.Client().StartStdio(self.Target().Argv(), self.Target().Cwd()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+            }
+            const done = self.Client().Initialize(self.Target().AdapterId()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            const owner = self.Clone()
+            fibers.Start(fn() void capture($owner) {
+                const outcome = owner.Client().Request("launch", owner.Target().Launch())
+                var failure2 Option<values.Fault> = .None
+                while true {
+                    const got = outcome else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    discard got
+                    break
+                }
+                match failure2 {
+                    Some(e): {
+                        owner.EmitOutput(e.Message + "\n", "stderr")
+                        owner.End(e.Message)
+                    }
+                    None: {}
+                }
+            })
+            if !self.InitializedSeen() {
+                const waiting = fibers.Current()
+                const resume = NewSourceFunc(fn() bool capture($waiting) {
+                    waiting.Resume()
+                    false
+                })
+                self.SetInitializedCb(resume.Clone())
+                const owner2 = self.Clone()
+                discard sit.AddTimeoutSeconds(0, 15, fn() bool capture($owner2) {
+                    if !owner2.InitializedCb().IsNull() {
+                        const cb = owner2.InitializedCb()
+                        owner2.SetInitializedCb(NoSourceFunc())
+                        discard cb.Call()
+                    }
+                    return false
+                })
+                fibers.Pause()
+            }
+            if self.State() == State.Ended return false
+            for path in DebugManagerGetDefault().Files().Items() {
+                self.SetBreakpoints(path)
+            }
+            const exc = jsondoc.NewObject()
+            exc.SetArrayMember("filters", jsondoc.NewArray())
+            var failure2 Option<values.Fault> = .None
+            while true {
+                const got = self.Client().Request("setExceptionBreakpoints", exc) else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                break
+            }
+            if self.Client().Supports("supportsConfigurationDoneRequest") {
+                const got = self.Client().Request("configurationDone", jsondoc.NoObject()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+            }
+            if self.State() == State.Starting {
+                self.SetState(State.Running)
+                self.SetStatus(i18n.Tr("Running"))
+            }
+            return true
+        }
+        match failure {
+            Some(e): {
+                self.EmitOutput(e.Message + "\n", "stderr")
+                self.End(e.Message)
+                return false
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn RunBuild(self) bool {
+        var failure Option<values.Fault> = .None
+        while true {
+            const launcher = streams.NewSubprocessLauncher(4 | 64)
+            launcher.SetCwd(self.Target().Cwd())
+            const got = launcher.Spawnv(self.Target().Dsh().Wrap(self.Target().Build(), .Some(self.Target().Cwd()), cells.NullList<String>()) if !self.Target().Dsh().IsNull() else self.Target().Build().Copy()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const proc = got.Clone()
+            const stream = proc.StdoutPipe().Clone()
+            while true {
+                var len u64 = 0
+                const got2 = stream.ReadLine(streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const line = cells.CopyOption(got2)
+                if line.IsNone() break
+                self.EmitOutput(cells.OrEmpty(line) + "\n", "console")
+            }
+            if !failure.IsNone() break
+            const got2 = proc.Wait(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            return proc.Successful()
+        }
+        match failure {
+            Some(e): {
+                self.EmitOutput(e.Message + "\n", "stderr")
+                return false
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn SendBreakpoints(self, path String) void {
+        const owner = self.Clone()
+        const path2 = strings.Copy(path)
+        fibers.Start(fn() void capture($owner, $path2) {
+            owner.SetBreakpoints(path2)
+        })
+    }
+
+    fn SetBreakpoints(self, path String) void {
+        if !self.Client().Alive() return
+        const source = jsondoc.NewObject()
+        source.SetStringMember("path", path)
+        source.SetStringMember("name", values.BaseName(path))
+        const bps = jsondoc.NewArray()
+        for l in DebugManagerGetDefault().LinesFor(path).Items() {
+            const bp = jsondoc.NewObject()
+            bp.SetIntMember("line", i64.From(l + 1))
+            bps.AddObjectElement(bp)
+        }
+        const args = jsondoc.NewObject()
+        args.SetObjectMember("source", source)
+        args.SetArrayMember("breakpoints", bps)
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Client().Request("setBreakpoints", args) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                self.EmitOutput(e.Message + "\n", "stderr")
+            }
+            None: {}
+        }
+    }
+
+    fn OnEvent(self, name String, body jsondoc.Object) void {
+        if name == "initialized" {
+            self.SetInitializedSeen(true)
+            if !self.InitializedCb().IsNull() {
+                const cb = self.InitializedCb()
+                self.SetInitializedCb(NoSourceFunc())
+                const hook = cb.Clone()
+                discard sit.AddIdle(200, fn() bool capture($hook) { hook.Call() })
+            }
+        }
+        if name == "output" {
+            if body.HasMember("output") {
+                const cat = body.GetStringMember("category") if body.HasMember("category") else "console"
+                if cat != "telemetry" {
+                    self.EmitOutput(body.GetStringMember("output"), cat)
+                }
+            }
+        }
+        if name == "stopped" {
+            self.SetThreadId(values.IntOfI64(body.GetIntMember("threadId")) if body.HasMember("threadId") else self.ThreadId())
+            const reason = body.GetStringMember("reason") if body.HasMember("reason") else "pause"
+            var text Option<String> = .None
+            if reason == "breakpoint" {
+                text = .Some(i18n.Tr("Paused on breakpoint"))
+            } else {
+                if reason == "step" {
+                    text = .Some(i18n.Tr("Paused"))
+                } else {
+                    text = .Some(i18n.Fill1(i18n.Tr("Paused (%s)"), reason))
+                }
+            }
+            self.SetState(State.Stopped)
+            self.SetStatus(cells.OrEmpty(text))
+            const owner = self.Clone()
+            fibers.Start(fn() void capture($owner) {
+                owner.LoadStack()
+            })
+        }
+        if name == "continued" {
+            self.SetState(State.Running)
+            self.SetStatus(i18n.Tr("Running"))
+            self.EmitStoppedAt(NoDebugFrame())
+        }
+        if name == "terminated" || name == "exited" {
+            if name == "exited" && body.HasMember("exitCode") {
+                self.EmitOutput(i18n.Fill1(i18n.Tr("Program exited with code %d\n"), format.I32(values.IntOfI64(body.GetIntMember("exitCode")))), "console")
+            }
+            if name == "terminated" {
+                self.End(i18n.Tr("Finished"))
+            }
+        }
+    }
+
+    fn LoadStack(self) void {
+        if self.ThreadId() == 0 {
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = self.Client().Request("threads", jsondoc.NoObject()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const t = got.Clone()
+                const arr = t.GetArrayMember("threads")
+                if arr.GetLength() > 0 {
+                    self.SetThreadId(values.IntOfI64(arr.GetObjectElement(0).GetIntMember("id")))
+                }
+                break
+            }
+        }
+        const args = jsondoc.NewObject()
+        args.SetIntMember("threadId", i64.From(self.ThreadId()))
+        args.SetIntMember("startFrame", 0)
+        args.SetIntMember("levels", 30)
+        var list = cells.Handles<DebugFrame>()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Client().Request("stackTrace", args) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const res = got.Clone()
+            const arr = res.GetArrayMember("stackFrames")
+            var i u32 = 0
+            while i < arr.GetLength() {
+                const o = arr.GetObjectElement(i)
+                const f = NewDebugFrame()
+                f.SetIdValue(values.IntOfI64(o.GetIntMember("id")))
+                f.SetName(o.GetStringMember("name"))
+                f.SetLine(values.IntOfI64(o.GetIntMember("line")) if o.HasMember("line") else 0)
+                f.SetColumn(values.IntOfI64(o.GetIntMember("column")) if o.HasMember("column") else 0)
+                if o.HasMember("source") {
+                    const src = o.GetObjectMember("source")
+                    if !src.IsNull() && src.HasMember("path") {
+                        f.SetPath(.Some(src.GetStringMember("path")))
+                    }
+                }
+                list.Add(f.Clone())
+                i = values.AddU32(i, 1)
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                self.EmitOutput(e.Message + "\n", "stderr")
+            }
+            None: {}
+        }
+        self.SetFrames(list.Clone())
+        var first = 0
+        for i in range(0, list.Size(), 1) {
+            if !list.At(i).Path().IsNone() && values.FileExists(cells.OrEmpty(list.At(i).Path())) {
+                first = i
+                break
+            }
+        }
+        self.SelectFrame(first if list.Size() > 0 else -1)
+    }
+
+    fn SelectFrame(self, index i32) void {
+        self.SetCurrentFrame(index)
+        self.EmitStoppedAt(self.Frames().At(index) if index >= 0 && index < self.Frames().Size() else NoDebugFrame())
+        self.EmitVariablesInvalidated()
+    }
+
+    fn FrameId(self) i32 {
+        return self.Frames().At(self.CurrentFrame()).IdValue() if self.CurrentFrame() >= 0 && self.CurrentFrame() < self.Frames().Size() else -1
+    }
+
+    fn Scopes(self) jsondoc.Array {
+        const id = self.FrameId()
+        if id < 0 return jsondoc.NoArray()
+        const args = jsondoc.NewObject()
+        args.SetIntMember("frameId", i64.From(id))
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Client().Request("scopes", args) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const res = got.Clone()
+            return res.GetArrayMember("scopes")
+        }
+        match failure {
+            Some(e): {
+                return jsondoc.NoArray()
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn Variables(self, reference i64) jsondoc.Array {
+        const args = jsondoc.NewObject()
+        args.SetIntMember("variablesReference", reference)
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Client().Request("variables", args) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const res = got.Clone()
+            return res.GetArrayMember("variables")
+        }
+        match failure {
+            Some(e): {
+                return jsondoc.NoArray()
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn Evaluate(self, expression String, context String) jsondoc.Object {
+        const args = jsondoc.NewObject()
+        args.SetStringMember("expression", expression)
+        args.SetStringMember("context", context)
+        const id = self.FrameId()
+        if id >= 0 {
+            args.SetIntMember("frameId", i64.From(id))
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Client().Request("evaluate", args) else fault {
+                failure = .Some(fault)
+                break
+            }
+            return got.Clone()
+        }
+        match failure {
+            Some(e): {
+                const err = jsondoc.NewObject()
+                err.SetStringMember("result", e.Message)
+                err.SetBooleanMember("failed", true)
+                return err
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn ThreadArgs(self) jsondoc.Object {
+        const args = jsondoc.NewObject()
+        args.SetIntMember("threadId", i64.From(self.ThreadId()))
+        return args
+    }
+
+    fn Resume(self) void {
+        if self.State() != State.Stopped return
+        self.Client().Fire("continue", self.ThreadArgs())
+        self.SetState(State.Running)
+        self.SetStatus(i18n.Tr("Running"))
+        self.EmitStoppedAt(NoDebugFrame())
+    }
+
+    fn Pause(self) void {
+        if self.State() != State.Running return
+        self.Client().Fire("pause", self.ThreadArgs())
+    }
+
+    fn Step(self, command String) void {
+        if self.State() != State.Stopped return
+        self.Client().Fire(command, self.ThreadArgs())
+        self.SetState(State.Running)
+        self.SetStatus(i18n.Tr("Running"))
+    }
+
+    fn Terminate(self) void {
+        if self.State() == State.Ended return
+        if !self.Client().Alive() {
+            self.End(i18n.Tr("Stopped"))
+            return
+        }
+        const args = jsondoc.NewObject()
+        args.SetBooleanMember("terminateDebuggee", true)
+        const owner = self.Clone()
+        const args2 = args.Clone()
+        fibers.Start(fn() void capture($owner, $args2) {
+            const outcome = owner.Client().Request("disconnect", args2)
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = outcome else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard got
+                break
+            }
+            owner.Client().Stop()
+            owner.End(i18n.Tr("Stopped"))
+        })
+        const owner2 = self.Clone()
+        discard sit.AddTimeoutSeconds(0, 3, fn() bool capture($owner2) {
+            owner2.Client().Stop()
+            owner2.End(i18n.Tr("Stopped"))
+            return false
+        })
+    }
+
+    fn End(self, reason String) void {
+        if self.State() == State.Ended return
+        self.SetState(State.Ended)
+        self.SetStatus(strings.Copy(reason))
+        self.EmitStoppedAt(NoDebugFrame())
+        self.Client().Stop()
+        self.EmitFinished()
+    }
+}
+
+fn NoDebugSession() DebugSession { DebugSession { cell = cells.NullCell<debugSessionData>() } }
+
+fn debugSessionFields() debugSessionData {
+
+    debugSessionData {
+        client = NewDapClient()
+        initializedSeen = false
+        initializedCb = NoSourceFunc()
+        stateValue = State.Starting
+        status = ""
+        target = NoDebugTarget()
+        threadId = 0
+        frames = cells.NullList<DebugFrame>()
+        currentFrame = -1
+        outputEvent = cells.NewSignal<debugSessionOutput>()
+        stoppedAtEvent = cells.NewSignal<DebugFrame>()
+        variablesInvalidatedEvent = cells.NewSignal<bool>()
+        finishedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshDebugSession() DebugSession {
+
+    DebugSession { cell = cells.NewCell(debugSessionFields()) }
+}
+
+fn NewDebugSession(target DebugTarget) DebugSession {
+    const made = freshDebugSession()
+    made.SetTarget(target.Clone())
+    const owner = made.Clone()
+    discard made.Client().OnLogLine(fn(line String) void capture($owner) {
+        owner.EmitOutput(line + "\n", "adapter")
+    })
+    const owner2 = made.Clone()
+    discard made.Client().OnEventReceived(fn(value1 String, value2 jsondoc.Object) void capture($owner2) { discard owner2.OnEvent(value1, value2) })
+    const owner3 = made.Clone()
+    discard made.Client().OnExited(fn() void capture($owner3) {
+        owner3.End(i18n.Tr("Debugger exited"))
+    })
+    made
+}

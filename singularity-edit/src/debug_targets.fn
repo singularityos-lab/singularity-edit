@@ -1,0 +1,365 @@
+package main
+
+import sinty.cells
+import sinty.i18n
+import sinty.jsondoc
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct debugTargetsData {
+    made bool
+}
+
+struct DebugTargets implements cells.Handle<DebugTargets> {
+    cell cells.Cell<debugTargetsData>
+
+    fn Clone(self) DebugTargets { DebugTargets { cell = self.cell.Clone() } }
+
+    fn Same(self, other DebugTargets) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoDebugTargets() DebugTargets { DebugTargets { cell = cells.NullCell<debugTargetsData>() } }
+
+fn debugTargetsFields() debugTargetsData {
+
+    debugTargetsData {
+        made = true
+    }
+}
+
+fn freshDebugTargets() DebugTargets {
+
+    DebugTargets { cell = cells.NewCell(debugTargetsFields()) }
+}
+
+fn NewDebugTargets() DebugTargets {
+    const made = freshDebugTargets()
+    made
+}
+
+@threadlocal
+var debugTargetsDshKept Dsh = NoDsh()
+
+fn DebugTargetsDsh() Dsh { debugTargetsDshKept.With(fn(value Dsh) Dsh { value.Clone() }) }
+
+fn SetDebugTargetsDsh(fresh Dsh) void {
+    debugTargetsDshKept.Edit(fn(&value Dsh) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn DebugTargetsResolve(tab EditorTab) Result<DebugTarget, values.Fault> {
+    if tab.File().IsNull() || tab.File().GetPath().IsNone() {
+        return .Err(values.NewFault("Singularity.Apps.DebugError.UNSUPPORTED", i18n.Tr("Save the file before debugging")))
+    }
+    SetDebugTargetsDsh(DshForFile(tab.File()))
+    const got = DebugTargetsResolveTarget(tab) else fault { return .Err(fault) }
+    const target = got.Clone()
+    target.SetDsh(DebugTargetsDsh())
+    return .Ok(target)
+}
+
+fn DebugTargetsHas(program String) bool {
+    return DebugTargetsDsh().HasProgram(program) if !DebugTargetsDsh().IsNull() else !unported("dap_debug_targets:24", "function GLib.Environment.find_program_in_path").IsNone()
+}
+
+fn DebugTargetsResolveTarget(tab EditorTab) Result<DebugTarget, values.Fault> {
+    const lang = cells.Or(tab.GetLanguageId(), "")
+    const path = tab.File().GetPath()
+    const got = DebugTargetsFromLaunchJson(tab, lang) else fault { return .Err(fault) }
+    const fromVscode = got.Clone()
+    if !fromVscode.IsNull() return .Ok(fromVscode)
+    if lang == "python" || lang == "python3" {
+        const got2 = DebugTargetsPython(cells.OrEmpty(path), DebugTargetsProjectRoot(tab.File(), cells.TextsOf(["pyproject.toml", "setup.py", "requirements.txt"]))) else fault { return .Err(fault) }
+        return .Ok(got2.Clone())
+    }
+    if lang == "c" || lang == "cpp" {
+        const got2 = DebugTargetsNativeSingle(cells.OrEmpty(path), "c++" if lang == "cpp" else "cc", DebugTargetsProjectRoot(tab.File(), cells.TextsOf(["meson.build", "Makefile", "CMakeLists.txt"]))) else fault { return .Err(fault) }
+        return .Ok(got2.Clone())
+    }
+    if lang == "rust" {
+        const got2 = DebugTargetsRust(cells.OrEmpty(path), DebugTargetsProjectRoot(tab.File(), cells.TextsOf(["Cargo.toml"]))) else fault { return .Err(fault) }
+        return .Ok(got2.Clone())
+    }
+    if lang == "go" {
+        const got2 = DebugTargetsGo(cells.OrEmpty(path), DebugTargetsProjectRoot(tab.File(), cells.TextsOf(["go.mod"]))) else fault { return .Err(fault) }
+        return .Ok(got2.Clone())
+    }
+    return .Err(values.NewFault("Singularity.Apps.DebugError.UNSUPPORTED", i18n.Tr("No debugger is available for this language")))
+}
+
+fn DebugTargetsProjectRoot(file platform.File, markers cells.List<String>) String {
+    return LspManagerRootFor(file, markers)
+}
+
+fn DebugTargetsNeed(program String) Result<bool, values.Fault> {
+    if !DebugTargetsHas(program) {
+        return .Err(values.NewFault("Singularity.Apps.DebugError.MISSING", i18n.Fill1(i18n.Tr("%s is not installed"), program)))
+    }
+    .Ok(true)
+}
+
+fn DebugTargetsNativeAdapter(program String, cwd String) Result<DebugTarget, values.Fault> {
+    const t = NewDebugTarget()
+    t.SetCwd(strings.Copy(cwd))
+    t.SetLaunch(jsondoc.NewObject())
+    t.Launch().SetStringMember("program", program)
+    t.Launch().SetStringMember("cwd", cwd)
+    t.Launch().SetArrayMember("args", jsondoc.NewArray())
+    t.Launch().SetBooleanMember("stopOnEntry", false)
+    if DebugTargetsHas("lldb-dap") {
+        t.SetAdapterId("lldb-dap")
+        t.SetArgv(cells.TextsOf(["lldb-dap"]))
+    } else {
+        if DebugTargetsHas("gdb") {
+            t.SetAdapterId("gdb")
+            t.SetArgv(cells.TextsOf(["gdb", "-q", "-i", "dap"]))
+        } else {
+            return .Err(values.NewFault("Singularity.Apps.DebugError.MISSING", i18n.Tr("Install lldb or gdb to debug this program")))
+        }
+    }
+    return .Ok(t)
+}
+
+fn DebugTargetsPython(path String, root String) Result<DebugTarget, values.Fault> {
+    const done = DebugTargetsNeed("python3") else fault { return .Err(fault) }
+    discard done
+    const t = NewDebugTarget()
+    t.SetAdapterId("debugpy")
+    t.SetLabel(values.BaseName(path))
+    t.SetArgv(cells.TextsOf(["python3", "-m", "debugpy.adapter"]))
+    t.SetCwd(strings.Copy(root))
+    t.SetLaunch(jsondoc.NewObject())
+    t.Launch().SetStringMember("type", "python")
+    t.Launch().SetStringMember("request", "launch")
+    t.Launch().SetStringMember("program", path)
+    t.Launch().SetStringMember("cwd", root)
+    t.Launch().SetStringMember("console", "internalConsole")
+    t.Launch().SetBooleanMember("justMyCode", true)
+    return .Ok(t)
+}
+
+fn DebugTargetsBuildDir() String {
+    const cache = values.JoinPath([DebugTargetsDsh().HostRoot(), ".cache"]) if !DebugTargetsDsh().IsNull() else values.UserCacheDirectory()
+    const dir = values.JoinPath([strings.Copy(cache), "singularity-edit", "debug"])
+    discard values.MakeDirectories(dir)
+    return dir
+}
+
+fn DebugTargetsNativeSingle(path String, compiler String, root String) Result<DebugTarget, values.Fault> {
+    const done = DebugTargetsNeed(compiler) else fault { return .Err(fault) }
+    discard done
+    var stem = values.BaseName(path)
+    const dot = values.LastIndexOfChar(stem, 46, 0)
+    if dot > 0 {
+        stem = cells.Substring(stem, 0, dot)
+    }
+    const output = values.JoinPath([DebugTargetsBuildDir(), stem + "-" + values.Hex(u64.From(unported("dap_debug_targets:106", "call through GLib.str_hash")), 8)])
+    const got = DebugTargetsNativeAdapter(output, root) else fault { return .Err(fault) }
+    const t = got.Clone()
+    t.SetLabel(values.BaseName(path))
+    t.SetBuild(cells.TextsOf([strings.Copy(compiler), "-g", "-O0", strings.Copy(path), "-o", strings.Copy(output)]))
+    return .Ok(t)
+}
+
+fn DebugTargetsRust(path String, root String) Result<DebugTarget, values.Fault> {
+    const done = DebugTargetsNeed("cargo") else fault { return .Err(fault) }
+    discard done
+    var name = values.BaseName(root)
+    var failure Option<values.Fault> = .None
+    while true {
+        var text Option<String> = .None
+        const got = values.ReadFile(values.JoinPath([strings.Copy(root), "Cargo.toml"])) else fault {
+            failure = .Some(fault)
+            break
+        }
+        text = .Some(got.Text())
+        var packageValue = false
+        for line in cells.Split(cells.OrEmpty(text), "\n", 0).Items() {
+            const l = cells.Strip(line)
+            if strings.StartsWith(l, "[") {
+                packageValue = l == "[package]"
+            }
+            if packageValue && strings.StartsWith(l, "name") {
+                const parts = cells.Split(l, "=", 2)
+                if parts.Size() == 2 {
+                    name = values.Replaced(cells.Strip(parts.At(1)), "\"", "")
+                }
+            }
+        }
+        break
+    }
+    const got = DebugTargetsNativeAdapter(values.JoinPath([strings.Copy(root), "target", "debug", strings.Copy(name)]), root) else fault { return .Err(fault) }
+    const t = got.Clone()
+    t.SetLabel(strings.Copy(name))
+    t.SetBuild(cells.TextsOf(["cargo", "build"]))
+    return .Ok(t)
+}
+
+fn DebugTargetsFreePort() u16 {
+    var failure Option<values.Fault> = .None
+    while true {
+        const socket = unported("dap_debug_targets:138", "new GLib.Socket (GLib.Socket)")
+        unported("dap_debug_targets:139", "call GLib.Socket.bind on GLib.Socket")
+        const addr = unported("dap_debug_targets:140", "cast from GLib.SocketAddress to GLib.InetSocketAddress")
+        const port = unported("dap_debug_targets:141", "call GLib.InetSocketAddress.get_port on GLib.InetSocketAddress")
+        unported("dap_debug_targets:142", "call GLib.Socket.close on GLib.Socket")
+        return port
+    }
+    match failure {
+        Some(e): {
+            return 38697
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn DebugTargetsGo(path String, root String) Result<DebugTarget, values.Fault> {
+    const done = DebugTargetsNeed("dlv") else fault { return .Err(fault) }
+    discard done
+    const done2 = DebugTargetsNeed("go") else fault { return .Err(fault) }
+    discard done2
+    const t = NewDebugTarget()
+    t.SetAdapterId("go")
+    t.SetLabel(values.BaseName(root))
+    t.SetTcp(true)
+    t.SetPort(DebugTargetsFreePort())
+    t.SetArgv(cells.TextsOf(["dlv", "dap", "--listen=127.0.0.1:" + format.U16(t.Port())]))
+    t.SetCwd(strings.Copy(root))
+    t.SetLaunch(jsondoc.NewObject())
+    t.Launch().SetStringMember("mode", "debug")
+    t.Launch().SetStringMember("program", values.DirectoryName(path))
+    t.Launch().SetStringMember("output", values.JoinPath([DebugTargetsBuildDir(), "go-" + values.Hex(u64.From(unported("dap_debug_targets:162", "call through GLib.str_hash")), 8)]))
+    t.Launch().SetStringMember("cwd", root)
+    return .Ok(t)
+}
+
+fn DebugTargetsFromLaunchJson(tab EditorTab, lang String) Result<DebugTarget, values.Fault> {
+    var dir = tab.File().GetParent()
+    var found = platform.NoFile()
+    while !dir.IsNull() && found.IsNull() {
+        const f = dir.GetChild(".vscode").GetChild("launch.json")
+        if f.QueryExists() {
+            found = f.Clone()
+        }
+        dir = dir.GetParent()
+    }
+    if found.IsNull() return .Ok(NoDebugTarget())
+    var text Option<String> = .None
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(cells.OrEmpty(found.GetPath())) else fault {
+            failure = .Some(fault)
+            break
+        }
+        text = .Some(got.Text())
+        break
+    }
+    match failure {
+        Some(e): {
+            return .Ok(NoDebugTarget())
+        }
+        None: {}
+    }
+    const clean = cells.NewWriter()
+    for line in cells.Split(cells.OrEmpty(text), "\n", 0).Items() {
+        if strings.StartsWith(cells.Strip(line), "//") continue
+        clean.Append(line)
+        clean.AppendChar(10)
+    }
+    const parser = jsondoc.NewParser()
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = parser.LoadFromData(clean.Text()) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure2 {
+        Some(e): {
+            return .Ok(NoDebugTarget())
+        }
+        None: {}
+    }
+    const root = parser.GetRoot()
+    if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Object return .Ok(NoDebugTarget())
+    const obj = root.GetObject()
+    if !obj.HasMember("configurations") return .Ok(NoDebugTarget())
+    const configs = obj.GetArrayMember("configurations")
+    const workspace = found.GetParent().GetParent().GetPath()
+    var i u32 = 0
+    while i < configs.GetLength() {
+        const c = configs.GetObjectElement(i)
+        if !c.HasMember("type") || c.HasMember("request") && c.GetStringMember("request") != "launch" {
+            i = values.AddU32(i, 1)
+            continue
+        }
+        const typeValue = c.GetStringMember("type")
+        const launch = DebugTargetsSubstitute(c, cells.OrEmpty(tab.File().GetPath()), cells.OrEmpty(workspace))
+        const cwd Option<String> = .Some(launch.GetStringMember("cwd")) if launch.HasMember("cwd") else cells.CopyOption(workspace)
+        var t = NoDebugTarget()
+        if (typeValue == "python" || typeValue == "debugpy") && (lang == "python" || lang == "python3") {
+            const got = DebugTargetsPython(cells.OrEmpty(tab.File().GetPath()), cells.OrEmpty(workspace)) else fault { return .Err(fault) }
+            t = got.Clone()
+        } else {
+            if typeValue == "lldb" || typeValue == "lldb-dap" || typeValue == "cppdbg" || typeValue == "gdb" {
+                if !launch.HasMember("program") {
+                    i = values.AddU32(i, 1)
+                    continue
+                }
+                const got = DebugTargetsNativeAdapter(launch.GetStringMember("program"), cells.OrEmpty(cwd)) else fault { return .Err(fault) }
+                t = got.Clone()
+            } else {
+                if typeValue == "go" && lang == "go" {
+                    const got = DebugTargetsGo(cells.OrEmpty(tab.File().GetPath()), cells.OrEmpty(workspace)) else fault { return .Err(fault) }
+                    t = got.Clone()
+                }
+            }
+        }
+        if t.IsNull() {
+            i = values.AddU32(i, 1)
+            continue
+        }
+        for m in launch.GetMembers().Items() {
+            if m == "type" || m == "request" || m == "preLaunchTask" || m == "name" continue
+            t.Launch().SetMember(m, launch.GetMember(m).Clone())
+        }
+        t.SetLabel(c.GetStringMember("name") if c.HasMember("name") else t.Label())
+        t.SetCwd(cells.OrEmpty(cwd))
+        return .Ok(t)
+    }
+    return .Ok(NoDebugTarget())
+}
+
+fn DebugTargetsSubstitute(config jsondoc.Object, file String, workspace String) jsondoc.Object {
+    const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+    node.SetObject(config)
+    var text = jsondoc.ToString(node, false)
+    var stem = values.BaseName(file)
+    const dot = values.LastIndexOfChar(stem, 46, 0)
+    if dot > 0 {
+        stem = cells.Substring(stem, 0, dot)
+    }
+    text = values.Replaced(values.Replaced(values.Replaced(values.Replaced(values.Replaced(values.Replaced(text, "${workspaceFolder}", workspace), "${workspaceRoot}", workspace), "${fileDirname}", values.DirectoryName(file)), "${fileBasenameNoExtension}", stem), "${fileBasename}", values.BaseName(file)), "${file}", file)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = jsondoc.FromText(text) else fault {
+            failure = .Some(fault)
+            break
+        }
+        return got.GetObject()
+    }
+    match failure {
+        Some(e): {
+            return config.Clone()
+        }
+        None: {}
+    }
+    panic("not reached")
+}

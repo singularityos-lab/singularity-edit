@@ -1,0 +1,503 @@
+package main
+
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.jsondoc
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct debugVariablesViewData {
+    session DebugSession
+    watches Option<sit.Box>
+    scopesBox Option<sit.Box>
+    expressions cells.List<String>
+    generation u32
+}
+
+struct DebugVariablesView implements cells.Handle<DebugVariablesView> {
+    native Option<sit.Box>
+    cell cells.Cell<debugVariablesViewData>
+
+    fn Clone(self) DebugVariablesView { DebugVariablesView { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other DebugVariablesView) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn Session(self) DebugSession { cells.Read(self.cell, fn(data debugVariablesViewData) DebugSession { data.session.Clone() }) }
+
+    fn SetSession(self, value DebugSession) void { self.cell.Edit(fn(&data debugVariablesViewData) void capture(value) { data.session = value.Clone() }) }
+
+    fn Watches(self) sit.Box { cells.Read(self.cell, fn(data debugVariablesViewData) sit.Box { values.Must(data.watches) }) }
+
+    fn SetWatches(self, value sit.Box) void { self.cell.Edit(fn(&data debugVariablesViewData) void capture(value) { data.watches = .Some(value) }) }
+
+    fn ScopesBox(self) sit.Box { cells.Read(self.cell, fn(data debugVariablesViewData) sit.Box { values.Must(data.scopesBox) }) }
+
+    fn SetScopesBox(self, value sit.Box) void { self.cell.Edit(fn(&data debugVariablesViewData) void capture(value) { data.scopesBox = .Some(value) }) }
+
+    fn Expressions(self) cells.List<String> { cells.Read(self.cell, fn(data debugVariablesViewData) cells.List<String> { data.expressions.Clone() }) }
+
+    fn SetExpressions(self, value cells.List<String>) void { self.cell.Edit(fn(&data debugVariablesViewData) void capture(value) { data.expressions = value.Clone() }) }
+
+    fn Generation(self) u32 { cells.Read(self.cell, fn(data debugVariablesViewData) u32 { data.generation }) }
+
+    fn SetGeneration(self, value u32) void { self.cell.Edit(fn(&data debugVariablesViewData) void capture(value) { data.generation = value }) }
+
+    fn Bind(self, s DebugSession) void {
+        self.SetSession(s.Clone())
+        if !s.IsNull() {
+            const owner = self.Clone()
+            discard s.OnVariablesInvalidated(fn() void capture($owner) {
+                owner.Reload()
+            })
+        }
+        self.Reload()
+    }
+
+    fn Reload(self) void {
+        self.SetGeneration(values.AddU32(self.Generation(), 1))
+        DebugVariablesViewClear(self.ScopesBox())
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.RefreshWatches()
+        })
+        if !self.Session().IsNull() && self.Session().State() == State.Stopped {
+            const owner2 = self.Clone()
+            fibers.Start(fn() void capture($owner2) {
+                owner2.LoadScopes(owner2.Generation())
+            })
+        }
+    }
+
+    fn RefreshWatches(self) void {
+        DebugVariablesViewClear(self.Watches())
+        var i u32 = 0
+        while i < values.UintOfI32(self.Expressions().Size()) {
+            const expr = self.Expressions().At(values.IntOfU32(i))
+            const row = sit.NewBox(sit.Orientation.Horizontal, 6)
+            const valueValue = sit.NewLabel("")
+            valueValue.SetXalign(0)
+            valueValue.SetHexpand(true)
+            valueValue.SetEllipsize(sit.EllipsizeMode.End)
+            valueValue.AddCssClass("monospace")
+            valueValue.SetMarkup("<b>" + cells.EscapeMarkup(expr) + "</b> = <span alpha=\"60%\">…</span>")
+            row.Append(valueValue)
+            const remove = sit.NewButtonFromIconName("window-close-symbolic")
+            remove.AddCssClass("flat")
+            remove.AddCssClass("circular")
+            const owner = self.Clone()
+            const expr2 = strings.Copy(expr)
+            discard remove.OnClicked(fn() void capture($owner, $expr2) {
+                discard owner.Expressions().Remove(expr2)
+                const owner = owner.Clone()
+                fibers.Start(fn() void capture($owner) {
+                    owner.RefreshWatches()
+                })
+            })
+            row.Append(remove)
+            self.Watches().Append(row)
+            if self.Session().IsNull() || self.Session().State() != State.Stopped {
+                i = values.AddU32(i, 1)
+                continue
+            }
+            const res = self.Session().Evaluate(expr, "watch")
+            const shown = res.GetStringMember("result") if !res.IsNull() && res.HasMember("result") else ""
+            valueValue.SetMarkup("<b>" + cells.EscapeMarkup(expr) + "</b> = " + cells.EscapeMarkup(shown))
+            i = values.AddU32(i, 1)
+        }
+    }
+
+    fn LoadScopes(self, gen u32) void {
+        const scopes = self.Session().Scopes()
+        if gen != self.Generation() || scopes.IsNull() return
+        var i u32 = 0
+        while i < scopes.GetLength() {
+            const s = scopes.GetObjectElement(i)
+            const exp = sit.NewExpander("")
+            const title = sit.NewLabel(s.GetStringMember("name"))
+            title.AddCssClass("heading")
+            exp.SetLabelWidget(title)
+            const body = sit.NewBox(sit.Orientation.Vertical, 2)
+            body.SetMarginStart(14)
+            exp.SetChild(body)
+            const reference = s.GetIntMember("variablesReference")
+            const loaded = values.NewFlagVar(false)
+            const loaded2 = loaded.Clone()
+            const owner = self.Clone()
+            discard exp.OnNotify("expanded", fn() void capture(exp, $loaded2, body, reference, gen, $owner) {
+                if !exp.GetExpanded() || loaded2.Get() return
+                loaded2.Set(true)
+                const owner = owner.Clone()
+                fibers.Start(fn() void capture($owner, body, reference, gen) {
+                    owner.Fill(body, reference, gen)
+                })
+            })
+            self.ScopesBox().Append(exp)
+            if i == 0 {
+                exp.SetExpanded(true)
+            }
+            i = values.AddU32(i, 1)
+        }
+    }
+
+    fn Fill(self, body sit.Box, reference i64, gen u32) void {
+        const vars = self.Session().Variables(reference)
+        if gen != self.Generation() || vars.IsNull() return
+        var i u32 = 0
+        while i < vars.GetLength() && i < 300 {
+            const v = vars.GetObjectElement(i)
+            const name = v.GetStringMember("name")
+            const valueValue = v.GetStringMember("value") if v.HasMember("value") else ""
+            const typeValue Option<String> = .Some(v.GetStringMember("type")) if v.HasMember("type") && v.GetMember("type").GetNodeType() == jsondoc.NodeType.Value else .None
+            const childRef = v.GetIntMember("variablesReference") if v.HasMember("variablesReference") else 0
+            const label = sit.NewLabel("")
+            label.SetXalign(0)
+            label.SetEllipsize(sit.EllipsizeMode.End)
+            label.AddCssClass("monospace")
+            label.SetMarkup("<b>" + cells.EscapeMarkup(name) + "</b>: " + cells.EscapeMarkup(valueValue) + (" <span alpha=\"55%\">" + cells.EscapeMarkup(cells.OrEmpty(typeValue)) + "</span>" if !typeValue.IsNone() && !cells.IsText(typeValue, "") else ""))
+            if childRef <= 0 {
+                label.SetMarginStart(18)
+                body.Append(label)
+                i = values.AddU32(i, 1)
+                continue
+            }
+            const exp = sit.NewExpander("")
+            exp.SetLabelWidget(label)
+            const inner = sit.NewBox(sit.Orientation.Vertical, 2)
+            inner.SetMarginStart(14)
+            exp.SetChild(inner)
+            const loaded = values.NewFlagVar(false)
+            const loaded2 = loaded.Clone()
+            const owner = self.Clone()
+            discard exp.OnNotify("expanded", fn() void capture(exp, $loaded2, inner, childRef, gen, $owner) {
+                if !exp.GetExpanded() || loaded2.Get() return
+                loaded2.Set(true)
+                const owner = owner.Clone()
+                fibers.Start(fn() void capture($owner, inner, childRef, gen) {
+                    owner.Fill(inner, childRef, gen)
+                })
+            })
+            body.Append(exp)
+            i = values.AddU32(i, 1)
+        }
+    }
+}
+
+fn NoDebugVariablesView() DebugVariablesView { DebugVariablesView { native = .None cell = cells.NullCell<debugVariablesViewData>() } }
+
+fn debugVariablesViewFields() debugVariablesViewData {
+
+    debugVariablesViewData {
+        session = NoDebugSession()
+        watches = .None
+        scopesBox = .None
+        expressions = cells.Texts()
+        generation = 0
+    }
+}
+
+fn freshDebugVariablesView() DebugVariablesView {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    DebugVariablesView { native = .Some(base) cell = cells.NewCell(debugVariablesViewFields()) }
+}
+
+fn NewDebugVariablesView() DebugVariablesView {
+    const made = freshDebugVariablesView()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(0)
+    made.base().AddCssClass("edit-debug-view")
+    const sw = sit.NewScrolledWindow()
+    sw.SetVexpand(true)
+    const policy = sw.GetPolicy()
+    sw.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+    const content = sit.NewBox(sit.Orientation.Vertical, 4)
+    content.SetMarginEnd(12)
+    content.SetMarginStart(content.GetMarginEnd())
+    content.SetMarginBottom(6)
+    content.SetMarginTop(content.GetMarginBottom())
+    const add = sit.NewEntry()
+    add.SetPlaceholderText(i18n.Tr("Watch an expression"))
+    add.AddCssClass("edit-debug-watch-entry")
+    const owner = made.Clone()
+    discard add.OnActivate(fn() void capture(add, $owner) {
+        const expr = cells.Strip(add.GetText())
+        if expr == "" return
+        owner.Expressions().Add(strings.Copy(expr))
+        add.SetText("")
+        const owner = owner.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.RefreshWatches()
+        })
+    })
+    content.Append(add)
+    made.SetWatches(sit.NewBox(sit.Orientation.Vertical, 2))
+    content.Append(made.Watches())
+    made.SetScopesBox(sit.NewBox(sit.Orientation.Vertical, 2))
+    content.Append(made.ScopesBox())
+    sw.SetChild(content)
+    made.base().Append(sw)
+    made
+}
+
+fn DebugVariablesViewClear(box sit.Box) void {
+    var c Option<sit.WidgetRef> = .None
+    while true {
+        c = box.GetFirstChild()
+        if !(!c.IsNone()) break
+        box.Remove(values.Must(c))
+    }
+}
+
+struct debugStackViewData {
+    list Option<sit.ListBox>
+    session DebugSession
+}
+
+struct DebugStackView implements cells.Handle<DebugStackView> {
+    native Option<sit.Box>
+    cell cells.Cell<debugStackViewData>
+
+    fn Clone(self) DebugStackView { DebugStackView { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other DebugStackView) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn List(self) sit.ListBox { cells.Read(self.cell, fn(data debugStackViewData) sit.ListBox { values.Must(data.list) }) }
+
+    fn SetList(self, value sit.ListBox) void { self.cell.Edit(fn(&data debugStackViewData) void capture(value) { data.list = .Some(value) }) }
+
+    fn Session(self) DebugSession { cells.Read(self.cell, fn(data debugStackViewData) DebugSession { data.session.Clone() }) }
+
+    fn SetSession(self, value DebugSession) void { self.cell.Edit(fn(&data debugStackViewData) void capture(value) { data.session = value.Clone() }) }
+
+    fn Bind(self, s DebugSession) void {
+        self.SetSession(s.Clone())
+        if !s.IsNull() {
+            const owner = self.Clone()
+            discard s.OnStoppedAt(fn(frame DebugFrame) void capture($owner) {
+                owner.Reload()
+            })
+        }
+        self.Reload()
+    }
+
+    fn Reload(self) void {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.List().GetFirstChild()
+            if !(!c.IsNone()) break
+            self.List().Remove(values.Must(c))
+        }
+        if self.Session().IsNull() || self.Session().State() != State.Stopped return
+        var i = 0
+        while i < self.Session().Frames().Size() {
+            const f = self.Session().Frames().At(i)
+            const box = sit.NewBox(sit.Orientation.Horizontal, 10)
+            box.SetMarginEnd(12)
+            box.SetMarginStart(box.GetMarginEnd())
+            box.SetMarginBottom(4)
+            box.SetMarginTop(box.GetMarginBottom())
+            const name = sit.NewLabel(f.Name())
+            name.SetXalign(0)
+            name.SetHexpand(true)
+            name.SetEllipsize(sit.EllipsizeMode.End)
+            name.AddCssClass("monospace")
+            box.Append(name)
+            if !f.Path().IsNone() {
+                const where = sit.NewLabel(values.BaseName(cells.OrEmpty(f.Path())) + ":" + format.I32(f.Line()))
+                where.AddCssClass("dim-label")
+                where.AddCssClass("numeric")
+                box.Append(where)
+            }
+            const row = sit.NewListBoxRow()
+            row.SetChild(box)
+            self.List().Append(row)
+            if i == self.Session().CurrentFrame() {
+                self.List().SelectRow(row)
+            }
+            i += 1
+        }
+    }
+}
+
+fn NoDebugStackView() DebugStackView { DebugStackView { native = .None cell = cells.NullCell<debugStackViewData>() } }
+
+fn debugStackViewFields() debugStackViewData {
+
+    debugStackViewData {
+        list = .None
+        session = NoDebugSession()
+    }
+}
+
+fn freshDebugStackView() DebugStackView {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    DebugStackView { native = .Some(base) cell = cells.NewCell(debugStackViewFields()) }
+}
+
+fn NewDebugStackView() DebugStackView {
+    const made = freshDebugStackView()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(0)
+    made.base().AddCssClass("edit-debug-view")
+    made.SetList(sit.NewListBox())
+    made.List().AddCssClass("edit-problems-list")
+    const owner = made.Clone()
+    discard made.List().OnRowActivated(fn(row sit.ListBoxRow) void capture($owner) {
+        if !owner.Session().IsNull() {
+            owner.Session().SelectFrame(row.GetIndex())
+        }
+    })
+    const sw = sit.NewScrolledWindow()
+    sw.SetVexpand(true)
+    const policy = sw.GetPolicy()
+    sw.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+    sw.SetChild(made.List())
+    made.base().Append(sw)
+    made
+}
+
+struct debugConsoleViewData {
+    text Option<sit.TextView>
+    prompt Option<sit.Entry>
+    session DebugSession
+}
+
+struct DebugConsoleView implements cells.Handle<DebugConsoleView> {
+    native Option<sit.Box>
+    cell cells.Cell<debugConsoleViewData>
+
+    fn Clone(self) DebugConsoleView { DebugConsoleView { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other DebugConsoleView) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn Text(self) sit.TextView { cells.Read(self.cell, fn(data debugConsoleViewData) sit.TextView { values.Must(data.text) }) }
+
+    fn SetText(self, value sit.TextView) void { self.cell.Edit(fn(&data debugConsoleViewData) void capture(value) { data.text = .Some(value) }) }
+
+    fn Prompt(self) sit.Entry { cells.Read(self.cell, fn(data debugConsoleViewData) sit.Entry { values.Must(data.prompt) }) }
+
+    fn SetPrompt(self, value sit.Entry) void { self.cell.Edit(fn(&data debugConsoleViewData) void capture(value) { data.prompt = .Some(value) }) }
+
+    fn Session(self) DebugSession { cells.Read(self.cell, fn(data debugConsoleViewData) DebugSession { data.session.Clone() }) }
+
+    fn SetSession(self, value DebugSession) void { self.cell.Edit(fn(&data debugConsoleViewData) void capture(value) { data.session = value.Clone() }) }
+
+    fn Bind(self, s DebugSession) void {
+        self.SetSession(s.Clone())
+        self.Text().GetBuffer().SetText("", -1)
+        if !s.IsNull() {
+            const owner = self.Clone()
+            discard s.OnOutput(fn(t String, cat String) void capture($owner) {
+                owner.AppendText(t, .Some("stderr") if cat == "stderr" else (.Some("dim") if cat == "adapter" else .None))
+            })
+        }
+    }
+
+    fn AppendText(self, t String, tag Option<String>) void {
+        var end = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), -1)
+        if !tag.IsNone() {
+            unported("dap_debug_views:257", "call Sit.TextBuffer.insert_with_tags_by_name on Sit.TextBuffer")
+        } else {
+            const added = t
+            const offset = end.GetOffset()
+            sit.TextBufferInsertAt(self.Text().GetBuffer(), end, added)
+            end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), offset + cells.CharCount(added))
+        }
+        end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), -1)
+        const mark = sit.TextBufferCreateMark(self.Text().GetBuffer(), end, false)
+        self.Text().ScrollToMark(mark, 0.0, false, 0.0, 1.0)
+        self.Text().GetBuffer().DeleteMark(mark)
+    }
+}
+
+fn NoDebugConsoleView() DebugConsoleView { DebugConsoleView { native = .None cell = cells.NullCell<debugConsoleViewData>() } }
+
+fn debugConsoleViewFields() debugConsoleViewData {
+
+    debugConsoleViewData {
+        text = .None
+        prompt = .None
+        session = NoDebugSession()
+    }
+}
+
+fn freshDebugConsoleView() DebugConsoleView {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    DebugConsoleView { native = .Some(base) cell = cells.NewCell(debugConsoleViewFields()) }
+}
+
+fn NewDebugConsoleView() DebugConsoleView {
+    const made = freshDebugConsoleView()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(0)
+    made.base().AddCssClass("edit-debug-view")
+    made.SetText(sit.NewTextView())
+    made.Text().SetEditable(false)
+    made.Text().SetCursorVisible(false)
+    made.Text().SetMonospace(true)
+    made.Text().SetWrapMode(sit.WrapMode.WordChar)
+    made.Text().SetRightMargin(12)
+    made.Text().SetLeftMargin(made.Text().GetRightMargin())
+    made.Text().SetTopMargin(6)
+    made.Text().AddCssClass("singularity-sourceview")
+    const err = made.Text().GetBuffer().CreateTag("stderr")
+    const red = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+    const parsed = sit.ParseRgba("#e5534b")
+    match parsed {
+        Some(color): { red = color }
+        None: {}
+    }
+    discard parsed.IsSome()
+    err.SetNumberProperty("foreground-rgba", red)
+    const dim = made.Text().GetBuffer().CreateTag("dim")
+    dim.SetNumberProperty("foreground-rgba", unported("dap_debug_views:223", "initializer list for Sit.RGBA"))
+    const sw = sit.NewScrolledWindow()
+    sw.SetVexpand(true)
+    sw.SetChild(made.Text())
+    made.base().Append(sw)
+    made.SetPrompt(sit.NewEntry())
+    made.Prompt().SetPlaceholderText(i18n.Tr("Evaluate in the paused program"))
+    made.Prompt().AddCssClass("edit-debug-prompt")
+    made.Prompt().SetMarginEnd(8)
+    made.Prompt().SetMarginStart(made.Prompt().GetMarginEnd())
+    made.Prompt().SetMarginBottom(6)
+    const owner = made.Clone()
+    discard made.Prompt().OnActivate(fn() void capture($owner) {
+        const expr = cells.Strip(owner.Prompt().GetText())
+        if expr == "" || owner.Session().IsNull() return
+        owner.Prompt().SetText("")
+        owner.AppendText("› " + expr + "\n", .Some("dim"))
+        const owner = owner.Clone()
+        const expr2 = strings.Copy(expr)
+        fibers.Start(fn() void capture($owner, $expr2) {
+            const outcome = owner.Session().Evaluate(expr2, "repl")
+            const r = outcome.Clone()
+            if r.IsNull() return
+            const failed = r.HasMember("failed")
+            owner.AppendText((r.GetStringMember("result") if r.HasMember("result") else "") + "\n", .Some("stderr") if failed else .None)
+        })
+    })
+    made.base().Append(made.Prompt())
+    made
+}

@@ -1,0 +1,524 @@
+package main
+
+import sinty.cells
+import sinty.fibers
+import sinty.jsondoc
+import sinty.numeric
+import sinty.streams
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct dapClientEventReceived {
+    name String
+    body jsondoc.Object
+}
+
+struct dapPendingData {
+    callback SourceFunc
+    body jsondoc.Object
+    error Option<String>
+}
+
+struct DapPending implements cells.Handle<DapPending> {
+    cell cells.Cell<dapPendingData>
+
+    fn Clone(self) DapPending { DapPending { cell = self.cell.Clone() } }
+
+    fn Same(self, other DapPending) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Callback(self) SourceFunc { cells.Read(self.cell, fn(data dapPendingData) SourceFunc { data.callback.Clone() }) }
+
+    fn SetCallback(self, value SourceFunc) void { self.cell.Edit(fn(&data dapPendingData) void capture(value) { data.callback = value.Clone() }) }
+
+    fn Body(self) jsondoc.Object { cells.Read(self.cell, fn(data dapPendingData) jsondoc.Object { data.body.Clone() }) }
+
+    fn SetBody(self, value jsondoc.Object) void { self.cell.Edit(fn(&data dapPendingData) void capture(value) { data.body = value.Clone() }) }
+
+    fn Error(self) Option<String> { cells.Read(self.cell, fn(data dapPendingData) Option<String> { cells.CopyOption(data.error) }) }
+
+    fn SetError(self, value Option<String>) void { self.cell.Edit(fn(&data dapPendingData) void capture(value) { data.error = cells.CopyOption(value) }) }
+}
+
+fn NoDapPending() DapPending { DapPending { cell = cells.NullCell<dapPendingData>() } }
+
+fn dapPendingFields() dapPendingData {
+
+    dapPendingData {
+        callback = NoSourceFunc()
+        body = jsondoc.NoObject()
+        error = .None
+    }
+}
+
+fn freshDapPending() DapPending {
+
+    DapPending { cell = cells.NewCell(dapPendingFields()) }
+}
+
+fn NewDapPending() DapPending {
+    const made = freshDapPending()
+    made
+}
+
+struct dapClientData {
+    proc streams.Subprocess
+    connection streams.IOStream
+    input streams.InputStream
+    output streams.OutputStream
+    seq i32
+    pending cells.Map<i32, DapPending>
+    alive bool
+    capabilities jsondoc.Object
+    dsh Dsh
+    eventReceivedEvent cells.Signal<dapClientEventReceived>
+    logLineEvent cells.Signal<String>
+    exitedEvent cells.Signal<bool>
+}
+
+struct DapClient implements cells.Handle<DapClient> {
+    cell cells.Cell<dapClientData>
+
+    fn Clone(self) DapClient { DapClient { cell = self.cell.Clone() } }
+
+    fn Same(self, other DapClient) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Proc(self) streams.Subprocess { cells.Read(self.cell, fn(data dapClientData) streams.Subprocess { data.proc.Clone() }) }
+
+    fn SetProc(self, value streams.Subprocess) void { self.cell.Edit(fn(&data dapClientData) void capture(value) { data.proc = value.Clone() }) }
+
+    fn Connection(self) streams.IOStream { cells.Read(self.cell, fn(data dapClientData) streams.IOStream { data.connection.Clone() }) }
+
+    fn SetConnection(self, value streams.IOStream) void { self.cell.Edit(fn(&data dapClientData) void capture(value) { data.connection = value.Clone() }) }
+
+    fn Input(self) streams.InputStream { cells.Read(self.cell, fn(data dapClientData) streams.InputStream { data.input.Clone() }) }
+
+    fn SetInput(self, value streams.InputStream) void { self.cell.Edit(fn(&data dapClientData) void capture(value) { data.input = value.Clone() }) }
+
+    fn Output(self) streams.OutputStream { cells.Read(self.cell, fn(data dapClientData) streams.OutputStream { data.output.Clone() }) }
+
+    fn SetOutput(self, value streams.OutputStream) void { self.cell.Edit(fn(&data dapClientData) void capture(value) { data.output = value.Clone() }) }
+
+    fn Seq(self) i32 { cells.Read(self.cell, fn(data dapClientData) i32 { data.seq }) }
+
+    fn SetSeq(self, value i32) void { self.cell.Edit(fn(&data dapClientData) void capture(value) { data.seq = value }) }
+
+    fn Pending(self) cells.Map<i32, DapPending> { cells.Read(self.cell, fn(data dapClientData) cells.Map<i32, DapPending> { data.pending.Clone() }) }
+
+    fn SetPending(self, value cells.Map<i32, DapPending>) void { self.cell.Edit(fn(&data dapClientData) void capture(value) { data.pending = value.Clone() }) }
+
+    fn Alive(self) bool { cells.Read(self.cell, fn(data dapClientData) bool { data.alive }) }
+
+    fn SetAlive(self, value bool) void { self.cell.Edit(fn(&data dapClientData) void capture(value) { data.alive = value }) }
+
+    fn Capabilities(self) jsondoc.Object { cells.Read(self.cell, fn(data dapClientData) jsondoc.Object { data.capabilities.Clone() }) }
+
+    fn SetCapabilities(self, value jsondoc.Object) void { self.cell.Edit(fn(&data dapClientData) void capture(value) { data.capabilities = value.Clone() }) }
+
+    fn Dsh(self) Dsh { cells.Read(self.cell, fn(data dapClientData) Dsh { data.dsh.Clone() }) }
+
+    fn SetDsh(self, value Dsh) void { self.cell.Edit(fn(&data dapClientData) void capture(value) { data.dsh = value.Clone() }) }
+
+    fn OnEventReceived(self, $handler fn(String, jsondoc.Object) void) u64 { cells.Read(self.cell, fn(data dapClientData) cells.Signal<dapClientEventReceived> { data.eventReceivedEvent.Clone() }).Connect(fn(value dapClientEventReceived) void capture($handler) { handler(value.name, value.body) }) }
+
+    fn EmitEventReceived(self, name String, body jsondoc.Object) void { cells.Read(self.cell, fn(data dapClientData) cells.Signal<dapClientEventReceived> { data.eventReceivedEvent.Clone() }).Emit(dapClientEventReceived { name = strings.Copy(name) body = body.Clone() }) }
+
+    fn ForgetEventReceived(self, id u64) void { cells.Read(self.cell, fn(data dapClientData) cells.Signal<dapClientEventReceived> { data.eventReceivedEvent.Clone() }).Disconnect(id) }
+
+    fn OnLogLine(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data dapClientData) cells.Signal<String> { data.logLineEvent.Clone() }).Connect($handler) }
+
+    fn EmitLogLine(self, line String) void { cells.Read(self.cell, fn(data dapClientData) cells.Signal<String> { data.logLineEvent.Clone() }).Emit(line) }
+
+    fn ForgetLogLine(self, id u64) void { cells.Read(self.cell, fn(data dapClientData) cells.Signal<String> { data.logLineEvent.Clone() }).Disconnect(id) }
+
+    fn OnExited(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data dapClientData) cells.Signal<bool> { data.exitedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitExited(self) void { cells.Read(self.cell, fn(data dapClientData) cells.Signal<bool> { data.exitedEvent.Clone() }).Emit(true) }
+
+    fn ForgetExited(self, id u64) void { cells.Read(self.cell, fn(data dapClientData) cells.Signal<bool> { data.exitedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data dapClientData) cells.Signal<dapClientEventReceived> { data.eventReceivedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data dapClientData) cells.Signal<String> { data.logLineEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data dapClientData) cells.Signal<bool> { data.exitedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn StartStdio(self, argv cells.List<String>, cwd String) Result<bool, values.Fault> {
+        const launcher = streams.NewSubprocessLauncher((1 | 4) | 16)
+        launcher.SetCwd(cwd)
+        const got = launcher.Spawnv(self.Dsh().Wrap(argv, .Some(strings.Copy(cwd)), cells.NullList<String>()) if !self.Dsh().IsNull() else argv.Copy()) else fault { return .Err(fault) }
+        self.SetProc(got.Clone())
+        self.AttachStreams(self.Proc().StdoutPipe(), self.Proc().StdinPipe())
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.ReadStderr(owner.Proc().StderrPipe().Clone())
+        })
+        self.WatchProcess()
+        .Ok(true)
+    }
+
+    fn StartTcp(self, argv cells.List<String>, cwd String, port u16) Result<bool, values.Fault> {
+        const launcher = streams.NewSubprocessLauncher(4 | 64)
+        launcher.SetCwd(cwd)
+        const got = launcher.Spawnv(self.Dsh().Wrap(argv, .Some(strings.Copy(cwd)), cells.NullList<String>()) if !self.Dsh().IsNull() else argv.Copy()) else fault { return .Err(fault) }
+        self.SetProc(got.Clone())
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.ReadStderr(owner.Proc().StdoutPipe().Clone())
+        })
+        self.WatchProcess()
+        const client = streams.NewSocketClient()
+        var last = values.NoFault()
+        for i in range(0, 50, 1) {
+            var failure Option<values.Fault> = .None
+            var failureBreak = false
+            while true {
+                const got2 = client.ConnectToHost("127.0.0.1", port, streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                self.SetConnection(got2.Clone())
+                failureBreak = true
+                break
+            }
+            if failureBreak {
+                break
+            }
+            match failure {
+                Some(e): {
+                    last = e.Clone()
+                    const waiting = fibers.Current()
+                    const resume2 = NewSourceFunc(fn() bool capture($waiting) {
+                        waiting.Resume()
+                        false
+                    })
+                    const resume = resume2.Clone()
+                    discard sit.AddTimeout(0, 100, fn() bool capture($resume) { resume.Call() })
+                    fibers.Pause()
+                }
+                None: {}
+            }
+        }
+        if self.Connection().IsNull() {
+            const found = last.Clone()
+            return .Err(found.Clone() if !found.IsNull() else values.NewFault("GLib.IOError.FAILED", "cannot reach the debugger"))
+        }
+        self.AttachStreams(self.Connection().Input(), self.Connection().Output())
+        .Ok(true)
+    }
+
+    fn AttachStreams(self, i streams.InputStream, o streams.OutputStream) void {
+        self.SetInput(i.Clone())
+        self.Input().SetNewlineType(streams.Newline.Any)
+        self.SetOutput(o.Clone())
+        self.SetAlive(true)
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.ReadLoop()
+        })
+    }
+
+    fn WatchProcess(self) void {
+        unported("dap_dap_client:67", "call GLib.Subprocess.wait_async on GLib.Subprocess.wait_async")
+    }
+
+    fn Shutdown(self) void {
+        if !self.Alive() return
+        self.SetAlive(false)
+        for id in self.Pending().Keys().Items() {
+            const p = values.ValueOr<DapPending>(self.Pending().Get(id), NoDapPending())
+            p.SetError(.Some("debugger exited"))
+            const resume = p.Callback().Clone()
+            discard sit.AddIdle(200, fn() bool capture($resume) { resume.Call() })
+        }
+        self.Pending().Clear()
+        self.EmitExited()
+    }
+
+    fn Stop(self) void {
+        if !self.Connection().IsNull() {
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = self.Connection().Close(streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                break
+            }
+        }
+        if !self.Proc().IsNull() {
+            self.Proc().ForceExit()
+        }
+        self.Shutdown()
+    }
+
+    fn Send(self, message jsondoc.Object) void {
+        if !self.Alive() return
+        const before = self.Seq()
+        self.SetSeq(self.Seq() + 1)
+        message.SetIntMember("seq", i64.From(before))
+        const root = jsondoc.NewNode(jsondoc.NodeType.Object)
+        root.SetObject(message)
+        var body = jsondoc.ToString(root, false)
+        if !self.Dsh().IsNull() {
+            body = self.Dsh().ToGuestText(body)
+        }
+        const frame = "Content-Length: " + format.I32(cells.Length(body)) + "\r\n\r\n" + body
+        var failure Option<values.Fault> = .None
+        while true {
+            var written u64 = 0
+            var count i64 = 0
+            const got = self.Output().WriteAll(values.OctetsOfText(frame), &count, streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            written = values.UlongOfI64(count)
+            const got2 = self.Output().Flush(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                self.EmitLogLine("write failed: " + e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn Request(self, command String, arguments jsondoc.Object) Result<jsondoc.Object, values.Fault> {
+        if !self.Alive() {
+            return .Err(values.NewFault("GLib.IOError.CLOSED", "debugger is not running"))
+        }
+        const id = self.Seq()
+        const p = NewDapPending()
+        const waiting = fibers.Current()
+        const resume = NewSourceFunc(fn() bool capture($waiting) {
+            waiting.Resume()
+            false
+        })
+        p.SetCallback(resume.Clone())
+        self.Pending().Set(id, p.Clone())
+        const msg = jsondoc.NewObject()
+        msg.SetStringMember("type", "request")
+        msg.SetStringMember("command", command)
+        if !arguments.IsNull() {
+            msg.SetObjectMember("arguments", arguments)
+        }
+        self.Send(msg)
+        fibers.Pause()
+        if !p.Error().IsNone() {
+            return .Err(values.NewFault("GLib.IOError.FAILED", cells.OrEmpty(p.Error())))
+        }
+        return .Ok(p.Body())
+    }
+
+    fn Fire(self, command String, arguments jsondoc.Object) void {
+        const owner = self.Clone()
+        const command2 = strings.Copy(command)
+        const arguments2 = arguments.Clone()
+        fibers.Start(fn() void capture($owner, $command2, $arguments2) {
+            const outcome = owner.Request(command2, arguments2)
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = outcome else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard got
+                break
+            }
+            match failure {
+                Some(e): {
+                    owner.EmitLogLine(command2 + ": " + e.Message)
+                }
+                None: {}
+            }
+        })
+    }
+
+    fn Dispatch(self, msg jsondoc.Object) void {
+        const typeValue = msg.GetStringMember("type")
+        if typeValue == "event" {
+            const body = msg.GetObjectMember("body") if msg.HasMember("body") && msg.GetMember("body").GetNodeType() == jsondoc.NodeType.Object else jsondoc.NewObject()
+            self.EmitEventReceived(msg.GetStringMember("event"), body)
+            return
+        }
+        if typeValue == "request" {
+            const reply = jsondoc.NewObject()
+            reply.SetStringMember("type", "response")
+            reply.SetIntMember("request_seq", msg.GetIntMember("seq"))
+            reply.SetStringMember("command", msg.GetStringMember("command"))
+            reply.SetBooleanMember("success", false)
+            reply.SetStringMember("message", "not supported")
+            self.Send(reply)
+            return
+        }
+        if typeValue != "response" return
+        const id = values.IntOfI64(msg.GetIntMember("request_seq"))
+        const p = values.ValueOr<DapPending>(self.Pending().Get(id), NoDapPending())
+        if p.IsNull() return
+        discard self.Pending().Unset(id)
+        if !msg.GetBooleanMember("success") {
+            var text = msg.GetStringMember("message") if msg.HasMember("message") else "request failed"
+            if msg.HasMember("body") {
+                const b = msg.GetObjectMember("body")
+                if !b.IsNull() && b.HasMember("error") {
+                    const err = b.GetObjectMember("error")
+                    if err.HasMember("format") {
+                        text = err.GetStringMember("format")
+                    }
+                }
+            }
+            p.SetError(.Some(strings.Copy(text)))
+        } else {
+            if msg.HasMember("body") && msg.GetMember("body").GetNodeType() == jsondoc.NodeType.Object {
+                p.SetBody(msg.GetObjectMember("body"))
+            } else {
+                p.SetBody(jsondoc.NewObject())
+            }
+        }
+        const resume = p.Callback().Clone()
+        discard sit.AddIdle(200, fn() bool capture($resume) { resume.Call() })
+    }
+
+    fn ReadLoop(self) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            while self.Alive() {
+                var length i64 = -1
+                while true {
+                    var len u64 = 0
+                    const got = self.Input().ReadLine(streams.NoCancellable()) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    var line = cells.CopyOption(got)
+                    if line.IsNone() {
+                        self.Shutdown()
+                        return
+                    }
+                    line = .Some(cells.Strip(cells.OrEmpty(line)))
+                    if cells.IsText(line, "") break
+                    if strings.StartsWith(values.Down(cells.OrEmpty(line)), "content-length:") {
+                        length = numeric.ParseInt64(cells.Strip(cells.Substring(cells.OrEmpty(line), 15, -1)))
+                    }
+                }
+                if !failure.IsNone() break
+                if length <= 0 continue
+                const buf = values.NewOctets(values.IntOfI64(length + 1))
+                var read u64 = 0
+                var count i64 = 0
+                const got = self.Input().ReadAll(buf.Slice(0, values.IntOfI64(length)), &count, streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                read = values.UlongOfI64(count)
+                if read != values.UlongOfI64(length) {
+                    self.Shutdown()
+                    return
+                }
+                buf.Set(values.IntOfI64(length), 0)
+                const parser = jsondoc.NewParser()
+                var text = buf.Text()
+                if !self.Dsh().IsNull() {
+                    text = self.Dsh().ToHostText(text)
+                }
+                const got2 = parser.LoadFromData(text) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const root = parser.GetRoot()
+                if !root.IsNull() && root.GetNodeType() == jsondoc.NodeType.Object {
+                    self.Dispatch(root.GetObject())
+                }
+            }
+            if !failure.IsNone() break
+            break
+        }
+        match failure {
+            Some(e): {
+                self.EmitLogLine("read failed: " + e.Message)
+                self.Shutdown()
+            }
+            None: {}
+        }
+    }
+
+    fn ReadStderr(self, err streams.InputStream) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            while true {
+                var len u64 = 0
+                const got = err.ReadLine(streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const line = cells.CopyOption(got)
+                if line.IsNone() return
+                self.EmitLogLine(cells.OrEmpty(line))
+            }
+            if !failure.IsNone() break
+            break
+        }
+    }
+
+    fn Initialize(self, adapterId String) Result<bool, values.Fault> {
+        const args = jsondoc.NewObject()
+        args.SetStringMember("clientID", "singularity-edit")
+        args.SetStringMember("clientName", "Singularity Edit")
+        args.SetStringMember("adapterID", adapterId)
+        args.SetBooleanMember("linesStartAt1", true)
+        args.SetBooleanMember("columnsStartAt1", true)
+        args.SetStringMember("pathFormat", "path")
+        args.SetBooleanMember("supportsVariableType", true)
+        args.SetBooleanMember("supportsRunInTerminalRequest", false)
+        const got = self.Request("initialize", args) else fault { return .Err(fault) }
+        self.SetCapabilities(got.Clone())
+        .Ok(true)
+    }
+
+    fn Supports(self, capability String) bool {
+        return !self.Capabilities().IsNull() && self.Capabilities().HasMember(capability) && self.Capabilities().GetBooleanMember(capability)
+    }
+}
+
+fn NoDapClient() DapClient { DapClient { cell = cells.NullCell<dapClientData>() } }
+
+fn dapClientFields() dapClientData {
+
+    dapClientData {
+        proc = streams.NoSubprocess()
+        connection = streams.NoIOStream()
+        input = streams.NoInputStream()
+        output = streams.NoOutputStream()
+        seq = 1
+        pending = cells.IntMap<DapPending>(fn(value DapPending) DapPending { value.Clone() })
+        alive = false
+        capabilities = jsondoc.NoObject()
+        dsh = NoDsh()
+        eventReceivedEvent = cells.NewSignal<dapClientEventReceived>()
+        logLineEvent = cells.NewSignal<String>()
+        exitedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshDapClient() DapClient {
+
+    DapClient { cell = cells.NewCell(dapClientFields()) }
+}
+
+fn NewDapClient() DapClient {
+    const made = freshDapClient()
+    made
+}

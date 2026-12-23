@@ -1,0 +1,512 @@
+package main
+
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.streams
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct projectSearchViewOpenLocation {
+    path String
+    line i32
+    column i32
+}
+
+struct searchHitData {
+    path String
+    line i32
+    text String
+}
+
+struct SearchHit implements cells.Handle<SearchHit> {
+    cell cells.Cell<searchHitData>
+
+    fn Clone(self) SearchHit { SearchHit { cell = self.cell.Clone() } }
+
+    fn Same(self, other SearchHit) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data searchHitData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data searchHitData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Line(self) i32 { cells.Read(self.cell, fn(data searchHitData) i32 { data.line }) }
+
+    fn SetLine(self, value i32) void { self.cell.Edit(fn(&data searchHitData) void capture(value) { data.line = value }) }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data searchHitData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data searchHitData) void capture(value) { data.text = strings.Copy(value) }) }
+}
+
+fn NoSearchHit() SearchHit { SearchHit { cell = cells.NullCell<searchHitData>() } }
+
+fn searchHitFields() searchHitData {
+
+    searchHitData {
+        path = ""
+        line = 0
+        text = ""
+    }
+}
+
+fn freshSearchHit() SearchHit {
+
+    SearchHit { cell = cells.NewCell(searchHitFields()) }
+}
+
+fn NewSearchHit() SearchHit {
+    const made = freshSearchHit()
+    made
+}
+
+struct projectSearchViewData {
+    win weakEditWindow
+    query Option<sit.Entry>
+    replacement Option<sit.Entry>
+    caseBtn Option<sit.ToggleButton>
+    regexBtn Option<sit.ToggleButton>
+    summary Option<sit.Label>
+    results Option<sit.Box>
+    replaceBtn Option<sit.Button>
+    hits cells.List<SearchHit>
+    debounce u32
+    generation u32
+    openLocationEvent cells.Signal<projectSearchViewOpenLocation>
+}
+
+struct ProjectSearchView implements cells.Handle<ProjectSearchView> {
+    native Option<sit.Box>
+    cell cells.Cell<projectSearchViewData>
+
+    fn Clone(self) ProjectSearchView { ProjectSearchView { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other ProjectSearchView) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn Win(self) EditWindow { cells.Read(self.cell, fn(data projectSearchViewData) EditWindow { data.win.Get() }) }
+
+    fn SetWin(self, value EditWindow) void { self.cell.Edit(fn(&data projectSearchViewData) void capture(value) { data.win = value.Weak() }) }
+
+    fn Query(self) sit.Entry { cells.Read(self.cell, fn(data projectSearchViewData) sit.Entry { values.Must(data.query) }) }
+
+    fn SetQuery(self, value sit.Entry) void { self.cell.Edit(fn(&data projectSearchViewData) void capture(value) { data.query = .Some(value) }) }
+
+    fn Replacement(self) sit.Entry { cells.Read(self.cell, fn(data projectSearchViewData) sit.Entry { values.Must(data.replacement) }) }
+
+    fn SetReplacement(self, value sit.Entry) void { self.cell.Edit(fn(&data projectSearchViewData) void capture(value) { data.replacement = .Some(value) }) }
+
+    fn CaseBtn(self) sit.ToggleButton { cells.Read(self.cell, fn(data projectSearchViewData) sit.ToggleButton { values.Must(data.caseBtn) }) }
+
+    fn SetCaseBtn(self, value sit.ToggleButton) void { self.cell.Edit(fn(&data projectSearchViewData) void capture(value) { data.caseBtn = .Some(value) }) }
+
+    fn RegexBtn(self) sit.ToggleButton { cells.Read(self.cell, fn(data projectSearchViewData) sit.ToggleButton { values.Must(data.regexBtn) }) }
+
+    fn SetRegexBtn(self, value sit.ToggleButton) void { self.cell.Edit(fn(&data projectSearchViewData) void capture(value) { data.regexBtn = .Some(value) }) }
+
+    fn Summary(self) sit.Label { cells.Read(self.cell, fn(data projectSearchViewData) sit.Label { values.Must(data.summary) }) }
+
+    fn SetSummary(self, value sit.Label) void { self.cell.Edit(fn(&data projectSearchViewData) void capture(value) { data.summary = .Some(value) }) }
+
+    fn Results(self) sit.Box { cells.Read(self.cell, fn(data projectSearchViewData) sit.Box { values.Must(data.results) }) }
+
+    fn SetResults(self, value sit.Box) void { self.cell.Edit(fn(&data projectSearchViewData) void capture(value) { data.results = .Some(value) }) }
+
+    fn ReplaceBtn(self) sit.Button { cells.Read(self.cell, fn(data projectSearchViewData) sit.Button { values.Must(data.replaceBtn) }) }
+
+    fn SetReplaceBtn(self, value sit.Button) void { self.cell.Edit(fn(&data projectSearchViewData) void capture(value) { data.replaceBtn = .Some(value) }) }
+
+    fn Hits(self) cells.List<SearchHit> { cells.Read(self.cell, fn(data projectSearchViewData) cells.List<SearchHit> { data.hits.Clone() }) }
+
+    fn SetHits(self, value cells.List<SearchHit>) void { self.cell.Edit(fn(&data projectSearchViewData) void capture(value) { data.hits = value.Clone() }) }
+
+    fn Debounce(self) u32 { cells.Read(self.cell, fn(data projectSearchViewData) u32 { data.debounce }) }
+
+    fn SetDebounce(self, value u32) void { self.cell.Edit(fn(&data projectSearchViewData) void capture(value) { data.debounce = value }) }
+
+    fn Generation(self) u32 { cells.Read(self.cell, fn(data projectSearchViewData) u32 { data.generation }) }
+
+    fn SetGeneration(self, value u32) void { self.cell.Edit(fn(&data projectSearchViewData) void capture(value) { data.generation = value }) }
+
+    fn OnOpenLocation(self, $handler fn(String, i32, i32) void) u64 { cells.Read(self.cell, fn(data projectSearchViewData) cells.Signal<projectSearchViewOpenLocation> { data.openLocationEvent.Clone() }).Connect(fn(value projectSearchViewOpenLocation) void capture($handler) { handler(value.path, value.line, value.column) }) }
+
+    fn EmitOpenLocation(self, path String, line i32, column i32) void { cells.Read(self.cell, fn(data projectSearchViewData) cells.Signal<projectSearchViewOpenLocation> { data.openLocationEvent.Clone() }).Emit(projectSearchViewOpenLocation { path = strings.Copy(path) line = line column = column }) }
+
+    fn ForgetOpenLocation(self, id u64) void { cells.Read(self.cell, fn(data projectSearchViewData) cells.Signal<projectSearchViewOpenLocation> { data.openLocationEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data projectSearchViewData) cells.Signal<projectSearchViewOpenLocation> { data.openLocationEvent.Clone() }).Disconnect(id)
+    }
+
+    fn FocusQuery(self, seed Option<String>) void {
+        if !seed.IsNone() && !cells.IsText(seed, "") {
+            self.Query().SetText(cells.OrEmpty(seed))
+        }
+        discard self.Query().GrabFocus()
+        self.Query().SelectRegion(0, -1)
+    }
+
+    fn Schedule(self) void {
+        if self.Debounce() != 0 {
+            discard sit.RemoveSource(self.Debounce())
+        }
+        const owner = self.Clone()
+        self.SetDebounce(sit.AddTimeout(0, 250, fn() bool capture($owner) {
+            owner.SetDebounce(0)
+            const owner = owner.Clone()
+            fibers.Start(fn() void capture($owner) {
+                owner.RunSearch()
+            })
+            return false
+        }))
+    }
+
+    fn Root(self) String {
+        const r = self.Win().GetProjectRoot()
+        return cells.OrEmpty(r.GetPath() if !r.IsNull() && !r.GetPath().IsNone() else .Some(values.HomeDirectory()))
+    }
+
+    fn RunSearch(self) void {
+        self.SetGeneration(values.AddU32(self.Generation(), 1))
+        const gen = self.Generation()
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.Results().GetFirstChild()
+            if !(!c.IsNone()) break
+            self.Results().Remove(values.Must(c))
+        }
+        self.SetHits(cells.Handles<SearchHit>())
+        const q = self.Query().GetText()
+        self.ReplaceBtn().SetSensitive(false)
+        if cells.Strip(q) == "" {
+            self.Summary().SetLabel("")
+            return
+        }
+        const dir = self.Root()
+        const repo = values.FileExists(values.JoinPath([strings.Copy(dir), ".git"]))
+        var argv = cells.NullList<String>()
+        if repo {
+            argv = cells.TextsOf(["git", "grep", "-n", "-I", "--no-color", "--untracked", "--exclude-standard"])
+        } else {
+            argv = cells.TextsOf(["grep", "-rnI", "--exclude-dir=.git", "--exclude-dir=node_modules", "--exclude-dir=target", "--exclude-dir=build", "--exclude-dir=__pycache__"])
+        }
+        if !self.CaseBtn().GetActive() {
+            argv.Add("-i")
+        }
+        argv.Add("-E" if self.RegexBtn().GetActive() else "-F")
+        argv.Add("-e")
+        argv.Add(strings.Copy(q))
+        if !repo {
+            argv.Add(".")
+        }
+        var output Option<String> = .Some("")
+        var failure Option<values.Fault> = .None
+        while true {
+            const launcher = streams.NewSubprocessLauncher(4 | 32)
+            launcher.SetCwd(dir)
+            const got = launcher.Spawnv(argv) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const p = got.Clone()
+            var err Option<String> = .None
+            var output2 Option<String> = .None
+            var errors Option<String> = .None
+            const got2 = p.CommunicateUtf8(.None, &output2, &errors, streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            output = output2
+            err = errors
+            break
+        }
+        match failure {
+            Some(e): {
+                self.Summary().SetLabel(e.Message)
+                return
+            }
+            None: {}
+        }
+        if gen != self.Generation() return
+        var current Option<String> = .None
+        var files = 0
+        var group Option<sit.Box> = .None
+        for l in cells.Split(cells.OrEmpty(output), "\n", 0).Items() {
+            if l == "" || self.Hits().Size() >= 2000 continue
+            const a = cells.IndexOfChar(l, 58, 0)
+            if a <= 0 continue
+            const b = cells.IndexOfChar(l, 58, a + 1)
+            if b <= a continue
+            const hit = NewSearchHit()
+            hit.SetPath(cells.Substring(l, 0, a))
+            if strings.StartsWith(hit.Path(), "./") {
+                hit.SetPath(cells.Substring(hit.Path(), 2, -1))
+            }
+            hit.SetLine(numeric.ParseInt(cells.Substring(l, a + 1, b - a - 1)) - 1)
+            hit.SetText(cells.Substring(l, b + 1, -1))
+            self.Hits().Add(hit.Clone())
+            if !cells.IsText(current, hit.Path()) {
+                current = .Some(hit.Path())
+                files += 1
+                const header = sit.NewLabel("")
+                header.SetXalign(0)
+                header.SetEllipsize(sit.EllipsizeMode.Start)
+                header.SetMarginTop(8)
+                header.SetMarkup("<b>" + cells.EscapeMarkup(hit.Path()) + "</b>")
+                self.Results().Append(header)
+                group = .Some(sit.NewBox(sit.Orientation.Vertical, 0))
+                self.Results().Append(values.Must(group))
+            }
+            const btn = sit.NewButton()
+            btn.AddCssClass("flat")
+            btn.AddCssClass("edit-search-hit")
+            const lab = sit.NewLabel("")
+            lab.SetXalign(0)
+            lab.SetEllipsize(sit.EllipsizeMode.End)
+            lab.AddCssClass("monospace")
+            lab.SetMarkup("<span alpha=\"55%\">" + format.I32(hit.Line() + 1) + "</span>  " + self.Highlight(cells.Strip(hit.Text()), q))
+            btn.SetChild(lab)
+            const full = values.JoinPath([strings.Copy(dir), hit.Path()])
+            const line = hit.Line()
+            const owner = self.Clone()
+            const full2 = strings.Copy(full)
+            discard btn.OnClicked(fn() void capture($owner, $full2, line) {
+                owner.EmitOpenLocation(full2, line, 0)
+            })
+            values.Must(group).Append(btn)
+        }
+        if self.Hits().Size() == 0 {
+            self.Summary().SetLabel(i18n.Tr("No results"))
+        } else {
+            self.Summary().SetLabel(i18n.Fill1(i18n.TrN("%d result", "%d results", self.Hits().Size()), format.I32(self.Hits().Size())) + " · " + i18n.Fill1(i18n.TrN("%d file", "%d files", files), format.I32(files)))
+        }
+        self.ReplaceBtn().SetSensitive(self.Hits().Size() > 0)
+    }
+
+    fn Highlight(self, text String, q String) String {
+        if self.RegexBtn().GetActive() return cells.EscapeMarkup(text)
+        const hay = strings.Copy(text) if self.CaseBtn().GetActive() else values.Down(text)
+        const needle = strings.Copy(q) if self.CaseBtn().GetActive() else values.Down(q)
+        const at = cells.IndexOf(hay, needle, 0)
+        if at < 0 || needle == "" return cells.EscapeMarkup(text)
+        return cells.EscapeMarkup(cells.Substring(text, 0, at)) + "<span background=\"#d4a72c55\"><b>" + cells.EscapeMarkup(cells.Substring(text, at, cells.Length(q))) + "</b></span>" + cells.EscapeMarkup(cells.Substring(text, at + cells.Length(q), -1))
+    }
+
+    fn Matcher(self) platform.Regex {
+        var failure Option<values.Fault> = .None
+        while true {
+            const pattern = self.Query().GetText() if self.RegexBtn().GetActive() else platform.RegexEscape(self.Query().GetText())
+            const got = platform.NewRegex(pattern, 0 if self.CaseBtn().GetActive() else 1) else fault {
+                failure = .Some(fault)
+                break
+            }
+            return got.Clone()
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("GLib.RegexError") {
+                    const e = raised.Clone()
+                    self.Win().NotifyUser(e.Message)
+                    return platform.NoRegex()
+                } else {
+                }
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn ReplaceAll(self) void {
+        const re = self.Matcher()
+        if re.IsNull() return
+        const withValue = self.Replacement().GetText()
+        const dir = self.Root()
+        const paths = unported("project_project_search:209", "new GLib.GenericSet<string> (GLib.GenericSet)")
+        for h in self.Hits().Items() {
+            discard paths.Add(values.JoinPath([strings.Copy(dir), h.Path()]))
+        }
+        var changed = 0
+        for path in unported("project_project_search:212", "call GLib.GenericSet.get_values on GLib.GenericSet<string>").Items() {
+            const file = platform.FileForPath(path)
+            var tab = NoEditorTab()
+            for d in self.Win().Documents().Items() {
+                const t = d.Clone()
+                if !t.IsNull() && !t.File().IsNull() && t.File().Equal(file) {
+                    tab = t.Clone()
+                }
+            }
+            var failure Option<values.Fault> = .None
+            var failureContinue = false
+            while true {
+                if !tab.IsNull() {
+                    var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+                    var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+                    s = sit.TextBufferIterAtOffset(tab.Buffer(), 0)
+                    e = sit.TextBufferIterAtOffset(tab.Buffer(), -1)
+                    const before = sit.TextBufferRangeText(tab.Buffer(), s, e, false)
+                    const got = re.ReplaceLiteral(before, 0, withValue) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    const after = strings.Copy(got)
+                    if after == before {
+                        failureContinue = true
+                        break
+                    }
+                    tab.Buffer().BeginUserAction()
+                    const offset = sit.TextIterOffset(s)
+                    sit.TextBufferDeleteRange(tab.Buffer(), s, e)
+                    s = sit.TextBufferIterAtOffset(tab.Buffer(), offset)
+                    e = sit.TextBufferIterAtOffset(tab.Buffer(), offset)
+                    const added = after
+                    const offset2 = s.GetOffset()
+                    sit.TextBufferInsertAt(tab.Buffer(), s, added)
+                    s = sit.TextBufferIterAtOffset(tab.Buffer(), offset2 + cells.CharCount(added))
+                    tab.Buffer().EndUserAction()
+                    tab.Save()
+                } else {
+                    var before Option<String> = .None
+                    const got = values.ReadFile(path) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    before = .Some(got.Text())
+                    const got2 = re.ReplaceLiteral(cells.OrEmpty(before), 0, withValue) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    const after = strings.Copy(got2)
+                    if cells.IsText(before, after) {
+                        failureContinue = true
+                        break
+                    }
+                    const done = values.WriteFile(path, values.OctetsOfText(after)) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    discard done
+                }
+                changed += 1
+                break
+            }
+            if failureContinue {
+                continue
+            }
+            match failure {
+                Some(e): {
+                    self.Win().NotifyUser(e.Message)
+                }
+                None: {}
+            }
+        }
+        self.Win().NotifyUser(i18n.Fill1(i18n.TrN("Replaced in %d file", "Replaced in %d files", changed), format.I32(changed)))
+        self.RunSearch()
+    }
+}
+
+fn NoProjectSearchView() ProjectSearchView { ProjectSearchView { native = .None cell = cells.NullCell<projectSearchViewData>() } }
+
+fn projectSearchViewFields() projectSearchViewData {
+
+    projectSearchViewData {
+        win = NoEditWindow().Weak()
+        query = .None
+        replacement = .None
+        caseBtn = .None
+        regexBtn = .None
+        summary = .None
+        results = .None
+        replaceBtn = .None
+        hits = cells.Handles<SearchHit>()
+        debounce = 0
+        generation = 0
+        openLocationEvent = cells.NewSignal<projectSearchViewOpenLocation>()
+    }
+}
+
+fn freshProjectSearchView() ProjectSearchView {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    ProjectSearchView { native = .Some(base) cell = cells.NewCell(projectSearchViewFields()) }
+}
+
+fn NewProjectSearchView(win EditWindow) ProjectSearchView {
+    const made = freshProjectSearchView()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(6)
+    made.SetWin(win.Clone())
+    made.base().AddCssClass("edit-search-view")
+    made.base().SetMarginStart(8)
+    made.base().SetMarginEnd(8)
+    made.SetQuery(sit.NewEntry())
+    made.Query().SetPlaceholderText(i18n.Tr("Search in project"))
+    unported("project_project_search:35", "assignment to Sit.Entry.primary_icon_name")
+    const owner = made.Clone()
+    discard made.Query().OnChanged(fn() void capture($owner) { discard owner.Schedule() })
+    const owner2 = made.Clone()
+    discard made.Query().OnActivate(fn() void capture($owner2) {
+        const owner2 = owner2.Clone()
+        fibers.Start(fn() void capture($owner2) {
+            owner2.RunSearch()
+        })
+    })
+    made.base().Append(made.Query())
+    const row = sit.NewBox(sit.Orientation.Horizontal, 4)
+    made.SetReplacement(sit.NewEntry())
+    made.Replacement().SetPlaceholderText(i18n.Tr("Replace with"))
+    made.Replacement().SetHexpand(true)
+    row.Append(made.Replacement())
+    made.SetReplaceBtn(sit.NewButtonFromIconName("edit-find-replace-symbolic"))
+    made.ReplaceBtn().SetTooltipText(i18n.Tr("Replace All"))
+    made.ReplaceBtn().AddCssClass("flat")
+    made.ReplaceBtn().SetSensitive(false)
+    const owner3 = made.Clone()
+    discard made.ReplaceBtn().OnClicked(fn() void capture($owner3) {
+        const owner3 = owner3.Clone()
+        fibers.Start(fn() void capture($owner3) {
+            owner3.ReplaceAll()
+        })
+    })
+    row.Append(made.ReplaceBtn())
+    made.base().Append(row)
+    const opts = sit.NewBox(sit.Orientation.Horizontal, 4)
+    made.SetCaseBtn(sit.NewToggleButtonWithLabel("Aa"))
+    made.CaseBtn().SetTooltipText(i18n.Tr("Match Case"))
+    made.CaseBtn().AddCssClass("flat")
+    const owner4 = made.Clone()
+    discard made.CaseBtn().OnToggled(fn() void capture($owner4) { discard owner4.Schedule() })
+    opts.Append(made.CaseBtn())
+    made.SetRegexBtn(sit.NewToggleButtonWithLabel(".*"))
+    made.RegexBtn().SetTooltipText(i18n.Tr("Regular Expression"))
+    made.RegexBtn().AddCssClass("flat")
+    const owner5 = made.Clone()
+    discard made.RegexBtn().OnToggled(fn() void capture($owner5) { discard owner5.Schedule() })
+    opts.Append(made.RegexBtn())
+    made.SetSummary(sit.NewLabel(""))
+    made.Summary().SetXalign(1)
+    made.Summary().SetHexpand(true)
+    made.Summary().AddCssClass("dim-label")
+    made.Summary().AddCssClass("caption")
+    opts.Append(made.Summary())
+    made.base().Append(opts)
+    made.SetResults(sit.NewBox(sit.Orientation.Vertical, 0))
+    const sw = sit.NewScrolledWindow()
+    sw.SetVexpand(true)
+    const policy = sw.GetPolicy()
+    sw.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+    sw.SetChild(made.Results())
+    made.base().Append(sw)
+    made
+}

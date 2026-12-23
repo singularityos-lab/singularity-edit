@@ -1,0 +1,25 @@
+format foundation.package/v1
+name treesitter
+version 0.1.0
+language 1
+fcs strict
+target linux
+source binding
+native_source tree-sitter/lib/src/lib.c
+native_source tree-sitter-go/src/parser.c
+native_source tree-sitter-python/src/parser.c
+native_source tree-sitter-python/src/scanner.c
+native_source tree-sitter-rust/src/parser.c
+native_source tree-sitter-rust/src/scanner.c
+native_source tree-sitter-typescript/typescript/src/parser.c
+native_source tree-sitter-typescript/typescript/src/scanner.c
+native_source tree-sitter-typescript/tsx/src/parser.c
+native_source tree-sitter-typescript/tsx/src/scanner.c
+native_source native/binding.c
+foreign c tree-sitter 0.27.0 path tree-sitter/lib abi c/v1
+foreign c tree-sitter-go 0.25.0 path tree-sitter-go/src abi c/v1
+foreign c tree-sitter-python 0.25.0 path tree-sitter-python/src abi c/v1
+foreign c tree-sitter-rust 0.24.2 path tree-sitter-rust/src abi c/v1
+foreign c tree-sitter-typescript 0.23.2 path tree-sitter-typescript abi c/v1
+foreign c treesitter-binding 0.1.0 path native abi c/v1
+dependency texts ^0.1.15 registry foundation

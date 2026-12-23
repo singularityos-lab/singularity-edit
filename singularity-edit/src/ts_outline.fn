@@ -1,0 +1,491 @@
+package main
+
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+enum OutlineKind {
+    Function
+    Method
+    Class
+    Struct
+    Interface
+    Enum
+    Module
+    Constant
+    Macro
+    Variable
+    Other
+}
+
+methods OutlineKind {
+    fn Value(self) i32 {
+        match self {
+            Function: 0
+            Method: 1
+            Class: 2
+            Struct: 3
+            Interface: 4
+            Enum: 5
+            Module: 6
+            Constant: 7
+            Macro: 8
+            Variable: 9
+            Other: 10
+        }
+    }
+
+    fn IconName(self) String {
+        match self {
+            Function: {
+                return "applications-utilities-symbolic"
+            }
+            Method: {
+                return "applications-utilities-symbolic"
+            }
+            Class: {
+                return "view-grid-symbolic"
+            }
+            Struct: {
+                return "view-grid-symbolic"
+            }
+            Interface: {
+                return "view-grid-symbolic"
+            }
+            Enum: {
+                return "view-list-symbolic"
+            }
+            Module: {
+                return "system-file-manager-symbolic"
+            }
+            Constant: {
+                return "preferences-system-symbolic"
+            }
+            Macro: {
+                return "preferences-system-symbolic"
+            }
+            Variable: {
+                return "preferences-system-symbolic"
+            }
+            _: {
+                return "view-list-symbolic"
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn OutlineKindOf(value i32) OutlineKind {
+    if value == 1 return OutlineKind.Method
+    if value == 2 return OutlineKind.Class
+    if value == 3 return OutlineKind.Struct
+    if value == 4 return OutlineKind.Interface
+    if value == 5 return OutlineKind.Enum
+    if value == 6 return OutlineKind.Module
+    if value == 7 return OutlineKind.Constant
+    if value == 8 return OutlineKind.Macro
+    if value == 9 return OutlineKind.Variable
+    if value == 10 return OutlineKind.Other
+    OutlineKind.Function
+}
+
+struct outlineEntryData {
+    kind OutlineKind
+    name String
+    line i32
+    startByte u32
+}
+
+struct OutlineEntry implements cells.Handle<OutlineEntry> {
+    cell cells.Cell<outlineEntryData>
+
+    fn Clone(self) OutlineEntry { OutlineEntry { cell = self.cell.Clone() } }
+
+    fn Same(self, other OutlineEntry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Kind(self) OutlineKind { cells.Read(self.cell, fn(data outlineEntryData) OutlineKind { data.kind }) }
+
+    fn SetKind(self, value OutlineKind) void { self.cell.Edit(fn(&data outlineEntryData) void capture(value) { data.kind = value }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data outlineEntryData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data outlineEntryData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Line(self) i32 { cells.Read(self.cell, fn(data outlineEntryData) i32 { data.line }) }
+
+    fn SetLine(self, value i32) void { self.cell.Edit(fn(&data outlineEntryData) void capture(value) { data.line = value }) }
+
+    fn StartByte(self) u32 { cells.Read(self.cell, fn(data outlineEntryData) u32 { data.startByte }) }
+
+    fn SetStartByte(self, value u32) void { self.cell.Edit(fn(&data outlineEntryData) void capture(value) { data.startByte = value }) }
+}
+
+fn NoOutlineEntry() OutlineEntry { OutlineEntry { cell = cells.NullCell<outlineEntryData>() } }
+
+fn outlineEntryFields() outlineEntryData {
+
+    outlineEntryData {
+        kind = OutlineKind.Function
+        name = ""
+        line = 0
+        startByte = 0
+    }
+}
+
+fn freshOutlineEntry() OutlineEntry {
+
+    OutlineEntry { cell = cells.NewCell(outlineEntryFields()) }
+}
+
+fn NewOutlineEntry(kind OutlineKind, name String, line i32, startByte u32) OutlineEntry {
+    const made = freshOutlineEntry()
+    made.SetKind(kind)
+    made.SetName(strings.Copy(name))
+    made.SetLine(line)
+    made.SetStartByte(startByte)
+    made
+}
+
+struct tsOutlineData {
+    made bool
+}
+
+struct TsOutline implements cells.Handle<TsOutline> {
+    cell cells.Cell<tsOutlineData>
+
+    fn Clone(self) TsOutline { TsOutline { cell = self.cell.Clone() } }
+
+    fn Same(self, other TsOutline) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoTsOutline() TsOutline { TsOutline { cell = cells.NullCell<tsOutlineData>() } }
+
+fn tsOutlineFields() tsOutlineData {
+
+    tsOutlineData {
+        made = true
+    }
+}
+
+fn freshTsOutline() TsOutline {
+
+    TsOutline { cell = cells.NewCell(tsOutlineFields()) }
+}
+
+fn NewTsOutline() TsOutline {
+    const made = freshTsOutline()
+    made
+}
+
+@threadlocal
+var tsOutlineTagsCacheKept cells.Map<String, Unported_TS_Query> = cells.NullMap<String, Unported_TS_Query>()
+
+fn TsOutlineTagsCache() cells.Map<String, Unported_TS_Query> { tsOutlineTagsCacheKept.With(fn(value cells.Map<String, Unported_TS_Query>) cells.Map<String, Unported_TS_Query> { value.Clone() }) }
+
+fn SetTsOutlineTagsCache(fresh cells.Map<String, Unported_TS_Query>) void {
+    tsOutlineTagsCacheKept.Edit(fn(&value cells.Map<String, Unported_TS_Query>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn TsOutlineExtract(def TsLanguageDef, tree Unported_TS_Tree, bufferText String) cells.List<OutlineEntry> {
+    const result = cells.Handles<OutlineEntry>()
+    const tagsQ = TsOutlineGetOrLoadTagsQuery(def)
+    if tagsQ.IsNone() return cells.Handles<OutlineEntry>()
+    const qc = unported("ts_outline:53", "new TS.QueryCursor (TS.QueryCursor)")
+    unported("ts_outline:54", "call TS.QueryCursor.exec on TS.QueryCursor")
+    var matchValue = unported("", "no empty value for TS.QueryMatch")
+    while unported("ts_outline:57", "call TS.QueryCursor.next_match on TS.QueryCursor") {
+        var nameText Option<String> = .None
+        var line = -1
+        var startB u32 = 0
+        var kind = OutlineKind.Other
+        var hasDef = false
+        var i u16 = 0
+        while i32.From(i) < i32.From(unported("ts_outline:64", "member TS.QueryMatch.capture_count of TS.QueryMatch")) {
+            const cap = unported("ts_outline:65", "member TS.QueryMatch.captures of TS.QueryMatch").At(i32.From(i))
+            var nlen u32 = 0
+            const cname = unported("ts_outline:67", "call TS.Query.capture_name_for_id on TS.Query?")
+            if false {
+                i = values.UshortOfI32(i32.From(i) + 1)
+                continue
+            }
+            if cname == "name" {
+                const sb = unported("ts_outline:71", "call TS.Node.start_byte on TS.Node")
+                const eb = unported("ts_outline:72", "call TS.Node.end_byte on TS.Node")
+                if sb < eb && values.IntOfU32(eb) <= cells.Length(bufferText) {
+                    nameText = .Some(cells.Substring(values.TextFrom(values.OctetsOfText(bufferText), values.IntOfU32(sb)), 0, values.IntOfI64(i64.From(values.SubU32(eb, sb)))))
+                }
+            } else {
+                if strings.StartsWith(cname, "definition.") {
+                    hasDef = true
+                    const k = cells.Substring(cname, cells.Length("definition."), -1)
+                    kind = TsOutlineKindFromString(k)
+                    line = values.IntOfU32(unported("ts_outline:81", "member TS.Point.row of TS.Point"))
+                    startB = unported("ts_outline:82", "call TS.Node.start_byte on TS.Node")
+                } else {
+                    if strings.StartsWith(cname, "reference.") {
+                    }
+                }
+            }
+            i = values.UshortOfI32(i32.From(i) + 1)
+        }
+        if hasDef && !nameText.IsNone() {
+            result.Add(NewOutlineEntry(kind, cells.OrEmpty(nameText), line, startB))
+        }
+    }
+    result.Sort(fn(a OutlineEntry, b OutlineEntry) i32 {
+        a.Line() - b.Line()
+    })
+    return unported("ts_outline:95", "call GLib.GenericArray.steal on GLib.GenericArray<Singularity.Apps.OutlineEntry>")
+}
+
+fn TsOutlineKindFromString(s String) OutlineKind {
+    if s == "function" return OutlineKind.Function
+    if s == "method" return OutlineKind.Method
+    if s == "class" return OutlineKind.Class
+    if s == "struct" return OutlineKind.Struct
+    if s == "interface" return OutlineKind.Interface
+    if s == "enum" return OutlineKind.Enum
+    if s == "module" return OutlineKind.Module
+    if s == "constant" return OutlineKind.Constant
+    if s == "macro" return OutlineKind.Macro
+    if s == "variable" return OutlineKind.Variable
+    if s == "type" return OutlineKind.Struct
+    return OutlineKind.Other
+}
+
+fn TsOutlineGetOrLoadTagsQuery(def TsLanguageDef) Unported_TS_Query_ {
+    if TsOutlineTagsCache().IsNull() {
+        SetTsOutlineTagsCache(cells.TextMap<Unported_TS_Query>(fn(value Unported_TS_Query) Unported_TS_Query { value }))
+    }
+    const q Unported_TS_Query_ = .Some(values.ValueOr<Unported_TS_Query>(TsOutlineTagsCache().Get(def.Name()), unported("", "no empty value for TS.Query")))
+    if !q.IsNone() return q
+    var roots = cells.Texts()
+    roots.Add(values.JoinPath([values.UserDataDirectory(), "singularity-edit", "queries"]))
+    for d in values.SystemDataDirectories().Items() {
+        roots.Add(values.JoinPath([strings.Copy(d), "singularity-edit", "queries"]))
+    }
+    roots.Add("/usr/share/singularity-edit/queries")
+    roots.Add("/usr/local/share/singularity-edit/queries")
+    for root in roots.Items() {
+        const p = values.JoinPath([strings.Copy(root), def.Name(), "tags.scm"])
+        if !values.FileExists(p) continue
+        var contents Option<String> = .None
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = values.ReadFile(p) else fault {
+                failure = .Some(fault)
+                break
+            }
+            contents = .Some(got.Text())
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("ts: tags " + p + ": " + e.Message)
+                return .None
+            }
+            None: {}
+        }
+        var errOff u32 = 0
+        var errType = unported("ts_outline:140", "enum value TS.QueryError.None")
+        const built = unported("ts_outline:141", "new TS.Query (TS.Query)")
+        if !errType.Same(unported("ts_outline:144", "enum value TS.QueryError.None")) {
+            values.Warn("ts: tags " + p + " rejected at byte " + format.U32(errOff) + " (err " + format.I32(unported("ts_outline:146", "cast from TS.QueryError to int")) + ")")
+            return .None
+        }
+        TsOutlineTagsCache().Set(def.Name(), built)
+        return .Some(values.ValueOr<Unported_TS_Query>(TsOutlineTagsCache().Get(def.Name()), unported("", "no empty value for TS.Query")))
+    }
+    return .None
+}
+
+struct outlinePanelData {
+    list Option<sit.ListBox>
+    emptyLabel Option<sit.Label>
+    stack Option<sit.Stack>
+    headerLbl Option<sit.Label>
+    entryActivatedEvent cells.Signal<OutlineEntry>
+    closeRequestedEvent cells.Signal<bool>
+}
+
+struct OutlinePanel implements cells.Handle<OutlinePanel> {
+    native Option<sit.Box>
+    cell cells.Cell<outlinePanelData>
+
+    fn Clone(self) OutlinePanel { OutlinePanel { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other OutlinePanel) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn List(self) sit.ListBox { cells.Read(self.cell, fn(data outlinePanelData) sit.ListBox { values.Must(data.list) }) }
+
+    fn SetList(self, value sit.ListBox) void { self.cell.Edit(fn(&data outlinePanelData) void capture(value) { data.list = .Some(value) }) }
+
+    fn EmptyLabel(self) sit.Label { cells.Read(self.cell, fn(data outlinePanelData) sit.Label { values.Must(data.emptyLabel) }) }
+
+    fn SetEmptyLabel(self, value sit.Label) void { self.cell.Edit(fn(&data outlinePanelData) void capture(value) { data.emptyLabel = .Some(value) }) }
+
+    fn Stack(self) sit.Stack { cells.Read(self.cell, fn(data outlinePanelData) sit.Stack { values.Must(data.stack) }) }
+
+    fn SetStack(self, value sit.Stack) void { self.cell.Edit(fn(&data outlinePanelData) void capture(value) { data.stack = .Some(value) }) }
+
+    fn HeaderLbl(self) sit.Label { cells.Read(self.cell, fn(data outlinePanelData) sit.Label { values.Must(data.headerLbl) }) }
+
+    fn SetHeaderLbl(self, value sit.Label) void { self.cell.Edit(fn(&data outlinePanelData) void capture(value) { data.headerLbl = .Some(value) }) }
+
+    fn OnEntryActivated(self, $handler fn(OutlineEntry) void) u64 { cells.Read(self.cell, fn(data outlinePanelData) cells.Signal<OutlineEntry> { data.entryActivatedEvent.Clone() }).Connect($handler) }
+
+    fn EmitEntryActivated(self, entry OutlineEntry) void { cells.Read(self.cell, fn(data outlinePanelData) cells.Signal<OutlineEntry> { data.entryActivatedEvent.Clone() }).Emit(entry) }
+
+    fn ForgetEntryActivated(self, id u64) void { cells.Read(self.cell, fn(data outlinePanelData) cells.Signal<OutlineEntry> { data.entryActivatedEvent.Clone() }).Disconnect(id) }
+
+    fn OnCloseRequested(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data outlinePanelData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitCloseRequested(self) void { cells.Read(self.cell, fn(data outlinePanelData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Emit(true) }
+
+    fn ForgetCloseRequested(self, id u64) void { cells.Read(self.cell, fn(data outlinePanelData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data outlinePanelData) cells.Signal<OutlineEntry> { data.entryActivatedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data outlinePanelData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn SetTitleSuffix(self, suffix Option<String>) void {
+        if suffix.IsNone() || cells.IsText(suffix, "") {
+            self.HeaderLbl().SetLabel(i18n.Tr("<small><b>OUTLINE</b></small>"))
+        } else {
+            self.HeaderLbl().SetLabel(i18n.Fill1(i18n.Tr("<small><b>OUTLINE</b> · %s</small>"), cells.EscapeMarkup(cells.OrEmpty(suffix))))
+        }
+    }
+
+    fn SetEntries(self, entries cells.List<OutlineEntry>) void {
+        var row = unported("ts_outline:239", "cast from Sit.Widget? to Sit.ListBoxRow?")
+        while !row.IsNone() {
+            const next = unported("ts_outline:241", "cast from Sit.Widget? to Sit.ListBoxRow?")
+            self.List().Remove(values.Must(row))
+            row = next
+        }
+        if entries.Size() == 0 {
+            self.Stack().SetVisibleChildName("empty")
+            return
+        }
+        for e in entries.Items() {
+            const rowBox = sit.NewBox(sit.Orientation.Horizontal, 8)
+            rowBox.SetMarginStart(12)
+            rowBox.SetMarginEnd(12)
+            rowBox.SetMarginTop(3)
+            rowBox.SetMarginBottom(3)
+            const icon = sit.NewImageFromIconName(e.Kind().IconName())
+            icon.SetPixelSize(14)
+            rowBox.Append(icon)
+            const nameLbl = sit.NewLabel(e.Name())
+            nameLbl.SetXalign(0)
+            nameLbl.SetEllipsize(sit.EllipsizeMode.End)
+            nameLbl.SetHexpand(true)
+            rowBox.Append(nameLbl)
+            const lineLbl = sit.NewLabel(i18n.Fill1(i18n.Tr("L%d"), format.I32(e.Line() + 1)))
+            lineLbl.AddCssClass("dim-label")
+            lineLbl.AddCssClass("caption")
+            rowBox.Append(lineLbl)
+            const lr = sit.NewListBoxRow()
+            lr.SetChild(rowBox)
+            unported("ts_outline:275", "call GLib.Object.set_data on Sit.ListBoxRow")
+            self.List().Append(lr)
+        }
+        self.Stack().SetVisibleChildName("list")
+    }
+
+    fn OnRowActivated(self, row sit.ListBoxRow) void {
+        const e = unported("ts_outline:282", "call GLib.Object.get_data on Sit.ListBoxRow")
+        if !e.IsNull() {
+            self.EmitEntryActivated(e)
+        }
+    }
+}
+
+fn NoOutlinePanel() OutlinePanel { OutlinePanel { native = .None cell = cells.NullCell<outlinePanelData>() } }
+
+fn outlinePanelFields() outlinePanelData {
+
+    outlinePanelData {
+        list = .None
+        emptyLabel = .None
+        stack = .None
+        headerLbl = .None
+        entryActivatedEvent = cells.NewSignal<OutlineEntry>()
+        closeRequestedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshOutlinePanel() OutlinePanel {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    OutlinePanel { native = .Some(base) cell = cells.NewCell(outlinePanelFields()) }
+}
+
+fn NewOutlinePanel() OutlinePanel {
+    const made = freshOutlinePanel()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(0)
+    made.base().AddCssClass("edit-outline-panel")
+    const header = sit.NewBox(sit.Orientation.Horizontal, 6)
+    header.SetMarginTop(4)
+    header.SetMarginBottom(4)
+    header.SetMarginStart(12)
+    header.SetMarginEnd(6)
+    header.AddCssClass("edit-outline-header")
+    made.SetHeaderLbl(sit.NewLabel(i18n.Tr("<small><b>OUTLINE</b></small>")))
+    made.HeaderLbl().SetUseMarkup(true)
+    made.HeaderLbl().SetXalign(0)
+    made.HeaderLbl().SetHexpand(true)
+    made.HeaderLbl().AddCssClass("dim-label")
+    header.Append(made.HeaderLbl())
+    const closeBtn = sit.NewButtonFromIconName("window-close-symbolic")
+    closeBtn.AddCssClass("flat")
+    closeBtn.SetTooltipText(i18n.Tr("Close panel"))
+    const owner = made.Clone()
+    discard closeBtn.OnClicked(fn() void capture($owner) {
+        owner.EmitCloseRequested()
+    })
+    header.Append(closeBtn)
+    made.base().Append(header)
+    made.SetStack(sit.NewStack())
+    made.Stack().SetTransitionType(sit.StackTransitionType.Crossfade)
+    made.Stack().SetTransitionDuration(120)
+    made.Stack().SetHexpand(true)
+    made.Stack().SetVexpand(true)
+    unported("ts_outline:206", "assignment to Sit.Widget.height_request")
+    made.SetEmptyLabel(sit.NewLabel(i18n.Tr("No symbols in this file")))
+    made.EmptyLabel().AddCssClass("dim-label")
+    made.EmptyLabel().SetValign(sit.Align.Center)
+    made.EmptyLabel().SetHalign(sit.Align.Center)
+    discard made.Stack().AddNamed(made.EmptyLabel(), "empty")
+    made.SetList(sit.NewListBox())
+    made.List().SetSelectionMode(sit.SelectionMode.Single)
+    made.List().AddCssClass("navigation-sidebar")
+    const owner2 = made.Clone()
+    discard made.List().OnRowActivated(fn(value1 sit.ListBoxRow) void capture($owner2) { discard owner2.OnRowActivated(value1) })
+    const scroll = sit.NewScrolledWindow()
+    scroll.SetChild(made.List())
+    scroll.SetHexpand(true)
+    scroll.SetVexpand(true)
+    discard made.Stack().AddNamed(scroll, "list")
+    made.base().Append(made.Stack())
+    made.Stack().SetVisibleChildName("empty")
+    made
+}

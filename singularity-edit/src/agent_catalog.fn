@@ -1,0 +1,679 @@
+package main
+
+import sinty.appcore
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.jsondoc
+import sinty.platform
+import sinty.streams
+import sinty.values
+import std.format
+import std.text as strings
+
+struct agentEntryData {
+    id String
+    name String
+    description String
+    distribution jsondoc.Object
+    hosts cells.List<String>
+    keyVariable String
+}
+
+struct AgentEntry implements cells.Handle<AgentEntry> {
+    cell cells.Cell<agentEntryData>
+
+    fn Clone(self) AgentEntry { AgentEntry { cell = self.cell.Clone() } }
+
+    fn Same(self, other AgentEntry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data agentEntryData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data agentEntryData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data agentEntryData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data agentEntryData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Description(self) String { cells.Read(self.cell, fn(data agentEntryData) String { strings.Copy(data.description) }) }
+
+    fn SetDescription(self, value String) void { self.cell.Edit(fn(&data agentEntryData) void capture(value) { data.description = strings.Copy(value) }) }
+
+    fn Distribution(self) jsondoc.Object { cells.Read(self.cell, fn(data agentEntryData) jsondoc.Object { data.distribution.Clone() }) }
+
+    fn SetDistribution(self, value jsondoc.Object) void { self.cell.Edit(fn(&data agentEntryData) void capture(value) { data.distribution = value.Clone() }) }
+
+    fn Hosts(self) cells.List<String> { cells.Read(self.cell, fn(data agentEntryData) cells.List<String> { data.hosts.Clone() }) }
+
+    fn SetHosts(self, value cells.List<String>) void { self.cell.Edit(fn(&data agentEntryData) void capture(value) { data.hosts = value.Clone() }) }
+
+    fn KeyVariable(self) String { cells.Read(self.cell, fn(data agentEntryData) String { strings.Copy(data.keyVariable) }) }
+
+    fn SetKeyVariable(self, value String) void { self.cell.Edit(fn(&data agentEntryData) void capture(value) { data.keyVariable = strings.Copy(value) }) }
+
+    fn Featured(self) bool {
+        return AgentCatalogFeatured().Contains(self.IdValue())
+    }
+}
+
+fn NoAgentEntry() AgentEntry { AgentEntry { cell = cells.NullCell<agentEntryData>() } }
+
+fn agentEntryFields() agentEntryData {
+
+    agentEntryData {
+        id = ""
+        name = ""
+        description = ""
+        distribution = jsondoc.NoObject()
+        hosts = cells.Texts()
+        keyVariable = ""
+    }
+}
+
+fn freshAgentEntry() AgentEntry {
+
+    AgentEntry { cell = cells.NewCell(agentEntryFields()) }
+}
+
+fn NewAgentEntry() AgentEntry {
+    const made = freshAgentEntry()
+    made
+}
+
+struct agentLaunchData {
+    argv cells.List<String>
+    env cells.List<String>
+}
+
+struct AgentLaunch implements cells.Handle<AgentLaunch> {
+    cell cells.Cell<agentLaunchData>
+
+    fn Clone(self) AgentLaunch { AgentLaunch { cell = self.cell.Clone() } }
+
+    fn Same(self, other AgentLaunch) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Argv(self) cells.List<String> { cells.Read(self.cell, fn(data agentLaunchData) cells.List<String> { data.argv.Clone() }) }
+
+    fn SetArgv(self, value cells.List<String>) void { self.cell.Edit(fn(&data agentLaunchData) void capture(value) { data.argv = value.Clone() }) }
+
+    fn Env(self) cells.List<String> { cells.Read(self.cell, fn(data agentLaunchData) cells.List<String> { data.env.Clone() }) }
+
+    fn SetEnv(self, value cells.List<String>) void { self.cell.Edit(fn(&data agentLaunchData) void capture(value) { data.env = value.Clone() }) }
+}
+
+fn NoAgentLaunch() AgentLaunch { AgentLaunch { cell = cells.NullCell<agentLaunchData>() } }
+
+fn agentLaunchFields() agentLaunchData {
+
+    agentLaunchData {
+        argv = cells.NullList<String>()
+        env = cells.Texts()
+    }
+}
+
+fn freshAgentLaunch() AgentLaunch {
+
+    AgentLaunch { cell = cells.NewCell(agentLaunchFields()) }
+}
+
+fn NewAgentLaunch() AgentLaunch {
+    const made = freshAgentLaunch()
+    made
+}
+
+struct agentCatalogData {
+    entries cells.List<AgentEntry>
+    fetching bool
+    changedEvent cells.Signal<bool>
+}
+
+struct AgentCatalog implements cells.Handle<AgentCatalog> {
+    cell cells.Cell<agentCatalogData>
+
+    fn Clone(self) AgentCatalog { AgentCatalog { cell = self.cell.Clone() } }
+
+    fn Same(self, other AgentCatalog) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Entries(self) cells.List<AgentEntry> { cells.Read(self.cell, fn(data agentCatalogData) cells.List<AgentEntry> { data.entries.Clone() }) }
+
+    fn SetEntries(self, value cells.List<AgentEntry>) void { self.cell.Edit(fn(&data agentCatalogData) void capture(value) { data.entries = value.Clone() }) }
+
+    fn Fetching(self) bool { cells.Read(self.cell, fn(data agentCatalogData) bool { data.fetching }) }
+
+    fn SetFetching(self, value bool) void { self.cell.Edit(fn(&data agentCatalogData) void capture(value) { data.fetching = value }) }
+
+    fn OnChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data agentCatalogData) cells.Signal<bool> { data.changedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChanged(self) void { cells.Read(self.cell, fn(data agentCatalogData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data agentCatalogData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data agentCatalogData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Refresh(self) void {
+        if self.Fetching() return
+        self.SetFetching(true)
+        var failure Option<values.Fault> = .None
+        while true {
+            const session = appcore.NewHttpSession()
+            session.SetUserAgent("Singularity-Edit")
+            const msg = appcore.NewHttpMessage("GET", AgentCatalogRegistry())
+            const got = session.SendAndRead(msg, streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const bytes = got.Clone()
+            if msg.StatusCode() == 200 {
+                const text = bytes.Text()
+                if self.Parse(text) {
+                    discard values.MakeDirectories(values.DirectoryName(AgentCatalogCachePath()))
+                    const done = values.WriteFile(AgentCatalogCachePath(), values.OctetsOfText(text)) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    discard done
+                    self.AddCustom()
+                    self.AddSystem()
+                    self.EmitChanged()
+                }
+            }
+            break
+        }
+        self.SetFetching(false)
+    }
+
+    fn Parse(self, text String) bool {
+        var failure Option<values.Fault> = .None
+        while true {
+            const parser = jsondoc.NewParser()
+            const got = parser.LoadFromData(text) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const arr = parser.GetRoot().GetObject().GetArrayMember("agents")
+            const list = cells.Handles<AgentEntry>()
+            var i u32 = 0
+            while i < arr.GetLength() {
+                const o = arr.GetObjectElement(i)
+                if !o.HasMember("id") || !o.HasMember("distribution") {
+                    i = values.AddU32(i, 1)
+                    continue
+                }
+                const a = NewAgentEntry()
+                a.SetIdValue(o.GetStringMember("id"))
+                a.SetName(o.GetStringMember("name") if o.HasMember("name") else a.IdValue())
+                a.SetDescription(o.GetStringMember("description") if o.HasMember("description") else "")
+                a.SetDistribution(o.GetObjectMember("distribution"))
+                a.SetHosts(AgentCatalogHostsFor(a.IdValue()))
+                list.Add(a.Clone())
+                if a.IdValue() == "opencode" {
+                    const local = NewAgentEntry()
+                    local.SetIdValue("ollama")
+                    local.SetName("Ollama")
+                    local.SetDescription(i18n.Tr("Local models through Ollama, run by OpenCode"))
+                    local.SetDistribution(a.Distribution())
+                    local.SetHosts(AgentCatalogHostsFor(local.IdValue()))
+                    list.Add(local.Clone())
+                }
+                i = values.AddU32(i, 1)
+            }
+            list.Sort(fn(x AgentEntry, y AgentEntry) i32 {
+                const fx = AgentCatalogIndexOfFeatured(x.IdValue())
+                const fy = AgentCatalogIndexOfFeatured(y.IdValue())
+                if fx != fy return fx - fy
+                return strings.Compare(values.Down(x.Name()), values.Down(y.Name()))
+            })
+            self.SetEntries(list.Clone())
+            return list.Size() > 0
+        }
+        match failure {
+            Some(e): {
+                return false
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn AddCustom(self) void {
+        const path = values.JoinPath([values.UserConfigDirectory(), "singularity-edit", "agents.json"])
+        if !values.FileExists(path) return
+        var failure Option<values.Fault> = .None
+        while true {
+            const parser = jsondoc.NewParser()
+            const got = parser.LoadFromFile(path) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const arr = parser.GetRoot().GetObject().GetArrayMember("agents")
+            var i u32 = 0
+            while i < arr.GetLength() {
+                const o = arr.GetObjectElement(i)
+                const a = NewAgentEntry()
+                a.SetIdValue(o.GetStringMember("id"))
+                a.SetName(o.GetStringMember("name"))
+                const cmd = jsondoc.NewObject()
+                cmd.SetStringMember("command", o.GetStringMember("command"))
+                if o.HasMember("args") {
+                    cmd.SetArrayMember("args", o.GetArrayMember("args"))
+                }
+                a.SetDistribution(jsondoc.NewObject())
+                a.Distribution().SetObjectMember("local", cmd)
+                if o.HasMember("keyVariable") {
+                    a.SetKeyVariable(o.GetStringMember("keyVariable"))
+                }
+                if o.HasMember("hosts") {
+                    var h = cells.Texts()
+                    const ha = o.GetArrayMember("hosts")
+                    var j u32 = 0
+                    while j < ha.GetLength() {
+                        h.Add(ha.GetStringElement(j))
+                        j = values.AddU32(j, 1)
+                    }
+                    a.SetHosts(h.Copy())
+                }
+                self.Entries().Insert(0, a.Clone())
+                i = values.AddU32(i, 1)
+            }
+            break
+        }
+    }
+
+    fn AddSystem(self) void {
+        const program = unported("agents_agent_catalog:170", "function GLib.Environment.find_program_in_path")
+        if program.IsNone() || !self.Lookup("sinty-ai").IsNull() return
+        const a = NewAgentEntry()
+        a.SetIdValue("sinty-ai")
+        a.SetName("Sinty AI")
+        a.SetDescription(i18n.Tr("The assistant of this computer, with the provider chosen in Settings"))
+        const cmd = jsondoc.NewObject()
+        cmd.SetStringMember("command", cells.OrEmpty(program))
+        const args = jsondoc.NewArray()
+        args.AddStringElement("acp")
+        cmd.SetArrayMember("args", args)
+        a.SetDistribution(jsondoc.NewObject())
+        a.Distribution().SetObjectMember("local", cmd)
+        a.SetHosts(AgentCatalogHostsFor(a.IdValue()))
+        self.Entries().Insert(0, a.Clone())
+    }
+
+    fn All(self) cells.List<AgentEntry> {
+        return self.Entries().Copy()
+    }
+
+    fn Lookup(self, id String) AgentEntry {
+        for a in self.Entries().Items() {
+            if a.IdValue() == id return a
+        }
+        return NoAgentEntry()
+    }
+
+    fn Runnable(self, a AgentEntry) bool {
+        const d = a.Distribution()
+        if d.HasMember("local") return true
+        if d.HasMember("npx") && AgentCatalogHave("npx") return true
+        if d.HasMember("uvx") && AgentCatalogHave("uvx") return true
+        if d.HasMember("binary") && d.GetObjectMember("binary").HasMember(AgentCatalogPlatform()) return true
+        return false
+    }
+
+    fn Requirement(self, a AgentEntry) String {
+        const d = a.Distribution()
+        if d.HasMember("npx") return i18n.Tr("Needs Node.js (npx)")
+        if d.HasMember("uvx") return i18n.Tr("Needs uv (uvx)")
+        return i18n.Tr("Not available for this computer")
+    }
+
+    fn LaunchFor(self, a AgentEntry, cancel streams.Cancellable) Result<AgentLaunch, values.Fault> {
+        const d = a.Distribution()
+        const l = NewAgentLaunch()
+        var argv = cells.Texts()
+        var env = cells.Texts()
+        if d.HasMember("local") {
+            const spec = d.GetObjectMember("local")
+            argv.Add(spec.GetStringMember("command"))
+            argv = AgentCatalogWithArgs(argv, spec)
+        } else {
+            if d.HasMember("npx") && AgentCatalogHave("npx") {
+                const spec = d.GetObjectMember("npx")
+                argv = cells.TextsOf(["npx", "-y", spec.GetStringMember("package")])
+                argv = AgentCatalogWithArgs(argv, spec)
+                env = AgentCatalogWithEnv(env, spec)
+            } else {
+                if d.HasMember("uvx") && AgentCatalogHave("uvx") {
+                    const spec = d.GetObjectMember("uvx")
+                    argv = cells.TextsOf(["uvx", spec.GetStringMember("package")])
+                    argv = AgentCatalogWithArgs(argv, spec)
+                    env = AgentCatalogWithEnv(env, spec)
+                } else {
+                    if d.HasMember("binary") {
+                        const bins = d.GetObjectMember("binary")
+                        if !bins.HasMember(AgentCatalogPlatform()) {
+                            return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", self.Requirement(a)))
+                        }
+                        const spec = bins.GetObjectMember(AgentCatalogPlatform())
+                        const got = self.InstallBinary(a.IdValue(), spec, cancel) else fault { return .Err(fault) }
+                        const dir = strings.Copy(got)
+                        argv.Add(values.JoinPath([strings.Copy(dir), spec.GetStringMember("cmd")]))
+                        argv = AgentCatalogWithArgs(argv, spec)
+                        env = AgentCatalogWithEnv(env, spec)
+                    } else {
+                        return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", self.Requirement(a)))
+                    }
+                }
+            }
+        }
+        if a.IdValue() == "ollama" {
+            const got = self.OllamaConfig(cancel) else fault { return .Err(fault) }
+            env.Add("OPENCODE_CONFIG_CONTENT=" + got)
+        }
+        l.SetArgv(argv.Copy())
+        l.SetEnv(env.Copy())
+        return .Ok(l)
+    }
+
+    fn OllamaConfig(self, cancel streams.Cancellable) Result<String, values.Fault> {
+        const url = AgentCatalogOllamaUrl()
+        const session = appcore.NewHttpSession()
+        session.SetTimeout(4)
+        const msg = appcore.NewHttpMessage("GET", url + "/api/tags")
+        if msg.IsNull() {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", i18n.Fill1(i18n.Tr("The Ollama address %s is not valid: change it in Settings, Edit"), url)))
+        }
+        var bytes = values.NoOctets()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = session.SendAndRead(msg, cancel) else fault {
+                failure = .Some(fault)
+                break
+            }
+            bytes = got.Clone()
+            break
+        }
+        match failure {
+            Some(e): {
+                return .Err(values.NewFault("GLib.IOError.CONNECTION_REFUSED", i18n.Fill1(i18n.Tr("Ollama is not running at %s. Start it with ollama serve, or change the address in Settings, Edit"), url)))
+            }
+            None: {}
+        }
+        if msg.StatusCode() != 200 {
+            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Fill2(i18n.Tr("Ollama at %s answered %u"), url, format.U32(msg.StatusCode()))))
+        }
+        const parser = jsondoc.NewParser()
+        const got = parser.LoadFromData(bytes.Text()) else fault { return .Err(fault) }
+        const root = parser.GetRoot().GetObject()
+        const models = jsondoc.NewObject()
+        var first = ""
+        if root.HasMember("models") {
+            const arr = root.GetArrayMember("models")
+            var i u32 = 0
+            while i < arr.GetLength() {
+                const m = arr.GetObjectElement(i)
+                if !m.HasMember("name") {
+                    i = values.AddU32(i, 1)
+                    continue
+                }
+                const name = m.GetStringMember("name")
+                const entry = jsondoc.NewObject()
+                entry.SetStringMember("name", name)
+                models.SetObjectMember(name, entry)
+                if first == "" {
+                    first = strings.Copy(name)
+                }
+                i = values.AddU32(i, 1)
+            }
+        }
+        if first == "" {
+            return .Err(values.NewFault("GLib.IOError.NOT_FOUND", i18n.Tr("Ollama has no models. Run ollama pull, for example ollama pull qwen2.5-coder")))
+        }
+        const options = jsondoc.NewObject()
+        options.SetStringMember("baseURL", url + "/v1")
+        const provider = jsondoc.NewObject()
+        provider.SetStringMember("npm", "@ai-sdk/openai-compatible")
+        provider.SetStringMember("name", "Ollama")
+        provider.SetObjectMember("options", options)
+        provider.SetObjectMember("models", models)
+        const providers = jsondoc.NewObject()
+        providers.SetObjectMember("ollama", provider)
+        const config = jsondoc.NewObject()
+        config.SetStringMember("$schema", "https://opencode.ai/config.json")
+        config.SetObjectMember("provider", providers)
+        config.SetStringMember("model", "ollama/" + first)
+        const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+        node.SetObject(config)
+        return .Ok(jsondoc.ToString(node, false))
+    }
+
+    fn InstallBinary(self, id String, spec jsondoc.Object, cancel streams.Cancellable) Result<String, values.Fault> {
+        const url = spec.GetStringMember("archive")
+        const tag = cells.Substring(platform.ComputeForText(platform.ChecksumType.Sha1, url), 0, 12)
+        const dir = values.JoinPath([values.UserDataDirectory(), "singularity-edit", "agents", id + "-" + tag])
+        if values.FileExists(values.JoinPath([strings.Copy(dir), ".ready"])) return .Ok(dir)
+        discard values.MakeDirectories(dir)
+        const session = appcore.NewHttpSession()
+        const msg = appcore.NewHttpMessage("GET", url)
+        const got = session.SendAndRead(msg, cancel) else fault { return .Err(fault) }
+        const bytes = got.Clone()
+        if msg.StatusCode() != 200 {
+            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Fill1(i18n.Tr("Download failed (%u)"), format.U32(msg.StatusCode()))))
+        }
+        if spec.HasMember("sha256") {
+            const sum = platform.ComputeForOctets(platform.ChecksumType.Sha256, bytes)
+            if sum != spec.GetStringMember("sha256") {
+                return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Tr("The downloaded agent does not match its checksum")))
+            }
+        }
+        const name = values.BaseName(cells.Split(url, "?", 0).At(0))
+        const archive = values.JoinPath([strings.Copy(dir), strings.Copy(name)])
+        const done = values.WriteFile(archive, bytes) else fault { return .Err(fault) }
+        discard done
+        const argv = cells.TextsOf(["unzip", "-q", "-o", strings.Copy(archive), "-d", strings.Copy(dir)]) if strings.EndsWith(name, ".zip") else cells.TextsOf(["tar", "-xf", strings.Copy(archive), "-C", strings.Copy(dir)])
+        const got2 = streams.NewSubprocess(argv, 0) else fault { return .Err(fault) }
+        const proc = got2.Clone()
+        const got3 = proc.Wait(cancel) else fault { return .Err(fault) }
+        if !proc.Successful() {
+            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Tr("Can't unpack the agent")))
+        }
+        discard values.RemoveFile(archive)
+        const done2 = values.WriteFile(values.JoinPath([strings.Copy(dir), ".ready"]), values.OctetsOfText(url)) else fault { return .Err(fault) }
+        discard done2
+        return .Ok(dir)
+    }
+}
+
+fn NoAgentCatalog() AgentCatalog { AgentCatalog { cell = cells.NullCell<agentCatalogData>() } }
+
+fn agentCatalogFields() agentCatalogData {
+
+    agentCatalogData {
+        entries = cells.Handles<AgentEntry>()
+        fetching = false
+        changedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshAgentCatalog() AgentCatalog {
+
+    AgentCatalog { cell = cells.NewCell(agentCatalogFields()) }
+}
+
+fn NewAgentCatalog() AgentCatalog {
+    const made = freshAgentCatalog()
+    const cached = AgentCatalogReadCache()
+    discard made.Parse(cells.Or(cached, AgentCatalogFallback()))
+    if cached.IsNone() || AgentCatalogCacheAge() > 3600 {
+        const owner = made.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.Refresh()
+        })
+    }
+    made.AddCustom()
+    made.AddSystem()
+    made
+}
+
+fn AgentCatalogRegistry() String { "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json" }
+
+@threadlocal
+var agentCatalogFeaturedKept cells.List<String> = cells.TextsOf(["sinty-ai", "claude-acp", "codex-acp", "gemini", "github-copilot-cli", "ollama"])
+
+fn AgentCatalogFeatured() cells.List<String> { agentCatalogFeaturedKept.With(fn(value cells.List<String>) cells.List<String> { value.Clone() }) }
+
+fn AgentCatalogFallback() String { "{\"agents\":[\n{\"id\":\"claude-acp\",\"name\":\"Claude Agent\",\"description\":\"Claude Code by Anthropic\",\"distribution\":{\"npx\":{\"package\":\"@agentclientprotocol/claude-agent-acp\"}}},\n{\"id\":\"codex-acp\",\"name\":\"Codex\",\"description\":\"Codex by OpenAI\",\"distribution\":{\"npx\":{\"package\":\"@agentclientprotocol/codex-acp\"}}},\n{\"id\":\"gemini\",\"name\":\"Gemini CLI\",\"description\":\"Gemini by Google\",\"distribution\":{\"npx\":{\"package\":\"@google/gemini-cli\",\"args\":[\"--acp\"]}}},\n{\"id\":\"github-copilot-cli\",\"name\":\"Copilot\",\"description\":\"GitHub Copilot\",\"distribution\":{\"npx\":{\"package\":\"@github/copilot\",\"args\":[\"--acp\"]}}}\n]}" }
+
+@threadlocal
+var agentCatalogInstanceKept AgentCatalog = NoAgentCatalog()
+
+fn AgentCatalogInstance() AgentCatalog { agentCatalogInstanceKept.With(fn(value AgentCatalog) AgentCatalog { value.Clone() }) }
+
+fn SetAgentCatalogInstance(fresh AgentCatalog) void {
+    agentCatalogInstanceKept.Edit(fn(&value AgentCatalog) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn AgentCatalogGetDefault() AgentCatalog {
+    if AgentCatalogInstance().IsNull() {
+        SetAgentCatalogInstance(NewAgentCatalog())
+    }
+    return AgentCatalogInstance()
+}
+
+fn AgentCatalogCachePath() String {
+    return values.JoinPath([values.UserCacheDirectory(), "singularity-edit", "acp-registry.json"])
+}
+
+fn AgentCatalogReadCache() Option<String> {
+    var text Option<String> = .None
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(AgentCatalogCachePath()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        text = .Some(got.Text())
+        if !true return .None
+        break
+    }
+    match failure {
+        Some(e): {
+            return .None
+        }
+        None: {}
+    }
+    return text
+}
+
+fn AgentCatalogCacheAge() i64 {
+    const f = platform.FileForPath(AgentCatalogCachePath())
+    var failure Option<values.Fault> = .None
+    while true {
+        const info = unported("agents_agent_catalog:70", "call GLib.File.query_info on GLib.File")
+        return values.RealMicros() / 1000000 - values.LongOfU64(unported("agents_agent_catalog:71", "call GLib.FileInfo.get_attribute_uint64 on GLib.FileInfo"))
+    }
+    match failure {
+        Some(e): {
+            return 9223372036854775807
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn AgentCatalogIndexOfFeatured(id String) i32 {
+    for i in range(0, AgentCatalogFeatured().Size(), 1) {
+        if AgentCatalogFeatured().At(i) == id return i
+    }
+    return AgentCatalogFeatured().Size()
+}
+
+fn AgentCatalogHostsFor(id String) cells.List<String> {
+    const common = cells.TextsOf(["registry.npmjs.org", "pypi.org", "files.pythonhosted.org"])
+    var ownValue = cells.NullList<String>()
+    if id == "claude-acp" {
+        ownValue = cells.TextsOf(["anthropic.com", "claude.ai", "claude.com", "statsig.anthropic.com"])
+    }
+    if id == "codex-acp" {
+        ownValue = cells.TextsOf(["openai.com", "chatgpt.com"])
+    }
+    if id == "gemini" {
+        ownValue = cells.TextsOf(["googleapis.com", "google.com"])
+    }
+    if id == "github-copilot-cli" {
+        ownValue = cells.TextsOf(["githubcopilot.com", "github.com", "githubusercontent.com"])
+    }
+    if id == "ollama" {
+        ownValue = cells.TextsOf(["localhost", "127.0.0.1"])
+    }
+    if id == "sinty-ai" {
+        ownValue = cells.TextsOf(["localhost", "127.0.0.1", "anthropic.com", "claude.ai", "openai.com", "chatgpt.com", "ollama.com"])
+    }
+    if id != "claude-acp" && id != "codex-acp" && id != "gemini" && id != "github-copilot-cli" && id != "ollama" && id != "sinty-ai" {
+        ownValue = cells.Texts()
+    }
+    var all = cells.Texts()
+    for h in ownValue.Items() {
+        all.Add(strings.Copy(h))
+    }
+    for h in common.Items() {
+        all.Add(strings.Copy(h))
+    }
+    return all.Copy()
+}
+
+fn AgentCatalogPlatform() String {
+    const uts = unported("agents_agent_catalog:220", "new void (Posix.utsname)")
+    const arch = "aarch64" if unported("agents_agent_catalog:221", "member Posix.utsname.machine of Posix.utsname") == "aarch64" || unported("agents_agent_catalog:221", "member Posix.utsname.machine of Posix.utsname") == "arm64" else "x86_64"
+    return "linux-" + arch
+}
+
+fn AgentCatalogHave(program String) bool {
+    if !unported("agents_agent_catalog:226", "function GLib.Environment.find_program_in_path").IsNone() return true
+    const dsh = DshGetDefault()
+    return !dsh.IsNull() && dsh.HasProgram(program)
+}
+
+fn AgentCatalogWithArgs(argv cells.List<String>, spec jsondoc.Object) cells.List<String> {
+    var out = argv.Copy()
+    if !spec.HasMember("args") return out.Copy()
+    const args = spec.GetArrayMember("args")
+    var i u32 = 0
+    while i < args.GetLength() {
+        out.Add(args.GetStringElement(i))
+        i = values.AddU32(i, 1)
+    }
+    return out.Copy()
+}
+
+fn AgentCatalogWithEnv(env cells.List<String>, spec jsondoc.Object) cells.List<String> {
+    var out = env.Copy()
+    if !spec.HasMember("env") return out.Copy()
+    const e = spec.GetObjectMember("env")
+    for k in e.GetMembers().Items() {
+        out.Add(k + "=" + e.GetStringMember(k))
+    }
+    return out.Copy()
+}
+
+fn AgentCatalogOllamaUrl() String {
+    const schema = unported("agents_agent_catalog:300", "call GLib.SettingsSchemaSource.lookup on GLib.SettingsSchemaSource?")
+    if !schema.IsNone() && unported("agents_agent_catalog:301", "call GLib.SettingsSchema.has_key on GLib.SettingsSchema?") {
+        const url = cells.Strip(appcore.NewSettings("dev.sinty.edit").GetString("agents-ollama-url"))
+        if url != "" {
+            return cells.Substring(url, 0, cells.Length(url) - 1) if strings.EndsWith(url, "/") else strings.Copy(url)
+        }
+    }
+    return "http://localhost:11434"
+}

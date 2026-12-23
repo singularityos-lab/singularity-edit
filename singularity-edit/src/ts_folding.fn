@@ -1,0 +1,128 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.values
+import sit
+import treesitter
+
+/// A part of a text that can be folded, with its first and last line from 0.
+struct FoldRegion {
+    StartLine i32
+    EndLine i32
+    StartByte u32
+    EndByte u32
+}
+
+struct tsFoldingData {
+    tag sit.TextTag
+    folded cells.List<FoldRegion>
+    buffer sit.TextBuffer
+    def TsLanguageDef
+}
+
+/// Folds the parts found by the fold query by hiding their lines after the first one.
+struct TsFolding implements cells.Handle<TsFolding> {
+    cell cells.Cell<tsFoldingData>
+
+    fn Clone(self) TsFolding { TsFolding { cell = self.cell.Clone() } }
+
+    fn Same(self, other TsFolding) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Buffer(self) sit.TextBuffer { cells.Read(self.cell, fn(data tsFoldingData) sit.TextBuffer { data.buffer }) }
+
+    fn Def(self) TsLanguageDef { cells.Read(self.cell, fn(data tsFoldingData) TsLanguageDef { data.def.Clone() }) }
+
+    fn folded(self) cells.List<FoldRegion> { cells.Read(self.cell, fn(data tsFoldingData) cells.List<FoldRegion> { data.folded.Clone() }) }
+
+    fn tag(self) sit.TextTag { cells.Read(self.cell, fn(data tsFoldingData) sit.TextTag { data.tag }) }
+
+    /// Finds the parts of a parsed text that span more than one line.
+    fn Compute(self, tree treesitter.Tree) cells.List<FoldRegion> {
+        const regions = NewFoldRegions()
+        const query = self.Def().FoldsQuery() else { return regions }
+        const cursor = treesitter.RunQuery(query, tree)
+        while true {
+            const place = cursor.NextCapture() else { break }
+            const found = cursor.CaptureAt(place)
+            if found.EndPoint.Row <= found.StartPoint.Row continue
+            regions.Add(FoldRegion {
+                StartLine = values.IntOfU32(found.StartPoint.Row)
+                EndLine = values.IntOfU32(found.EndPoint.Row)
+                StartByte = found.StartByte
+                EndByte = found.EndByte
+            })
+        }
+        regions
+    }
+
+    fn setHidden(self, region FoldRegion, hidden bool) void {
+        const buffer = self.Buffer()
+        const start = foldLineEnd(buffer, region.StartLine)
+        const end = foldLineEnd(buffer, region.EndLine)
+        if sit.TextIterCompare(end, start) <= 0 return
+        if hidden { sit.TextBufferApplyTag(buffer, self.tag(), start, end) } else { sit.TextBufferRemoveTag(buffer, self.tag(), start, end) }
+    }
+
+    fn UnfoldAll(self) void {
+        const buffer = self.Buffer()
+        sit.TextBufferRemoveTag(buffer, self.tag(), sit.TextBufferStartIter(buffer), sit.TextBufferEndIter(buffer))
+        self.folded().Clear()
+    }
+
+    /// Folds or unfolds the smallest part that holds a line; false when there is none.
+    fn ToggleAtLine(self, line i32, regions cells.List<FoldRegion>) bool {
+        var best Option<FoldRegion> = .None
+        var size = 0
+        if regions.IsNull() return false
+        for region in regions.Items() {
+            if line < region.StartLine || line > region.EndLine continue
+            if best.IsNone() || region.EndLine - region.StartLine < size {
+                best = .Some(region)
+                size = region.EndLine - region.StartLine
+            }
+        }
+        const chosen = best else { return false }
+        const folded = self.folded()
+        for index in range(0, folded.Size(), 1) {
+            const known = folded.At(index)
+            if known.StartLine == chosen.StartLine && known.EndLine == chosen.EndLine {
+                self.setHidden(chosen, false)
+                discard folded.RemoveAt(index)
+                return true
+            }
+        }
+        self.setHidden(chosen, true)
+        folded.Add(chosen)
+        true
+    }
+
+    /// Hides the folded lines again after a new parse.
+    fn Reapply(self) void {
+        for region in self.folded().Items() { self.setHidden(region, true) }
+    }
+}
+
+fn NoTsFolding() TsFolding { TsFolding { cell = cells.NullCell<tsFoldingData>() } }
+
+/// An empty list of parts that can be folded.
+fn NewFoldRegions() cells.List<FoldRegion> {
+    cells.NewList<FoldRegion>(fn(region FoldRegion) FoldRegion { region }, fn(left FoldRegion, right FoldRegion) bool {
+        left.StartLine == right.StartLine && left.EndLine == right.EndLine
+    })
+}
+
+fn foldLineEnd(buffer sit.TextBuffer, line i32) sit.TextIter {
+    const start = sinty.TextBufferIterAtLine(buffer, line).At
+    if sit.TextIterEndsLine(start) return start
+    sit.TextIterForwardToLineEnd(start).At
+}
+
+/// Folds the text of a buffer.
+fn NewTsFolding(buffer sit.TextBuffer, def TsLanguageDef) TsFolding {
+    const tag = tableTag(buffer.GetTagTable(), "ts:fold-hidden")
+    tag.SetInvisible(true)
+    TsFolding { cell = cells.NewCell<tsFoldingData>(tsFoldingData { tag = tag folded = NewFoldRegions() buffer = buffer def = def.Clone() }) }
+}

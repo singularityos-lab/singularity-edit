@@ -1,0 +1,157 @@
+package main
+
+import sinty.cells
+import sinty.values
+import std.text as strings
+
+struct agentMarkdownData {
+    made bool
+}
+
+struct AgentMarkdown implements cells.Handle<AgentMarkdown> {
+    cell cells.Cell<agentMarkdownData>
+
+    fn Clone(self) AgentMarkdown { AgentMarkdown { cell = self.cell.Clone() } }
+
+    fn Same(self, other AgentMarkdown) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoAgentMarkdown() AgentMarkdown { AgentMarkdown { cell = cells.NullCell<agentMarkdownData>() } }
+
+fn agentMarkdownFields() agentMarkdownData {
+
+    agentMarkdownData {
+        made = true
+    }
+}
+
+fn freshAgentMarkdown() AgentMarkdown {
+
+    AgentMarkdown { cell = cells.NewCell(agentMarkdownFields()) }
+}
+
+fn NewAgentMarkdown() AgentMarkdown {
+    const made = freshAgentMarkdown()
+    made
+}
+
+fn AgentMarkdownToPango(text String) String {
+    const out = cells.NewWriter()
+    var inCode = false
+    var first = true
+    for raw in cells.Split(text, "\n", 0).Items() {
+        const line = values.Replaced(raw, "\r", "")
+        const trimmed = cells.Strip(line)
+        if strings.StartsWith(trimmed, "```") {
+            inCode = !inCode
+            continue
+        }
+        if !first {
+            out.AppendChar(10)
+        }
+        first = false
+        if inCode {
+            out.Append("<tt>" + cells.EscapeMarkup(line) + "</tt>")
+            continue
+        }
+        out.Append(AgentMarkdownBlock(line, trimmed))
+    }
+    return out.Text()
+}
+
+fn AgentMarkdownBlock(line String, trimmed String) String {
+    var level = 0
+    while level < cells.Length(trimmed) && cells.ByteAt(trimmed, level) == 35 {
+        level += 1
+    }
+    if level > 0 && level <= 6 && level < cells.Length(trimmed) && cells.ByteAt(trimmed, level) == 32 {
+        const size = "x-large" if level == 1 else ("large" if level == 2 else "medium")
+        return "<span size=\"" + size + "\" weight=\"bold\">" + AgentMarkdownInline(cells.Substring(trimmed, level + 1, -1)) + "</span>"
+    }
+    if trimmed == "---" || trimmed == "***" || trimmed == "___" return ""
+    if strings.StartsWith(trimmed, "> ") return "<i>" + AgentMarkdownInline(cells.Substring(trimmed, 2, -1)) + "</i>"
+    var indent = 0
+    while indent < cells.Length(line) && cells.ByteAt(line, indent) == 32 {
+        indent += 1
+    }
+    const pad = values.RepeatText(32, indent / 2 * 2)
+    if strings.StartsWith(trimmed, "- ") || strings.StartsWith(trimmed, "* ") || strings.StartsWith(trimmed, "+ ") {
+        const rest = cells.Substring(trimmed, 2, -1)
+        return pad + "• " + AgentMarkdownInline(rest)
+    }
+    var digits = 0
+    while digits < cells.Length(trimmed) && cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(trimmed, digits)))) {
+        digits += 1
+    }
+    if digits > 0 && digits + 1 < cells.Length(trimmed) && (cells.ByteAt(trimmed, digits) == 46 || cells.ByteAt(trimmed, digits) == 41) && cells.ByteAt(trimmed, digits + 1) == 32 return pad + cells.EscapeMarkup(cells.Substring(trimmed, 0, digits + 1)) + " " + AgentMarkdownInline(cells.Substring(trimmed, digits + 2, -1))
+    return AgentMarkdownInline(line)
+}
+
+fn AgentMarkdownInline(text String) String {
+    const out = cells.NewWriter()
+    var i = 0
+    const n = cells.Length(text)
+    while i < n {
+        const ch = cells.ByteAt(text, i)
+        if ch == 92 && i + 1 < n && cells.IndexOfChar("\\`*_[]()#+-.!", values.UintOfI8(values.SmallOfU8(cells.ByteAt(text, i + 1))), 0) >= 0 {
+            out.Append(cells.EscapeMarkup(cells.Substring(text, i + 1, 1)))
+            i += 2
+            continue
+        }
+        if ch == 96 {
+            const end = cells.IndexOfChar(text, 96, i + 1)
+            if end > i {
+                out.Append("<tt>" + cells.EscapeMarkup(cells.Substring(text, i + 1, end - i - 1)) + "</tt>")
+                i = end + 1
+                continue
+            }
+        }
+        if (ch == 42 || ch == 95) && i + 1 < n && cells.ByteAt(text, i + 1) == ch {
+            const mark = cells.Substring(text, i, 2)
+            const end = cells.IndexOf(text, mark, i + 2)
+            if end > i + 2 {
+                out.Append("<b>" + AgentMarkdownInline(cells.Substring(text, i + 2, end - i - 2)) + "</b>")
+                i = end + 2
+                continue
+            }
+        }
+        if (ch == 42 || ch == 95) && i + 1 < n && cells.ByteAt(text, i + 1) != 32 && (ch == 42 || i == 0 || !cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(cells.ByteAt(text, i - 1))))) {
+            const end = cells.IndexOfChar(text, values.UintOfI8(values.SmallOfU8(ch)), i + 1)
+            if end > i + 1 && cells.ByteAt(text, end - 1) != 32 && (ch == 42 || end + 1 >= n || !cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(cells.ByteAt(text, end + 1))))) {
+                out.Append("<i>" + AgentMarkdownInline(cells.Substring(text, i + 1, end - i - 1)) + "</i>")
+                i = end + 1
+                continue
+            }
+        }
+        if ch == 126 && i + 1 < n && cells.ByteAt(text, i + 1) == 126 {
+            const end = cells.IndexOf(text, "~~", i + 2)
+            if end > i + 2 {
+                out.Append("<s>" + AgentMarkdownInline(cells.Substring(text, i + 2, end - i - 2)) + "</s>")
+                i = end + 2
+                continue
+            }
+        }
+        if ch == 91 {
+            const close = cells.IndexOf(text, "](", i + 1)
+            const paren = cells.IndexOfChar(text, 41, close + 2) if close > 0 else -1
+            if close > i && paren > close {
+                const label = cells.Substring(text, i + 1, close - i - 1)
+                const url = cells.Substring(text, close + 2, paren - close - 2)
+                out.Append("<a href=\"" + cells.EscapeMarkup(url) + "\">" + AgentMarkdownInline(label) + "</a>")
+                i = paren + 1
+                continue
+            }
+        }
+        var next = i + 1
+        while next < n && cells.IndexOfChar("\\`*_~[", values.UintOfI8(values.SmallOfU8(cells.ByteAt(text, next))), 0) < 0 {
+            next += 1
+        }
+        out.Append(cells.EscapeMarkup(cells.Substring(text, i, next - i)))
+        i = next
+    }
+    return out.Text()
+}

@@ -1,0 +1,1935 @@
+package main
+
+import gvariant
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.platform
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct weakEditWindow {
+    base sinty.AppWindow
+    cell cells.Weak<editWindowData>
+
+    fn Clone(self) weakEditWindow { weakEditWindow { base = self.base cell = self.cell.Clone() } }
+
+    fn Get(self) EditWindow { EditWindow { base = self.base cell = self.cell.Get() } }
+}
+
+struct editWindowData {
+    problems ProblemsView
+    tasks TasksView
+    peopleBtn Option<sit.MenuButton>
+    peopleCount Option<sit.Label>
+    search ProjectSearchView
+    problemsBtn Option<sit.Button>
+    errorsLbl Option<sit.Label>
+    warningsLbl Option<sit.Label>
+    app EditApp
+    settings appcore.Settings
+    statusbar StatusBar
+    fileBrowser FileBrowserPane
+    rootStack Option<sit.Stack>
+    sidebarVisible bool
+    minimapVisible bool
+    fontSizeDelta i32
+    mdBtn Option<sit.Button>
+    outlinePanel OutlinePanel
+    outlineRevealer Option<sit.Revealer>
+    outlineTabHandler u64
+    outlineObservedTab EditorTab
+    rootOverlay Option<sit.Overlay>
+    palette sinty.CommandPalette
+    editorBox Option<sit.Box>
+    bubbleBar Option<sinty.HoverControls>
+    tabChips Option<sinty.ChipBar>
+    tabToChip cells.Map<EditorTab, String>
+    chipToTab cells.Map<String, EditorTab>
+    markdownHandlers cells.Map<EditorTab, u64>
+    chipCounter u32
+    suppressChipSync bool
+    sessionOwner bool
+    tabContainer sinty.TabContainer
+    workbench Workbench
+    debugStripRevealer Option<sit.Revealer>
+    debug DebugController
+    workspaceReady bool
+    documentAddedEvent cells.Signal<EditorTab>
+    documentRemovedEvent cells.Signal<EditorTab>
+    activeDocumentChangedEvent cells.Signal<bool>
+}
+
+struct EditWindow implements cells.Handle<EditWindow> {
+    base sinty.AppWindow
+    cell cells.Cell<editWindowData>
+
+    fn Clone(self) EditWindow { EditWindow { base = self.base cell = self.cell.Clone() } }
+
+    fn Same(self, other EditWindow) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Weak(self) weakEditWindow { weakEditWindow { base = self.base cell = self.cell.Weak() } }
+
+    fn Problems(self) ProblemsView { cells.Read(self.cell, fn(data editWindowData) ProblemsView { data.problems.Clone() }) }
+
+    fn SetProblems(self, value ProblemsView) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.problems = value.Clone() }) }
+
+    fn Tasks(self) TasksView { cells.Read(self.cell, fn(data editWindowData) TasksView { data.tasks.Clone() }) }
+
+    fn SetTasks(self, value TasksView) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.tasks = value.Clone() }) }
+
+    fn PeopleBtn(self) sit.MenuButton { cells.Read(self.cell, fn(data editWindowData) sit.MenuButton { values.Must(data.peopleBtn) }) }
+
+    fn SetPeopleBtn(self, value sit.MenuButton) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.peopleBtn = .Some(value) }) }
+
+    fn PeopleCount(self) sit.Label { cells.Read(self.cell, fn(data editWindowData) sit.Label { values.Must(data.peopleCount) }) }
+
+    fn SetPeopleCount(self, value sit.Label) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.peopleCount = .Some(value) }) }
+
+    fn Search(self) ProjectSearchView { cells.Read(self.cell, fn(data editWindowData) ProjectSearchView { data.search.Clone() }) }
+
+    fn SetSearch(self, value ProjectSearchView) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.search = value.Clone() }) }
+
+    fn ProblemsBtn(self) sit.Button { cells.Read(self.cell, fn(data editWindowData) sit.Button { values.Must(data.problemsBtn) }) }
+
+    fn SetProblemsBtn(self, value sit.Button) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.problemsBtn = .Some(value) }) }
+
+    fn ErrorsLbl(self) sit.Label { cells.Read(self.cell, fn(data editWindowData) sit.Label { values.Must(data.errorsLbl) }) }
+
+    fn SetErrorsLbl(self, value sit.Label) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.errorsLbl = .Some(value) }) }
+
+    fn WarningsLbl(self) sit.Label { cells.Read(self.cell, fn(data editWindowData) sit.Label { values.Must(data.warningsLbl) }) }
+
+    fn SetWarningsLbl(self, value sit.Label) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.warningsLbl = .Some(value) }) }
+
+    fn App(self) EditApp { cells.Read(self.cell, fn(data editWindowData) EditApp { data.app.Clone() }) }
+
+    fn SetApp(self, value EditApp) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.app = value.Clone() }) }
+
+    fn Settings(self) appcore.Settings { cells.Read(self.cell, fn(data editWindowData) appcore.Settings { data.settings.Clone() }) }
+
+    fn SetSettings(self, value appcore.Settings) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.settings = value.Clone() }) }
+
+    fn Statusbar(self) StatusBar { cells.Read(self.cell, fn(data editWindowData) StatusBar { data.statusbar.Clone() }) }
+
+    fn SetStatusbar(self, value StatusBar) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.statusbar = value.Clone() }) }
+
+    fn FileBrowser(self) FileBrowserPane { cells.Read(self.cell, fn(data editWindowData) FileBrowserPane { data.fileBrowser.Clone() }) }
+
+    fn SetFileBrowser(self, value FileBrowserPane) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.fileBrowser = value.Clone() }) }
+
+    fn RootStack(self) sit.Stack { cells.Read(self.cell, fn(data editWindowData) sit.Stack { values.Must(data.rootStack) }) }
+
+    fn SetRootStack(self, value sit.Stack) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.rootStack = .Some(value) }) }
+
+    fn SidebarVisible(self) bool { cells.Read(self.cell, fn(data editWindowData) bool { data.sidebarVisible }) }
+
+    fn SetSidebarVisible(self, value bool) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.sidebarVisible = value }) }
+
+    fn MinimapVisible(self) bool { cells.Read(self.cell, fn(data editWindowData) bool { data.minimapVisible }) }
+
+    fn SetMinimapVisible(self, value bool) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.minimapVisible = value }) }
+
+    fn FontSizeDelta(self) i32 { cells.Read(self.cell, fn(data editWindowData) i32 { data.fontSizeDelta }) }
+
+    fn SetFontSizeDelta(self, value i32) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.fontSizeDelta = value }) }
+
+    fn MdBtn(self) Option<sit.Button> { cells.Read(self.cell, fn(data editWindowData) Option<sit.Button> { data.mdBtn }) }
+
+    fn SetMdBtn(self, value Option<sit.Button>) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.mdBtn = value }) }
+
+    fn OutlinePanel(self) OutlinePanel { cells.Read(self.cell, fn(data editWindowData) OutlinePanel { data.outlinePanel.Clone() }) }
+
+    fn SetOutlinePanel(self, value OutlinePanel) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.outlinePanel = value.Clone() }) }
+
+    fn OutlineRevealer(self) sit.Revealer { cells.Read(self.cell, fn(data editWindowData) sit.Revealer { values.Must(data.outlineRevealer) }) }
+
+    fn SetOutlineRevealer(self, value sit.Revealer) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.outlineRevealer = .Some(value) }) }
+
+    fn OutlineTabHandler(self) u64 { cells.Read(self.cell, fn(data editWindowData) u64 { data.outlineTabHandler }) }
+
+    fn SetOutlineTabHandler(self, value u64) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.outlineTabHandler = value }) }
+
+    fn OutlineObservedTab(self) EditorTab { cells.Read(self.cell, fn(data editWindowData) EditorTab { data.outlineObservedTab.Clone() }) }
+
+    fn SetOutlineObservedTab(self, value EditorTab) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.outlineObservedTab = value.Clone() }) }
+
+    fn RootOverlay(self) sit.Overlay { cells.Read(self.cell, fn(data editWindowData) sit.Overlay { values.Must(data.rootOverlay) }) }
+
+    fn SetRootOverlay(self, value sit.Overlay) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.rootOverlay = .Some(value) }) }
+
+    fn Palette(self) sinty.CommandPalette { cells.Read(self.cell, fn(data editWindowData) sinty.CommandPalette { data.palette }) }
+
+    fn SetPalette(self, value sinty.CommandPalette) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.palette = value }) }
+
+    fn EditorBox(self) sit.Box { cells.Read(self.cell, fn(data editWindowData) sit.Box { values.Must(data.editorBox) }) }
+
+    fn SetEditorBox(self, value sit.Box) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.editorBox = .Some(value) }) }
+
+    fn BubbleBar(self) Option<sinty.HoverControls> { cells.Read(self.cell, fn(data editWindowData) Option<sinty.HoverControls> { data.bubbleBar }) }
+
+    fn SetBubbleBar(self, value Option<sinty.HoverControls>) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.bubbleBar = value }) }
+
+    fn TabChips(self) Option<sinty.ChipBar> { cells.Read(self.cell, fn(data editWindowData) Option<sinty.ChipBar> { data.tabChips }) }
+
+    fn SetTabChips(self, value Option<sinty.ChipBar>) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.tabChips = value }) }
+
+    fn TabToChip(self) cells.Map<EditorTab, String> { cells.Read(self.cell, fn(data editWindowData) cells.Map<EditorTab, String> { data.tabToChip.Clone() }) }
+
+    fn SetTabToChip(self, value cells.Map<EditorTab, String>) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.tabToChip = value.Clone() }) }
+
+    fn ChipToTab(self) cells.Map<String, EditorTab> { cells.Read(self.cell, fn(data editWindowData) cells.Map<String, EditorTab> { data.chipToTab.Clone() }) }
+
+    fn SetChipToTab(self, value cells.Map<String, EditorTab>) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.chipToTab = value.Clone() }) }
+
+    fn MarkdownHandlers(self) cells.Map<EditorTab, u64> { cells.Read(self.cell, fn(data editWindowData) cells.Map<EditorTab, u64> { data.markdownHandlers.Clone() }) }
+
+    fn SetMarkdownHandlers(self, value cells.Map<EditorTab, u64>) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.markdownHandlers = value.Clone() }) }
+
+    fn ChipCounter(self) u32 { cells.Read(self.cell, fn(data editWindowData) u32 { data.chipCounter }) }
+
+    fn SetChipCounter(self, value u32) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.chipCounter = value }) }
+
+    fn SuppressChipSync(self) bool { cells.Read(self.cell, fn(data editWindowData) bool { data.suppressChipSync }) }
+
+    fn SetSuppressChipSync(self, value bool) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.suppressChipSync = value }) }
+
+    fn SessionOwner(self) bool { cells.Read(self.cell, fn(data editWindowData) bool { data.sessionOwner }) }
+
+    fn SetSessionOwner(self, value bool) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.sessionOwner = value }) }
+
+    fn TabContainer(self) sinty.TabContainer { cells.Read(self.cell, fn(data editWindowData) sinty.TabContainer { data.tabContainer }) }
+
+    fn SetTabContainer(self, value sinty.TabContainer) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.tabContainer = value }) }
+
+    fn Workbench(self) Workbench { cells.Read(self.cell, fn(data editWindowData) Workbench { data.workbench.Clone() }) }
+
+    fn SetWorkbench(self, value Workbench) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.workbench = value.Clone() }) }
+
+    fn DebugStripRevealer(self) sit.Revealer { cells.Read(self.cell, fn(data editWindowData) sit.Revealer { values.Must(data.debugStripRevealer) }) }
+
+    fn SetDebugStripRevealer(self, value sit.Revealer) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.debugStripRevealer = .Some(value) }) }
+
+    fn Debug(self) DebugController { cells.Read(self.cell, fn(data editWindowData) DebugController { data.debug.Clone() }) }
+
+    fn SetDebug(self, value DebugController) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.debug = value.Clone() }) }
+
+    fn WorkspaceReady(self) bool { cells.Read(self.cell, fn(data editWindowData) bool { data.workspaceReady }) }
+
+    fn SetWorkspaceReady(self, value bool) void { self.cell.Edit(fn(&data editWindowData) void capture(value) { data.workspaceReady = value }) }
+
+    fn OnDocumentAdded(self, $handler fn(EditorTab) void) u64 { cells.Read(self.cell, fn(data editWindowData) cells.Signal<EditorTab> { data.documentAddedEvent.Clone() }).Connect($handler) }
+
+    fn EmitDocumentAdded(self, document EditorTab) void { cells.Read(self.cell, fn(data editWindowData) cells.Signal<EditorTab> { data.documentAddedEvent.Clone() }).Emit(document) }
+
+    fn ForgetDocumentAdded(self, id u64) void { cells.Read(self.cell, fn(data editWindowData) cells.Signal<EditorTab> { data.documentAddedEvent.Clone() }).Disconnect(id) }
+
+    fn OnDocumentRemoved(self, $handler fn(EditorTab) void) u64 { cells.Read(self.cell, fn(data editWindowData) cells.Signal<EditorTab> { data.documentRemovedEvent.Clone() }).Connect($handler) }
+
+    fn EmitDocumentRemoved(self, document EditorTab) void { cells.Read(self.cell, fn(data editWindowData) cells.Signal<EditorTab> { data.documentRemovedEvent.Clone() }).Emit(document) }
+
+    fn ForgetDocumentRemoved(self, id u64) void { cells.Read(self.cell, fn(data editWindowData) cells.Signal<EditorTab> { data.documentRemovedEvent.Clone() }).Disconnect(id) }
+
+    fn OnActiveDocumentChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data editWindowData) cells.Signal<bool> { data.activeDocumentChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitActiveDocumentChanged(self) void { cells.Read(self.cell, fn(data editWindowData) cells.Signal<bool> { data.activeDocumentChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetActiveDocumentChanged(self, id u64) void { cells.Read(self.cell, fn(data editWindowData) cells.Signal<bool> { data.activeDocumentChangedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data editWindowData) cells.Signal<EditorTab> { data.documentAddedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data editWindowData) cells.Signal<EditorTab> { data.documentRemovedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data editWindowData) cells.Signal<bool> { data.activeDocumentChangedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn ProjectFolder(self) platform.File {
+        return self.FileBrowser().ProjectRoot()
+    }
+
+    fn SidebarShown(self) bool {
+        return self.SidebarVisible()
+    }
+
+    fn MinimapShown(self) bool {
+        return self.MinimapVisible()
+    }
+
+    fn OutlineShown(self) bool {
+        return !self.OutlineRevealer().IsNull() && self.OutlineRevealer().GetRevealChild()
+    }
+
+    fn SyncMdBtnVisibility(self) void {
+        self.App().SyncDocumentActions()
+        if self.MdBtn().IsNone() return
+        const tab = self.GetCurrentTab()
+        values.Must(self.MdBtn()).SetVisible(!tab.IsNull() && tab.IsMarkdown())
+    }
+
+    fn BuildUi(self) void {
+        self.base.SetTitle(i18n.Tr("Edit"))
+        self.base.Window.SetDefaultSize(1100, 700)
+        self.RootStack().SetTransitionDuration(180)
+        const wp = sinty.NewWelcomePage("", "", "")
+        unported("window:97", "assignment to Singularity.Widgets.WelcomePage.app_icon_name")
+        wp.SetTitle(i18n.Tr("Edit"))
+        wp.SetSubtitle(i18n.Tr("No file open"))
+        const owner = self.Clone()
+        wp.AddAction("text-x-generic", "New File", "Create a blank document.", fn() void capture($owner) {
+            owner.AddTab(platform.NoFile())
+        })
+        const owner2 = self.Clone()
+        wp.AddAction("folder-open", "Open File", "Choose a file from disk to edit.", fn() void capture($owner2) {
+            owner2.OpenFileDialog(platform.NoFile())
+        })
+        const owner3 = self.Clone()
+        wp.AddAction("folder", i18n.Tr("Open Folder"), i18n.Tr("Work on a project with its files in the sidebar."), fn() void capture($owner3) {
+            owner3.OpenFolderDialog(platform.NoFile())
+        })
+        const dsh = DshGetDefault()
+        if !dsh.IsNull() {
+            const owner4 = self.Clone()
+            const dsh2 = dsh.Clone()
+            wp.AddAction("applications-engineering", i18n.Tr("Developer Files"), i18n.Tr("Edit a project from the developer shell with its own tools."), fn() void capture($owner4, $dsh2) {
+                owner4.OpenFolderDialog(platform.FileForPath(dsh2.HostRoot()))
+            })
+        }
+        discard self.RootStack().AddNamed(wp.Root, "welcome")
+        self.SetEditorBox(sit.NewBox(sit.Orientation.Vertical, 0))
+        self.EditorBox().SetHexpand(true)
+        self.EditorBox().SetVexpand(true)
+        self.SetTabContainer(sinty.NewTabContainer())
+        unported("window:135", "assignment to Sit.Widget.hexpand")
+        unported("window:136", "assignment to Sit.Widget.vexpand")
+        self.EditorBox().Append(self.TabContainer())
+        self.SetOutlinePanel(NewOutlinePanel())
+        const owner4 = self.Clone()
+        discard self.OutlinePanel().OnEntryActivated(fn(value1 OutlineEntry) void capture($owner4) { discard owner4.OnOutlineEntryActivated(value1) })
+        const owner5 = self.Clone()
+        discard self.OutlinePanel().OnCloseRequested(fn() void capture($owner5) {
+            owner5.SetOutlineRevealed(false)
+        })
+        self.SetOutlineRevealer(sit.NewRevealer())
+        self.OutlineRevealer().SetTransitionType(sit.RevealerTransitionType.SlideUp)
+        self.OutlineRevealer().SetTransitionDuration(180)
+        self.OutlineRevealer().SetRevealChild(false)
+        self.OutlineRevealer().SetVexpand(false)
+        self.OutlineRevealer().SetValign(sit.Align.End)
+        self.OutlineRevealer().SetChild(self.OutlinePanel().base())
+        self.EditorBox().Append(self.OutlineRevealer())
+        self.SetWorkbench(NewWorkbench())
+        self.EditorBox().Append(self.Workbench().PanelRevealer())
+        self.SetDebug(NewDebugController(self))
+        self.SetProblems(NewProblemsView())
+        const owner6 = self.Clone()
+        discard self.Problems().OnActivated(fn(value1 EditorTab, value2 i32, value3 i32) void capture($owner6) { discard owner6.OnProblemActivated(value1, value2, value3) })
+        self.Workbench().RegisterView(NewWorkbenchView("problems", i18n.Tr("Problems"), WorkbenchRegion.Panel, self.Problems().base().AsWidget(), 0))
+        self.SetProblemsBtn(sit.NewButton())
+        self.ProblemsBtn().AddCssClass("flat")
+        self.ProblemsBtn().SetVisible(false)
+        const counts = sit.NewBox(sit.Orientation.Horizontal, 5)
+        const errImg = sit.NewImageFromIconName("edit-diagnostic-error")
+        errImg.SetPixelSize(12)
+        counts.Append(errImg)
+        self.SetErrorsLbl(sit.NewLabel("0"))
+        counts.Append(self.ErrorsLbl())
+        const warnImg = sit.NewImageFromIconName("edit-diagnostic-warning")
+        warnImg.SetPixelSize(12)
+        warnImg.SetMarginStart(6)
+        counts.Append(warnImg)
+        self.SetWarningsLbl(sit.NewLabel("0"))
+        counts.Append(self.WarningsLbl())
+        self.ProblemsBtn().SetChild(counts)
+        const owner7 = self.Clone()
+        discard self.ProblemsBtn().OnClicked(fn() void capture($owner7) {
+            if owner7.Workbench().PanelRevealer().GetRevealChild() {
+                owner7.Workbench().PanelRevealer().SetRevealChild(false)
+            } else {
+                owner7.Workbench().ShowView("problems")
+            }
+        })
+        discard self.Workbench().AddStatusItem(self.ProblemsBtn().AsWidget(), StatusAlign.Start, .Some(i18n.Tr("Problems")))
+        self.SetPeopleBtn(sit.NewMenuButton())
+        self.PeopleBtn().AddCssClass("flat")
+        const peopleBox = sit.NewBox(sit.Orientation.Horizontal, 5)
+        const peopleIcon = sit.NewImageFromIconName("system-users-symbolic")
+        peopleIcon.SetPixelSize(12)
+        peopleBox.Append(peopleIcon)
+        self.SetPeopleCount(sit.NewLabel(""))
+        peopleBox.Append(self.PeopleCount())
+        self.PeopleBtn().SetChild(peopleBox)
+        self.PeopleBtn().SetVisible(false)
+        const peoplePop = sit.NewPopover()
+        unported("window:195", "signal Sit.Widget.show")
+        self.PeopleBtn().SetPopover(peoplePop)
+        discard self.Workbench().AddStatusItem(self.PeopleBtn().AsWidget(), StatusAlign.End, .Some(i18n.Tr("People")))
+        const owner8 = self.Clone()
+        discard EditCollabGetDefault().OnChanged(fn() void capture($owner8) {
+            owner8.SyncPeople()
+        })
+        self.SetStatusbar(NewStatusBar())
+        self.Statusbar().AttachItems(self.Workbench().StatusStart(), self.Workbench().StatusEnd())
+        const owner9 = self.Clone()
+        discard self.Statusbar().OnOutlineToggled(fn() void capture($owner9) { discard owner9.OnOutlineToggled() })
+        if !self.Settings().IsNull() {
+            unported("window:204", "call GLib.Settings.bind on GLib.Settings?")
+        }
+        self.EditorBox().Append(self.Statusbar().base())
+        self.SetDebugStripRevealer(sit.NewRevealer())
+        self.DebugStripRevealer().SetTransitionType(sit.RevealerTransitionType.SlideDown)
+        self.DebugStripRevealer().SetRevealChild(false)
+        self.EditorBox().Prepend(self.DebugStripRevealer())
+        const workspace = sit.NewBox(sit.Orientation.Horizontal, 0)
+        workspace.Append(self.EditorBox())
+        workspace.Append(self.Workbench().InspectorRevealer())
+        discard self.RootStack().AddNamed(workspace, "editor")
+        self.RootStack().SetVisibleChildName("welcome")
+        self.SetPalette(sinty.NewCommandPalette())
+        const owner10 = self.Clone()
+        discard self.Palette().OnCloseRequested(fn() void capture($owner10) { discard owner10.HidePalette() })
+        self.RootOverlay().AddOverlay(self.Palette().Root)
+        self.base.SetContent(self.RootOverlay())
+        const palSc = sit.NewShortcutController()
+        palSc.SetScope(sit.ShortcutScope.Managed)
+        palSc.AddShortcut(sit.NewShortcut(values.Must(unported("window:232", "function Sit.ShortcutTrigger.parse_string")), unported("window:233", "new Sit.CallbackAction (Sit.CallbackAction)")))
+        unported("window:234", "cast from Singularity.Apps.EditWindow to Sit.Widget").AddController(palSc)
+        self.SetFileBrowser(NewFileBrowserPane(self))
+        const owner11 = self.Clone()
+        discard self.FileBrowser().OnProjectCloseRequested(fn() void capture($owner11) { discard owner11.CloseFolder() })
+        self.base.SetSidebarWidth(288)
+        self.base.SetSidebar(self.Workbench().Sidebar().base())
+        self.Workbench().RegisterView(NewWorkbenchView("files", i18n.Tr("Files"), WorkbenchRegion.Sidebar, self.FileBrowser().base().AsWidget(), 0))
+        self.SetSearch(NewProjectSearchView(self))
+        const owner12 = self.Clone()
+        discard self.Search().OnOpenLocation(fn(p String, l i32, c i32) void capture($owner12) {
+            discard owner12.OpenFile(platform.FileForPath(p), l, c)
+        })
+        self.Workbench().RegisterView(NewWorkbenchView("search", i18n.Tr("Search"), WorkbenchRegion.Sidebar, self.Search().base().AsWidget(), 10))
+        self.SetTasks(NewTasksView())
+        const owner13 = self.Clone()
+        discard self.Tasks().OnOpenLocation(fn(p String, l i32, c i32) void capture($owner13) {
+            discard owner13.OpenFile(platform.FileForPath(p), l, c)
+        })
+        self.Workbench().RegisterView(NewWorkbenchView("tasks", i18n.Tr("Tasks"), WorkbenchRegion.Panel, self.Tasks().base().AsWidget(), 20))
+        self.base.SetSidebarVisible(self.SidebarVisible())
+        self.SetupToolbar()
+        const owner14 = self.Clone()
+        discard self.TabContainer().OnPageAdded(fn(value1 sit.WidgetRef, value2 u32) void capture($owner14) { discard owner14.OnPageAdded(value1, value2) })
+        const owner15 = self.Clone()
+        discard self.TabContainer().OnPageRemoved(fn(value1 sit.WidgetRef, value2 u32) void capture($owner15) { discard owner15.OnPageRemoved(value1, value2) })
+        const owner16 = self.Clone()
+        discard self.TabContainer().OnSwitchPage(fn(value1 sit.WidgetRef, value2 u32) void capture($owner16) { discard owner16.OnPageSwitched(.Some(value1), value2) })
+    }
+
+    fn SetupToolbar(self) void {
+        const sidebarBtn = self.base.AddBubbleIcon("sidebar-show-symbolic", "Toggle Sidebar (Ctrl+B)", fn() void {
+
+        })
+        sidebarBtn.SetActionName("app.toggle-sidebar")
+        const newBtn = self.base.AddBubbleIcon("document-new-symbolic", "New (Ctrl+N)", fn() void {
+
+        })
+        newBtn.SetActionName("app.new-file")
+        const openBtn = self.base.AddBubbleIcon("document-open-symbolic", "Open (Ctrl+O)", fn() void {
+
+        })
+        openBtn.SetActionName("app.open")
+        const saveBtn = self.base.AddBubbleIcon("document-save-symbolic", "Save (Ctrl+S)", fn() void {
+
+        })
+        saveBtn.SetActionName("app.save")
+        const shareBtn = self.base.AddBubbleIcon("singularity-share-symbolic", i18n.Tr("Share"), fn() void {
+
+        })
+        shareBtn.SetActionName("app.share")
+        self.SetMdBtn(.Some(self.base.AddBubbleIcon("view-dual-symbolic", "Markdown Preview", fn() void {
+
+        })))
+        values.Must(self.MdBtn()).SetActionName("app.toggle-md-preview")
+        values.Must(self.MdBtn()).SetVisible(false)
+        const owner = self.Clone()
+        discard self.TabContainer().Notebook.OnNotify("page", fn() void capture($owner) {
+            owner.SyncMdBtnVisibility()
+        })
+        const owner2 = self.Clone()
+        discard self.TabContainer().Notebook.OnSwitchPage(fn(page sit.WidgetRef, idx u32) void capture($owner2) {
+            const owner2 = owner2.Clone()
+            discard sit.AddIdle(200, fn() bool capture($owner2) {
+                owner2.SyncMdBtnVisibility()
+                owner2.SyncPeople()
+                owner2.EmitActiveDocumentChanged()
+                return false
+            })
+        })
+        self.TabContainer().TabScroll.Unparent()
+        self.TabContainer().TabScroll.SetVisible(false)
+        self.TabContainer().Notebook.SetShowTabs(false)
+        self.SetTabChips(.Some(sinty.NewHandledChipBar()))
+        values.Must(self.TabChips()).Root.AddCssClass("edit-bottom-tabs")
+        values.Must(self.TabChips()).Root.SetHexpand(true)
+        values.Must(self.TabChips()).SetReorderable(true)
+        values.Must(self.TabChips()).SetDetachable(true)
+        values.Must(self.TabChips()).SetEllipsizeLabels(false)
+        self.SetTabToChip(cells.NewMap<EditorTab, String>(fn(value EditorTab) EditorTab { value.Clone() }, fn(left EditorTab, right EditorTab) bool { left.Same(right) }, fn(value EditorTab) u64 { value.Id() }, fn(value String) String { strings.Copy(value) }))
+        self.SetChipToTab(cells.TextMap<EditorTab>(fn(value EditorTab) EditorTab { value.Clone() }))
+        self.SetMarkdownHandlers(cells.NewMap<EditorTab, u64>(fn(value EditorTab) EditorTab { value.Clone() }, fn(left EditorTab, right EditorTab) bool { left.Same(right) }, fn(value EditorTab) u64 { value.Id() }, fn(value u64) u64 { value }))
+        const owner3 = self.Clone()
+        discard values.Must(self.TabChips()).OnActivated(fn(id String) void capture($owner3) {
+            if owner3.SuppressChipSync() return
+            const t = values.ValueOr<EditorTab>(owner3.ChipToTab().Get(id), NoEditorTab())
+            if !t.IsNull() {
+                const idx = owner3.TabContainer().Notebook.PageNum(t.base())
+                if idx >= 0 {
+                    owner3.TabContainer().Notebook.SetCurrentPage(idx)
+                }
+            }
+        })
+        const owner4 = self.Clone()
+        discard values.Must(self.TabChips()).OnClosed(fn(id String) void capture($owner4) {
+            const t = values.ValueOr<EditorTab>(owner4.ChipToTab().Get(id), NoEditorTab())
+            if !t.IsNull() {
+                owner4.RequestCloseTab(t)
+            }
+        })
+        const owner5 = self.Clone()
+        discard values.Must(self.TabChips()).OnDetached(fn(id String) void capture($owner5) {
+            const t = values.ValueOr<EditorTab>(owner5.ChipToTab().Get(id), NoEditorTab())
+            if !t.IsNull() {
+                owner5.App().DetachTab(owner5, t)
+            }
+        })
+        const owner6 = self.Clone()
+        discard values.Must(self.TabChips()).OnReordered(fn(ids cells.List<String>) void capture($owner6) {
+            owner6.SetSuppressChipSync(true)
+            for i in range(0, ids.Size(), 1) {
+                const t = values.ValueOr<EditorTab>(owner6.ChipToTab().Get(ids.At(i)), NoEditorTab())
+                if !t.IsNull() {
+                    owner6.TabContainer().Notebook.ReorderChild(t.base(), i)
+                }
+            }
+            owner6.SetSuppressChipSync(false)
+        })
+        self.EditorBox().Append(values.Must(self.TabChips()).Root)
+    }
+
+    fn AddTab(self, file platform.File) void {
+        if !file.IsNull() {
+            const n = self.TabContainer().Notebook.GetNPages()
+            for i in range(0, n, 1) {
+                const p = EditorTabOf(self.TabContainer().Notebook.GetNthPage(i))
+                if !p.IsNull() && !p.File().IsNull() && p.File().Equal(file) {
+                    self.TabContainer().Notebook.SetCurrentPage(i)
+                    return
+                }
+            }
+        }
+        self.AttachTab(NewEditorTab(file, self.Settings()))
+    }
+
+    fn AttachTab(self, tab EditorTab) void {
+        self.TabContainer().AddTab(tab.base(), tab.Title())
+        const owner = self.Clone()
+        discard tab.OnStateChanged(fn(value1 EditorTab) void capture($owner) { discard owner.OnTabStateChanged(value1) })
+        const owner2 = self.Clone()
+        discard tab.OnCursorChanged(fn(value1 EditorTab) void capture($owner2) { discard owner2.OnTabCursorChanged(value1) })
+        const owner3 = self.Clone()
+        discard tab.OnLspChanged(fn(value1 EditorTab) void capture($owner3) { discard owner3.OnTabLspChanged(value1) })
+        self.OnTabLspChanged(tab)
+        DebugManagerGetDefault().Install(tab)
+        unported("window:363", "signal Sit.TextView.line_mark_activated")
+        self.EmitDocumentAdded(tab)
+        const owner4 = self.Clone()
+        const handler = tab.base().OnNotify("is-markdown", fn() void capture($owner4) {
+            owner4.SyncMdBtnVisibility()
+        })
+        self.MarkdownHandlers().Set(tab, handler)
+        self.TabContainer().Notebook.SetCurrentPage(self.TabContainer().Notebook.PageNum(tab.base()))
+        const tab2 = tab.Clone()
+        const owner5 = self.Clone()
+        discard sit.AddIdle(200, fn() bool capture($tab2, $owner5) {
+            if tab2.base().GetRoot().Same(owner5) {
+                discard tab2.View().GrabFocus()
+            }
+            return false
+        })
+        if !self.Settings().IsNull() && self.Settings().GetBoolean("show-minimap") {
+            tab.SetMinimapVisible(true)
+        }
+        self.SyncMdBtnVisibility()
+    }
+
+    fn DisconnectTab(self, tab EditorTab) void {
+        unported("window:381", "signal disconnect")
+        unported("window:382", "signal disconnect")
+        unported("window:383", "signal disconnect")
+        self.Problems().Untrack(tab)
+        DebugManagerGetDefault().Capture(tab)
+        self.EmitDocumentRemoved(tab)
+        self.UpdateProblemCounts()
+        const handler = values.ValueOr<u64>(self.MarkdownHandlers().Get(tab), 0)
+        if handler != 0 {
+            tab.DisconnectHandler(handler)
+        }
+        discard self.MarkdownHandlers().Unset(tab)
+    }
+
+    fn ReleaseTab(self, tab EditorTab) bool {
+        if self.TabContainer().Notebook.PageNum(tab.base()) < 0 return false
+        self.DisconnectTab(tab)
+        self.TabContainer().RemoveTab(tab.base())
+        if self.TabContainer().Notebook.GetNPages() == 0 {
+            self.RootStack().SetVisibleChildName("welcome")
+            self.base.SetTitle(i18n.Tr("Edit"))
+        }
+        return true
+    }
+
+    fn AdoptTab(self, tab EditorTab) void {
+        self.AttachTab(tab)
+        if !tab.File().IsNull() {
+            self.FileBrowser().NavigateToFileDir(tab.File())
+        }
+    }
+
+    fn GetWorkbench(self) Workbench {
+        return self.Workbench()
+    }
+
+    fn GetToplevel(self) sit.Window {
+        return self.base.Window
+    }
+
+    fn GetActiveDocument(self) EditorTab {
+        return self.GetCurrentTab()
+    }
+
+    fn OpenFolder(self, dir platform.File) void {
+        self.FileBrowser().OpenProject(dir)
+        self.base.SetSidebarVisible(true)
+        self.SetSidebarVisible(true)
+        self.Workbench().ShowView("files")
+        const tab = self.GetCurrentTab()
+        if !tab.IsNull() && !tab.File().IsNull() {
+            self.FileBrowser().Reveal(tab.File())
+        }
+        if !self.Settings().IsNull() {
+            discard self.Settings().SetString("project-folder", dir.GetUri())
+            var recent = cells.TextsOf([dir.GetUri()])
+            for u in self.Settings().GetStrv("recent-folders").Items() {
+                if u != dir.GetUri() && recent.Size() < 10 {
+                    recent.Add(strings.Copy(u))
+                }
+            }
+            discard self.Settings().SetStrv("recent-folders", recent)
+        }
+        self.UpdateTitle()
+    }
+
+    fn CloseFolder(self) void {
+        self.FileBrowser().CloseProject()
+        if !self.Settings().IsNull() {
+            discard self.Settings().SetString("project-folder", "")
+        }
+        self.UpdateTitle()
+    }
+
+    fn OpenFolderDialog(self, start platform.File) void {
+        const dsh = DshGetDefault()
+        const owner = self.Clone()
+        AskFolder(self.base.Window, platform.FileForPath(dsh.HostRoot()) if !dsh.IsNull() else platform.NoFile(), start.Clone() if !start.IsNull() else self.ProjectFolder(), NewFileChosen(fn(file platform.File) void capture($owner) {
+            owner.OpenFolder(file)
+        }))
+    }
+
+    fn GetProjectRoot(self) platform.File {
+        if !self.ProjectFolder().IsNull() return self.ProjectFolder()
+        const tab = self.GetCurrentTab()
+        var dir = tab.File().GetParent() if !tab.IsNull() && !tab.File().IsNull() else self.FileBrowser().CurrentDir()
+        const start = dir.Clone()
+        while !dir.IsNull() {
+            if dir.GetChild(".git").QueryExists() return dir
+            dir = dir.GetParent()
+        }
+        return start
+    }
+
+    fn Documents(self) cells.List<EditorTab> {
+        var out = cells.Handles<EditorTab>()
+        for t in self.CollectTabs().Items() {
+            out.Add(t.Clone())
+        }
+        return out.Copy()
+    }
+
+    fn OpenFile(self, file platform.File, line i32, column i32) EditorTab {
+        self.AddTab(file)
+        self.FileBrowser().NavigateToFileDir(file)
+        const tab = self.GetCurrentTab()
+        if !tab.IsNull() && line >= 0 {
+            const tab2 = tab.Clone()
+            discard sit.AddIdle(200, fn() bool capture($tab2, line, column) {
+                tab2.GotoPosition(line, column)
+                return false
+            })
+        }
+        return tab
+    }
+
+    fn NotifyUser(self, message String) void {
+        self.base.AddToast(sinty.NewToast(message))
+    }
+
+    fn SetOverlayStrip(self, widget Option<sit.WidgetRef>) void {
+        self.DebugStripRevealer().SetChild(values.Must(widget))
+        self.DebugStripRevealer().SetRevealChild(!widget.IsNone())
+    }
+
+    fn OpenFileDialog(self, folder platform.File) void {
+        const dsh = DshGetDefault()
+        const owner = self.Clone()
+        AskFile(self.base.Window, platform.FileForPath(dsh.HostRoot()) if !dsh.IsNull() else platform.NoFile(), folder, NewFileChosen(fn(file platform.File) void capture($owner) {
+            owner.AddTab(file)
+        }))
+    }
+
+    fn GetCurrentTab(self) EditorTab {
+        return EditorTabOf(self.TabContainer().CurrentPage())
+    }
+
+    fn OpenCommandPalette(self) void {
+        self.OpenPalette()
+    }
+
+    fn CycleTab(self, delta i32) void {
+        const n = self.TabContainer().Notebook.GetNPages()
+        if n < 2 return
+        const cur = self.TabContainer().Notebook.GetCurrentPage()
+        self.TabContainer().Notebook.SetCurrentPage(((cur + delta) % n + n) % n)
+    }
+
+    fn ClipboardAction(self, kind i32) void {
+        const tab = self.GetCurrentTab()
+        if tab.IsNull() return
+        const clipboard = tab.View().GetClipboard()
+        if kind == 0 {
+            tab.Buffer().CutClipboard(clipboard, tab.View().GetEditable())
+        } else {
+            if kind == 1 {
+                tab.Buffer().CopyClipboard(clipboard)
+            } else {
+                tab.Buffer().PasteClipboard(clipboard, .None, tab.View().GetEditable())
+            }
+        }
+        discard tab.View().GrabFocus()
+    }
+
+    fn SaveCurrent(self) void {
+        const t = self.GetCurrentTab()
+        if !t.IsNull() {
+            t.Save()
+        }
+    }
+
+    fn SaveCurrentAs(self) void {
+        const t = self.GetCurrentTab()
+        if !t.IsNull() {
+            t.SaveAs()
+        }
+    }
+
+    fn RevertCurrent(self) void {
+        const t = self.GetCurrentTab()
+        if !t.IsNull() {
+            t.Revert()
+        }
+    }
+
+    fn CloseCurrentTab(self) void {
+        const tab = self.GetCurrentTab()
+        if !tab.IsNull() {
+            self.RequestCloseTab(tab)
+        }
+    }
+
+    fn CloseAllTabs(self) void {
+        const tabs = self.CollectTabs()
+        for t in tabs.Items() {
+            self.RequestCloseTab(t)
+        }
+    }
+
+    fn CloseOtherTabs(self) void {
+        const current = self.GetCurrentTab()
+        if current.IsNull() return
+        for t in self.CollectTabs().Items() {
+            if !t.Same(current) {
+                self.RequestCloseTab(t)
+            }
+        }
+    }
+
+    fn CloseTabsToRight(self) void {
+        const cur = self.TabContainer().Notebook.GetCurrentPage()
+        if cur < 0 return
+        const n = self.TabContainer().Notebook.GetNPages()
+        for i in range(n - 1, cur, -1) {
+            const t = EditorTabOf(self.TabContainer().Notebook.GetNthPage(i))
+            if !t.IsNull() {
+                self.RequestCloseTab(t)
+            }
+        }
+    }
+
+    fn CloseTabsToLeft(self) void {
+        const cur = self.TabContainer().Notebook.GetCurrentPage()
+        if cur <= 0 return
+        for i in range(0, cur, 1) {
+            const t = EditorTabOf(self.TabContainer().Notebook.GetNthPage(0))
+            if !t.IsNull() {
+                self.RequestCloseTab(t)
+            }
+        }
+    }
+
+    fn CollectTabs(self) cells.List<EditorTab> {
+        const arr = cells.Handles<EditorTab>()
+        const n = self.TabContainer().Notebook.GetNPages()
+        for i in range(0, n, 1) {
+            const t = EditorTabOf(self.TabContainer().Notebook.GetNthPage(i))
+            if !t.IsNull() {
+                arr.Add(t.Clone())
+            }
+        }
+        return unported("window:566", "call GLib.GenericArray.steal on GLib.GenericArray<Singularity.Apps.EditorTab>")
+    }
+
+    fn RequestCloseTab(self, tab EditorTab) void {
+        if !tab.Modified() {
+            self.DoCloseTab(tab)
+            return
+        }
+        const closeSaveId = values.NewVar<u64>(0, fn(value u64) u64 { value })
+        const closeDiscardId = values.NewVar<u64>(0, fn(value u64) u64 { value })
+        const closeCancelId = values.NewVar<u64>(0, fn(value u64) u64 { value })
+        const closeSaveId2 = closeSaveId.Clone()
+        const closeDiscardId2 = closeDiscardId.Clone()
+        const closeCancelId2 = closeCancelId.Clone()
+        const owner = self.Clone()
+        closeSaveId.Set(tab.OnCloseSave(fn(t EditorTab) void capture($closeSaveId2, $closeDiscardId2, $closeCancelId2, $owner) {
+            t.DisconnectHandler(closeSaveId2.Get())
+            t.DisconnectHandler(closeDiscardId2.Get())
+            t.DisconnectHandler(closeCancelId2.Get())
+            t.Save()
+            owner.DoCloseTab(t)
+        }))
+        const closeSaveId3 = closeSaveId.Clone()
+        const closeDiscardId3 = closeDiscardId.Clone()
+        const closeCancelId3 = closeCancelId.Clone()
+        const owner2 = self.Clone()
+        closeDiscardId.Set(tab.OnCloseDiscard(fn(t EditorTab) void capture($closeSaveId3, $closeDiscardId3, $closeCancelId3, $owner2) {
+            t.DisconnectHandler(closeSaveId3.Get())
+            t.DisconnectHandler(closeDiscardId3.Get())
+            t.DisconnectHandler(closeCancelId3.Get())
+            owner2.DoCloseTab(t)
+        }))
+        const closeSaveId4 = closeSaveId.Clone()
+        const closeDiscardId4 = closeDiscardId.Clone()
+        const closeCancelId4 = closeCancelId.Clone()
+        closeCancelId.Set(tab.OnCloseCancel(fn(t EditorTab) void capture($closeSaveId4, $closeDiscardId4, $closeCancelId4) {
+            t.DisconnectHandler(closeSaveId4.Get())
+            t.DisconnectHandler(closeDiscardId4.Get())
+            t.DisconnectHandler(closeCancelId4.Get())
+        }))
+        tab.ShowCloseConfirmation()
+    }
+
+    fn DoCloseTab(self, tab EditorTab) void {
+        self.DisconnectTab(tab)
+        self.TabContainer().RemoveTab(tab.base())
+        if self.TabContainer().Notebook.GetNPages() == 0 {
+            self.RootStack().SetVisibleChildName("welcome")
+            self.base.SetTitle(i18n.Tr("Edit"))
+        }
+    }
+
+    fn OnTabLspChanged(self, tab EditorTab) void {
+        if !tab.Lsp().IsNull() {
+            self.Problems().Track(tab)
+        }
+        self.Problems().Refresh()
+        self.UpdateProblemCounts()
+    }
+
+    fn UpdateProblemCounts(self) void {
+        var errors = 0
+        var warnings = 0
+        self.Problems().Counts(&errors, &warnings)
+        self.ErrorsLbl().SetLabel(format.I32(errors))
+        self.WarningsLbl().SetLabel(format.I32(warnings))
+        var anyLsp = false
+        for t in self.CollectTabs().Items() {
+            if !t.Lsp().IsNull() {
+                anyLsp = true
+            }
+        }
+        self.ProblemsBtn().SetVisible(anyLsp)
+    }
+
+    fn OnProblemActivated(self, tab EditorTab, line i32, colValue i32) void {
+        const idx = self.TabContainer().Notebook.PageNum(tab.base())
+        if idx >= 0 {
+            self.TabContainer().Notebook.SetCurrentPage(idx)
+        }
+        if tab.Lsp().IsNull() return
+        const it = tab.Lsp().IterFromLsp(line, colValue)
+        sit.TextBufferPlaceCursor(tab.Buffer(), it)
+        discard tab.View().ScrollToIter(it, 0.2, false, 0.0, 0.0)
+        discard tab.View().GrabFocus()
+    }
+
+    fn GotoDefinition(self) void {
+        const tab = self.GetCurrentTab()
+        if tab.IsNull() || tab.Lsp().IsNull() return
+        const handler = values.NewVar<u64>(0, fn(value u64) u64 { value })
+        const tab2 = tab.Clone()
+        const handler2 = handler.Clone()
+        const owner = self.Clone()
+        handler.Set(tab.Lsp().OnDefinitionFound(fn(uri String, line i32, character i32) void capture($tab2, $handler2, $owner) {
+            tab2.Lsp().DisconnectHandler(handler2.Get())
+            discard owner.OpenFile(platform.FileForUri(uri), line, character)
+        }))
+        const tab3 = tab.Clone()
+        const handler3 = handler.Clone()
+        fibers.Start(fn() void capture($tab3, $handler3) {
+            const outcome = tab3.Lsp().GotoDefinition()
+            if !outcome && handler3.Get() != 0 {
+                tab3.Lsp().DisconnectHandler(handler3.Get())
+            }
+        })
+    }
+
+    fn CursorPopover(self, tab EditorTab) sit.Popover {
+        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        it = sit.TextBufferIterAtMark(tab.Buffer(), tab.Buffer().GetInsert())
+        var r = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
+        r = sit.TextViewIterLocation(tab.View(), it)
+        var wx = 0
+        var wy = 0
+        const found = tab.View().BufferToWindowCoords(sit.TextWindowType.Widget, r.X, r.Y)
+        wx = found.WindowX
+        wy = found.WindowY
+        r.X = wx
+        r.Y = wy
+        const pop = sit.NewPopover()
+        pop.AddCssClass("edit-cursor-popover")
+        pop.SetParent(tab.View())
+        pop.SetPointingTo(.Some(r))
+        pop.SetPosition(sit.PositionType.Bottom)
+        pop.SetHasArrow(false)
+        discard pop.OnClosed(fn() void capture(pop) {
+            discard sit.AddIdle(200, fn() bool capture(pop) {
+                pop.Unparent()
+                return false
+            })
+        })
+        return pop
+    }
+
+    fn RenameSymbol(self) void {
+        const tab = self.GetCurrentTab()
+        if tab.IsNull() || tab.Lsp().IsNull() || tab.Lsp().Client().IsNull() return
+        if !tab.Lsp().Client().Supports("renameProvider") {
+            self.NotifyUser(i18n.Tr("Renaming is not available for this file"))
+            return
+        }
+        const pop = self.CursorPopover(tab)
+        const entry = sit.NewEntry()
+        entry.SetText(tab.Lsp().WordAtCursor())
+        entry.SetWidthChars(28)
+        entry.SetActivatesDefault(false)
+        const box = sit.NewBox(sit.Orientation.Vertical, 6)
+        box.SetMarginBottom(6)
+        box.SetMarginTop(box.GetMarginBottom())
+        box.SetMarginEnd(box.GetMarginTop())
+        box.SetMarginStart(box.GetMarginEnd())
+        const title = sit.NewLabel(i18n.Tr("Rename Symbol"))
+        title.SetXalign(0)
+        title.AddCssClass("caption-heading")
+        box.Append(title)
+        box.Append(entry)
+        pop.SetChild(box)
+        const tab2 = tab.Clone()
+        const owner = self.Clone()
+        discard entry.OnActivate(fn() void capture(entry, pop, $tab2, $owner) {
+            const name = cells.Strip(entry.GetText())
+            pop.Popdown()
+            if name == "" return
+            const utf8 = tab2.Lsp().Client().Utf8Positions()
+            const tab2 = tab2.Clone()
+            const name2 = strings.Copy(name)
+            const owner = owner.Clone()
+            fibers.Start(fn() void capture($tab2, $name2, $owner, utf8) {
+                const outcome = tab2.Lsp().Rename(name2)
+                const editValue = outcome.Clone()
+                if editValue.IsNull() {
+                    owner.NotifyUser(i18n.Tr("Nothing to rename here"))
+                    return
+                }
+                LspManagerGetDefault().EmitWorkspaceEdit(editValue, utf8)
+            })
+        })
+        pop.Popup()
+        discard entry.GrabFocus()
+        entry.SelectRegion(0, -1)
+    }
+
+    fn QuickFix(self) void {
+        const tab = self.GetCurrentTab()
+        if tab.IsNull() || tab.Lsp().IsNull() return
+        const tab2 = tab.Clone()
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($tab2, $owner) {
+            const outcome = tab2.Lsp().CodeActions()
+            const actions = outcome.Clone()
+            if actions.IsNull() || actions.GetLength() == 0 {
+                owner.NotifyUser(i18n.Tr("No quick fixes here"))
+                return
+            }
+            const pop = owner.CursorPopover(tab2)
+            const list = sit.NewBox(sit.Orientation.Vertical, 0)
+            list.SetMarginBottom(4)
+            list.SetMarginTop(list.GetMarginBottom())
+            var i u32 = 0
+            while i < actions.GetLength() && i < 12 {
+                const actionValue = actions.GetObjectElement(i)
+                const btn = sit.NewButton()
+                btn.AddCssClass("flat")
+                btn.AddCssClass("edit-quick-fix")
+                const label = sit.NewLabel(actionValue.GetStringMember("title"))
+                label.SetXalign(0)
+                label.SetEllipsize(sit.EllipsizeMode.End)
+                label.SetMaxWidthChars(60)
+                btn.SetChild(label)
+                const tab2 = tab2.Clone()
+                const actionValue2 = actionValue.Clone()
+                discard btn.OnClicked(fn() void capture(pop, $tab2, $actionValue2) {
+                    pop.Popdown()
+                    const tab2 = tab2.Clone()
+                    const actionValue2 = actionValue2.Clone()
+                    fibers.Start(fn() void capture($tab2, $actionValue2) {
+                        tab2.Lsp().RunCodeAction(actionValue2)
+                    })
+                })
+                list.Append(btn)
+                i = values.AddU32(i, 1)
+            }
+            pop.SetChild(list)
+            pop.Popup()
+        })
+    }
+
+    fn SyncPeople(self) void {
+        const tab = self.GetCurrentTab()
+        const d = EditCollabGetDefault().ForTab(tab) if !tab.IsNull() else NoCollabDocument()
+        self.PeopleBtn().SetVisible(!d.IsNull())
+        if !d.IsNull() {
+            self.PeopleCount().SetLabel(format.I32(d.People().Size() + 1))
+        }
+    }
+
+    fn FillPeople(self, pop sit.Popover) void {
+        const tab = self.GetCurrentTab()
+        const d = EditCollabGetDefault().ForTab(tab) if !tab.IsNull() else NoCollabDocument()
+        const box = sit.NewBox(sit.Orientation.Vertical, 4)
+        box.SetMarginBottom(6)
+        box.SetMarginTop(box.GetMarginBottom())
+        box.SetMarginEnd(box.GetMarginTop())
+        box.SetMarginStart(box.GetMarginEnd())
+        unported("window:754", "assignment to Sit.Widget.width_request")
+        if d.IsNull() {
+            pop.SetChild(box)
+            return
+        }
+        for name in d.People().Items() {
+            const row = sit.NewBox(sit.Orientation.Horizontal, 8)
+            const avatar = sit.NewLabel(values.Up(cells.Substring(name, 0, 2)) if cells.Length(name) >= 2 else values.Up(name))
+            avatar.AddCssClass("edit-collab-avatar")
+            const css = sit.NewCssProvider()
+            const palette = cells.TextsOf(["#d97757", "#2a78d6", "#2ea043", "#8957e5", "#d4a72c", "#e5534b", "#0f9d9a"])
+            css.LoadFromString("label { background-color: " + palette.At(values.IntOfU32(unported("window:765", "call through GLib.str_hash") % values.UintOfI32(palette.Size()))) + "; }")
+            avatar.AddStyleProvider(css, unported("window:766", "constant Sit.STYLE_PROVIDER_PRIORITY_USER") + 4)
+            row.Append(avatar)
+            const label = sit.NewLabel(name)
+            label.SetXalign(0)
+            label.SetHexpand(true)
+            row.Append(label)
+            const follow = sit.NewToggleButtonWithLabel(i18n.Tr("Following") if cells.IsText(d.Following(), name) else i18n.Tr("Follow"))
+            follow.SetActive(cells.IsText(d.Following(), name))
+            follow.AddCssClass("flat")
+            const who = strings.Copy(name)
+            const d2 = d.Clone()
+            const who2 = strings.Copy(who)
+            discard follow.OnToggled(fn() void capture($d2, follow, $who2) {
+                d2.SetFollowing(.Some(strings.Copy(who2)) if follow.GetActive() else .None)
+                follow.SetLabel(i18n.Tr("Following") if follow.GetActive() else i18n.Tr("Follow"))
+            })
+            row.Append(follow)
+            box.Append(row)
+        }
+        const actions = sit.NewBox(sit.Orientation.Horizontal, 6)
+        actions.SetHalign(sit.Align.End)
+        const invite = sit.NewButtonWithLabel(i18n.Tr("Invite"))
+        invite.AddCssClass("pill")
+        const d2 = d.Clone()
+        discard invite.OnClicked(fn() void capture(pop, $d2) {
+            pop.Popdown()
+            unported("window:789", "call Singularity.Collab.Session.pick_and_share on Singularity.Collab.Session")
+        })
+        actions.Append(invite)
+        const stop = sit.NewButtonWithLabel(i18n.Tr("Stop Sharing") if unported("window:792", "member Singularity.Collab.Session.hosting of Singularity.Collab.Session") else i18n.Tr("Leave"))
+        stop.AddCssClass("pill")
+        stop.AddCssClass("destructive-action")
+        const tab2 = tab.Clone()
+        discard stop.OnClicked(fn() void capture(pop, $tab2) {
+            pop.Popdown()
+            EditCollabGetDefault().Stop(tab2)
+        })
+        actions.Append(stop)
+        box.Append(actions)
+        pop.SetChild(box)
+    }
+
+    fn EditTogether(self) void {
+        const tab = self.GetCurrentTab()
+        if tab.IsNull() return
+        if !EditCollabAvailable() {
+            self.NotifyUser(i18n.Tr("Turn on Nearby to edit together"))
+            return
+        }
+        EditCollabGetDefault().Share(self, tab, self.PeopleBtn().AsWidget() if self.PeopleBtn().GetVisible() else values.Must(self.ProblemsBtn().GetParent()))
+    }
+
+    fn RunTask(self, taskValue TaskDef) void {
+        for d in self.Documents().Items() {
+            if d.GetModified() {
+                d.Save()
+            }
+        }
+        self.Workbench().ShowView("tasks")
+        self.Tasks().Run(taskValue)
+    }
+
+    fn RunBuildTask(self) void {
+        const root = self.GetProjectRoot()
+        if root.IsNull() || root.GetPath().IsNone() return
+        for t in TaskDetectorDetect(cells.OrEmpty(root.GetPath())).Items() {
+            if t.Build() {
+                self.RunTask(t)
+                return
+            }
+        }
+        self.NotifyUser(i18n.Tr("No build task found for this project"))
+    }
+
+    fn SearchProject(self) void {
+        var seed Option<String> = .None
+        const tab = self.GetCurrentTab()
+        if !tab.IsNull() {
+            var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+            var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+            const selection = sinty.TextSelection(tab.Buffer())
+            s = selection.Start
+            e = selection.End
+            if selection.Any && sit.TextIterLine(s) == sit.TextIterLine(e) {
+                seed = .Some(sit.TextBufferRangeText(tab.Buffer(), s, e, false))
+            }
+        }
+        if !self.SidebarVisible() {
+            self.ToggleSidebar()
+        }
+        self.Workbench().ShowView("search")
+        self.Search().FocusQuery(seed)
+    }
+
+    fn FormatDocument(self) void {
+        const tab = self.GetCurrentTab()
+        if !tab.IsNull() && !tab.Lsp().IsNull() {
+            const tab2 = tab.Clone()
+            fibers.Start(fn() void capture($tab2) {
+                tab2.Lsp().Format()
+            })
+        }
+    }
+
+    fn ShowFind(self, replaceValue bool) void {
+        const ct = self.GetCurrentTab()
+        if !ct.IsNull() {
+            ct.FindBar().ShowFind(replaceValue)
+        }
+    }
+
+    fn ShowGotoLine(self) void {
+        const tab = self.GetCurrentTab()
+        if tab.IsNull() return
+        const pop = sit.NewPopover()
+        const box = sit.NewBox(sit.Orientation.Horizontal, 8)
+        box.SetMarginStart(12)
+        box.SetMarginEnd(12)
+        box.SetMarginTop(8)
+        box.SetMarginBottom(8)
+        box.Append(sit.NewLabel(i18n.Tr("Go to line:")))
+        const spin = sit.NewSpinButtonWithRange(1.0, f64.From(tab.Buffer().GetLineCount()), 1.0)
+        spin.SetWidthChars(6)
+        box.Append(spin)
+        const goBtn = sit.NewButtonWithLabel(i18n.Tr("Go"))
+        goBtn.AddCssClass("suggested-action")
+        box.Append(goBtn)
+        pop.SetChild(box)
+        pop.SetParent(self.base.ToolBar())
+        const tab2 = tab.Clone()
+        discard goBtn.OnClicked(fn() void capture($tab2, spin, pop) {
+            tab2.GotoLine(values.IntOfF64(spin.GetValue()))
+            pop.Popdown()
+        })
+        const tab3 = tab.Clone()
+        discard spin.OnActivate(fn() void capture($tab3, spin, pop) {
+            tab3.GotoLine(values.IntOfF64(spin.GetValue()))
+            pop.Popdown()
+        })
+        pop.Popup()
+    }
+
+    fn ZoomChange(self, delta i32) void {
+        self.SetFontSizeDelta(self.FontSizeDelta() + delta)
+        const n = self.TabContainer().Notebook.GetNPages()
+        for i in range(0, n, 1) {
+            const t = EditorTabOf(self.TabContainer().Notebook.GetNthPage(i))
+            if !t.IsNull() {
+                t.ApplyFontSizeDelta(self.FontSizeDelta())
+            }
+        }
+    }
+
+    fn ZoomReset(self) void {
+        self.SetFontSizeDelta(0)
+        const n = self.TabContainer().Notebook.GetNPages()
+        for i in range(0, n, 1) {
+            const t = EditorTabOf(self.TabContainer().Notebook.GetNthPage(i))
+            if !t.IsNull() {
+                t.ResetFontSize()
+            }
+        }
+    }
+
+    fn ToggleSidebar(self) void {
+        self.SetSidebarVisible(!self.SidebarVisible())
+        self.base.SetSidebarVisible(self.SidebarVisible())
+        if self.SessionOwner() && !self.Settings().IsNull() {
+            discard self.Settings().SetBoolean("sidebar-visible", self.SidebarVisible())
+        }
+    }
+
+    fn ToggleMinimap(self) void {
+        self.SetMinimapVisible(!self.MinimapVisible())
+        const n = self.TabContainer().Notebook.GetNPages()
+        for i in range(0, n, 1) {
+            const t = EditorTabOf(self.TabContainer().Notebook.GetNthPage(i))
+            if !t.IsNull() {
+                t.SetMinimapVisible(self.MinimapVisible())
+            }
+        }
+    }
+
+    fn ToggleMdPreview(self) void {
+        const tab = self.GetCurrentTab()
+        if !tab.IsNull() {
+            tab.ToggleMdPreview()
+        }
+    }
+
+    fn ShowPreferences(self) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            const shell = unported("window:939", "function GLib.Bus.get_proxy_sync")
+            unported("window:941", "call Singularity.Shell.ShellService.open_app_settings on Singularity.Shell.ShellService?")
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("Failed to open settings: " + e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn RefreshAllSchemes(self) void {
+        const n = self.TabContainer().Notebook.GetNPages()
+        for i in range(0, n, 1) {
+            const t = EditorTabOf(self.TabContainer().Notebook.GetNthPage(i))
+            if !t.IsNull() {
+                t.RefreshScheme()
+            }
+        }
+    }
+
+    fn OnCloseRequest(self) bool {
+        const n = self.TabContainer().PageCount()
+        var hasModified = false
+        var hasUnsavedNew = false
+        for i in range(0, n, 1) {
+            const t = EditorTabOf(self.TabContainer().Notebook.GetNthPage(i))
+            if !t.IsNull() && t.Modified() {
+                hasModified = true
+                if t.File().IsNull() {
+                    hasUnsavedNew = true
+                }
+            }
+        }
+        if !hasModified {
+            self.SaveSession()
+            return false
+        }
+        const dlg = sinty.NewConfirmDialog(unported("window:973", "cast from Singularity.Apps.EditApp to Sit.Application"), "Save Changes?", "dialog-warning-symbolic", "Some documents have never been saved. Save them first, or discard all changes." if hasUnsavedNew else "You have unsaved changes in one or more tabs.", "Discard All", sinty.ConfirmActionStyle.Destructive)
+        if !hasUnsavedNew {
+            dlg.SetSecondary("Save All", sinty.ConfirmActionStyle.Suggested)
+        }
+        dlg.Dialog.Window.SetTransientFor(self.Clone())
+        var shown = 0
+        var i = 0
+        while i < n && shown < 8 {
+            const t = EditorTabOf(self.TabContainer().Notebook.GetNthPage(i))
+            if !t.IsNull() && t.Modified() {
+                const row = sit.NewBox(sit.Orientation.Horizontal, 8)
+                row.SetMarginStart(4)
+                row.SetMarginEnd(4)
+                const dot = sit.NewLabel("•")
+                dot.AddCssClass("dim-label")
+                row.Append(dot)
+                const lbl = sit.NewLabel(cells.OrEmpty(t.File().GetBasename() if !t.File().IsNull() else .Some(i18n.Tr("Untitled"))))
+                lbl.SetHalign(sit.Align.Start)
+                lbl.SetHexpand(true)
+                row.Append(lbl)
+                if t.File().IsNull() {
+                    const badge = sit.NewLabel("(unsaved)")
+                    badge.AddCssClass("dim-label")
+                    badge.AddCssClass("caption")
+                    row.Append(badge)
+                }
+                dlg.CustomArea().Append(row)
+                shown += 1
+            }
+            i += 1
+        }
+        if n > 8 {
+            const more = sit.NewLabel(i18n.Fill1(i18n.Tr("(%d more...)"), format.I32(n - 8)))
+            more.AddCssClass("dim-label")
+            dlg.CustomArea().Append(more)
+        }
+        const owner = self.Clone()
+        discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture(n, $owner) {
+            if r.Same(sinty.ConfirmResponse.Cancel) return
+            if r.Same(sinty.ConfirmResponse.Secondary) {
+                for i2 in range(0, n, 1) {
+                    const t = EditorTabOf(owner.TabContainer().Notebook.GetNthPage(i2))
+                    if !t.IsNull() && t.Modified() {
+                        t.Save()
+                    }
+                }
+            }
+            owner.SaveSession()
+            for i2 in range(n - 1, 0 - 1, -1) {
+                const t = EditorTabOf(owner.TabContainer().Notebook.GetNthPage(i2))
+                if !t.IsNull() {
+                    owner.DoCloseTab(t)
+                }
+            }
+            owner.base.Window.Close()
+        })
+        dlg.Present()
+        return true
+    }
+
+    fn OnTabStateChanged(self, tab EditorTab) void {
+        self.TabContainer().SetTabTitle(tab.base(), tab.Title())
+        if !self.TabChips().IsNone() && !self.TabToChip().IsNull() {
+            const id = self.TabToChip().Get(tab)
+            if !id.IsNone() {
+                values.Must(self.TabChips()).SetLabel(cells.OrEmpty(id), tab.Title())
+            }
+        }
+        if self.TabContainer().CurrentPage().Same(tab) {
+            self.UpdateTitle()
+        }
+        self.App().SyncDocumentActions()
+    }
+
+    fn OnTabCursorChanged(self, tab EditorTab) void {
+        if self.TabContainer().CurrentPage().Same(tab) {
+            self.Statusbar().UpdateForTab(tab)
+        }
+    }
+
+    fn OnPageAdded(self, page sit.WidgetRef, n u32) void {
+        self.RootStack().SetVisibleChildName("editor")
+        const tab = EditorTabOf(.Some(page))
+        if !tab.IsNull() && !self.TabChips().IsNone() && !self.TabToChip().IsNull() {
+            self.SetChipCounter(values.AddU32(self.ChipCounter(), 1))
+            const id = "chip-" + format.U32(self.ChipCounter())
+            self.TabToChip().Set(tab, strings.Copy(id))
+            self.ChipToTab().Set(id, tab.Clone())
+            values.Must(self.TabChips()).Add(id, tab.Title())
+        }
+        const owner = self.Clone()
+        discard sit.AddIdle(200, fn() bool capture($owner) {
+            owner.App().SyncDocumentActions()
+            return false
+        })
+    }
+
+    fn OnPageRemoved(self, page sit.WidgetRef, n u32) void {
+        const tab = EditorTabOf(.Some(page))
+        if !tab.IsNull() && !self.TabChips().IsNone() && !self.TabToChip().IsNull() {
+            const id = self.TabToChip().Get(tab)
+            if !id.IsNone() {
+                values.Must(self.TabChips()).Remove(cells.OrEmpty(id))
+                discard self.ChipToTab().Unset(cells.OrEmpty(id))
+                discard self.TabToChip().Unset(tab)
+            }
+        }
+        self.UpdateTitle()
+        const owner = self.Clone()
+        discard sit.AddIdle(200, fn() bool capture($owner) {
+            owner.App().SyncDocumentActions()
+            return false
+        })
+    }
+
+    fn OnPageSwitched(self, page Option<sit.WidgetRef>, n u32) void {
+        self.UpdateTitle()
+        const owner = self.Clone()
+        discard sit.AddIdle(200, fn() bool capture($owner) {
+            owner.App().SyncDocumentActions()
+            return false
+        })
+        const tab = EditorTabOf(page)
+        self.Statusbar().UpdateForTab(tab)
+        if !tab.IsNull() && !tab.File().IsNull() {
+            self.FileBrowser().NavigateToFileDir(tab.File())
+        }
+        self.AttachOutlineObserver(tab)
+        if !tab.IsNull() && !self.TabChips().IsNone() && !self.TabToChip().IsNull() {
+            const id = self.TabToChip().Get(tab)
+            if !id.IsNone() {
+                self.SetSuppressChipSync(true)
+                values.Must(self.TabChips()).SetActive(cells.OrEmpty(id))
+                self.SetSuppressChipSync(false)
+            }
+        }
+    }
+
+    fn AttachOutlineObserver(self, tab EditorTab) void {
+        if !self.OutlineObservedTab().IsNull() && self.OutlineTabHandler() != 0 {
+            self.OutlineObservedTab().DisconnectHandler(self.OutlineTabHandler())
+            self.SetOutlineTabHandler(0)
+        }
+        self.SetOutlineObservedTab(tab.Clone())
+        if !tab.IsNull() {
+            const owner = self.Clone()
+            self.SetOutlineTabHandler(tab.OnOutlineChanged(fn(value1 EditorTab) void capture($owner) { discard owner.OnTabOutlineChanged(value1) }))
+            self.OnTabOutlineChanged(tab)
+        } else {
+            self.Statusbar().SetOutlineAvailable(false)
+            self.OutlinePanel().SetEntries(cells.Handles<OutlineEntry>())
+            self.OutlinePanel().SetTitleSuffix(.None)
+            if self.OutlineRevealer().GetRevealChild() {
+                self.SetOutlineRevealed(false)
+            }
+        }
+    }
+
+    fn OnTabOutlineChanged(self, tab EditorTab) void {
+        if !tab.Same(self.OutlineObservedTab()) return
+        const entries = tab.GetOutlineEntries()
+        self.Statusbar().SetOutlineAvailable(tab.HasOutline())
+        self.App().SyncDocumentActions()
+        self.OutlinePanel().SetEntries(entries)
+        self.OutlinePanel().SetTitleSuffix(tab.File().GetBasename() if !tab.File().IsNull() else .None)
+    }
+
+    fn OnOutlineToggled(self) void {
+        self.SetOutlineRevealed(self.Statusbar().OutlineBtn().GetActive())
+    }
+
+    fn SetOutlineRevealed(self, revealed bool) void {
+        self.OutlineRevealer().SetRevealChild(revealed)
+        self.App().SyncDocumentActions()
+        if self.Statusbar().OutlineBtn().GetActive() != revealed {
+            self.Statusbar().OutlineBtn().SetActive(revealed)
+        }
+    }
+
+    fn OnOutlineEntryActivated(self, entry OutlineEntry) void {
+        const tab = self.GetCurrentTab()
+        if !tab.IsNull() {
+            tab.JumpToOutlineEntry(entry)
+        }
+    }
+
+    fn ToggleOutlinePanel(self) void {
+        self.SetOutlineRevealed(!self.OutlineRevealer().GetRevealChild())
+    }
+
+    fn OpenPalette(self) void {
+        AskPalette(self.Palette(), self.BuildPaletteItems())
+        self.Palette().Open()
+    }
+
+    fn HidePalette(self) void {
+        self.Palette().Close()
+        const ct = self.GetCurrentTab()
+        if !ct.IsNull() {
+            discard ct.View().GrabFocus()
+        }
+    }
+
+    fn BuildPaletteItems(self) cells.List<PaletteCommand> {
+        const items = cells.Handles<PaletteCommand>()
+        const owner = self.Clone()
+        items.Add(NewPaletteCommand("document-new-symbolic", "New File", .Some("Create a blank document"), .Some("Ctrl+N"), .Some("Command"), NewPaletteAction(fn() void capture($owner) {
+            owner.AddTab(platform.NoFile())
+        })))
+        const owner2 = self.Clone()
+        items.Add(NewPaletteCommand("document-open-symbolic", "Open File…", .Some("Choose a file from disk"), .Some("Ctrl+O"), .Some("Command"), NewPaletteAction(fn() void capture($owner2) {
+            owner2.OpenFileDialog(platform.NoFile())
+        })))
+        const owner3 = self.Clone()
+        items.Add(NewPaletteCommand("folder-open-symbolic", i18n.Tr("Open Folder…"), .Some(i18n.Tr("Open a project folder in the sidebar")), .Some("Ctrl+Shift+O"), .Some("Command"), NewPaletteAction(fn() void capture($owner3) {
+            owner3.OpenFolderDialog(platform.NoFile())
+        })))
+        if !self.ProjectFolder().IsNull() {
+            const owner4 = self.Clone()
+            items.Add(NewPaletteCommand("window-close-symbolic", i18n.Tr("Close Folder"), self.ProjectFolder().GetBasename(), .None, .Some("Command"), NewPaletteAction(fn() void capture($owner4) {
+                owner4.CloseFolder()
+            })))
+        }
+        if !self.Settings().IsNull() {
+            for uri in self.Settings().GetStrv("recent-folders").Items() {
+                const dir = platform.FileForUri(uri)
+                if !self.ProjectFolder().IsNull() && dir.Equal(self.ProjectFolder()) continue
+                if !unported("window:1186", "call GLib.File.query_file_type on GLib.File").Same(unported("window:1186", "enum value GLib.FileType.DIRECTORY")) continue
+                const owner4 = self.Clone()
+                const dir2 = dir.Clone()
+                items.Add(NewPaletteCommand("folder-symbolic", cells.OrEmpty(dir.GetBasename()), dir.GetPath(), .None, .Some(i18n.Tr("Recent Folder")), NewPaletteAction(fn() void capture($owner4, $dir2) {
+                    owner4.OpenFolder(dir2)
+                })))
+            }
+        }
+        const owner4 = self.Clone()
+        items.Add(NewPaletteCommand("document-save-symbolic", "Save", .None, .Some("Ctrl+S"), .Some("Command"), NewPaletteAction(fn() void capture($owner4) {
+            owner4.SaveCurrent()
+        })))
+        const owner5 = self.Clone()
+        items.Add(NewPaletteCommand("document-save-as-symbolic", "Save As…", .None, .Some("Ctrl+Shift+S"), .Some("Command"), NewPaletteAction(fn() void capture($owner5) {
+            owner5.SaveCurrentAs()
+        })))
+        const owner6 = self.Clone()
+        items.Add(NewPaletteCommand("edit-undo-symbolic", "Revert", .Some("Reload from disk"), .None, .Some("Command"), NewPaletteAction(fn() void capture($owner6) {
+            owner6.RevertCurrent()
+        })))
+        const owner7 = self.Clone()
+        items.Add(NewPaletteCommand("window-close-symbolic", "Close Tab", .None, .Some("Ctrl+W"), .Some("Command"), NewPaletteAction(fn() void capture($owner7) {
+            owner7.CloseCurrentTab()
+        })))
+        const owner8 = self.Clone()
+        items.Add(NewPaletteCommand("window-close-symbolic", "Close All Tabs", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner8) {
+            owner8.CloseAllTabs()
+        })))
+        const owner9 = self.Clone()
+        items.Add(NewPaletteCommand("window-close-symbolic", "Close Other Tabs", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner9) {
+            owner9.CloseOtherTabs()
+        })))
+        const owner10 = self.Clone()
+        items.Add(NewPaletteCommand("go-next-symbolic", "Close Tabs to the Right", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner10) {
+            owner10.CloseTabsToRight()
+        })))
+        const owner11 = self.Clone()
+        items.Add(NewPaletteCommand("go-previous-symbolic", "Close Tabs to the Left", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner11) {
+            owner11.CloseTabsToLeft()
+        })))
+        const owner12 = self.Clone()
+        items.Add(NewPaletteCommand("view-list-symbolic", "Toggle Outline Panel", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner12) {
+            owner12.ToggleOutlinePanel()
+        })))
+        const owner13 = self.Clone()
+        items.Add(NewPaletteCommand("view-sidebar-symbolic", "Toggle Sidebar", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner13) {
+            owner13.ToggleSidebar()
+        })))
+        const owner14 = self.Clone()
+        items.Add(NewPaletteCommand("view-grid-symbolic", "Toggle Minimap", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner14) {
+            owner14.ToggleMinimap()
+        })))
+        const owner15 = self.Clone()
+        items.Add(NewPaletteCommand("view-fullscreen-symbolic", "Toggle Fullscreen", .None, .Some("F11"), .Some("Command"), NewPaletteAction(fn() void capture($owner15) {
+            owner15.base.ToggleFullscreen()
+        })))
+        const owner16 = self.Clone()
+        items.Add(NewPaletteCommand("edit-find-symbolic", "Find", .None, .Some("Ctrl+F"), .Some("Command"), NewPaletteAction(fn() void capture($owner16) {
+            owner16.ShowFind(false)
+        })))
+        const owner17 = self.Clone()
+        items.Add(NewPaletteCommand("edit-find-replace-symbolic", "Find and Replace", .None, .Some("Ctrl+H"), .Some("Command"), NewPaletteAction(fn() void capture($owner17) {
+            owner17.ShowFind(true)
+        })))
+        const owner18 = self.Clone()
+        items.Add(NewPaletteCommand("go-jump-symbolic", "Go to Line…", .None, .Some("Ctrl+G"), .Some("Command"), NewPaletteAction(fn() void capture($owner18) {
+            owner18.ShowGotoLine()
+        })))
+        const owner19 = self.Clone()
+        items.Add(NewPaletteCommand("preferences-system-symbolic", "Preferences", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner19) {
+            owner19.ShowPreferences()
+        })))
+        for item in self.Workbench().GetCommands().Items() {
+            items.Add(item.Clone())
+        }
+        const taskRoot = self.GetProjectRoot()
+        if !taskRoot.IsNull() && !taskRoot.GetPath().IsNone() {
+            for taskValue in TaskDetectorDetect(cells.OrEmpty(taskRoot.GetPath())).Items() {
+                const t = taskValue.Clone()
+                const owner20 = self.Clone()
+                const t2 = t.Clone()
+                items.Add(NewPaletteCommand("system-run-symbolic", i18n.Fill1(i18n.Tr("Run Task: %s"), t.Label()), .None, .Some("Ctrl+Shift+B") if t.Build() else .None, .Some(i18n.Tr("Tasks")), NewPaletteAction(fn() void capture($owner20, $t2) {
+                    owner20.RunTask(t2)
+                })))
+            }
+        }
+        if !self.GetCurrentTab().IsNull() && EditCollabAvailable() {
+            const owner20 = self.Clone()
+            items.Add(NewPaletteCommand("system-users-symbolic", i18n.Tr("Edit Together"), .None, .None, .Some(i18n.Tr("Share")), NewPaletteAction(fn() void capture($owner20) {
+                owner20.EditTogether()
+            })))
+        }
+        const owner20 = self.Clone()
+        items.Add(NewPaletteCommand("system-search-symbolic", i18n.Tr("Search in Project"), .None, .Some("Ctrl+Shift+F"), .Some(i18n.Tr("Search")), NewPaletteAction(fn() void capture($owner20) {
+            owner20.SearchProject()
+        })))
+        if !self.GetCurrentTab().IsNull() {
+            const owner21 = self.Clone()
+            items.Add(NewPaletteCommand("edit-debug-symbolic", i18n.Tr("Continue") if self.Debug().Active() else i18n.Tr("Start Debugging"), .None, .Some("F5"), .Some(i18n.Tr("Debug")), NewPaletteAction(fn() void capture($owner21) {
+                owner21.Debug().StartOrContinue()
+            })))
+            const owner22 = self.Clone()
+            items.Add(NewPaletteCommand("edit-breakpoint", i18n.Tr("Toggle Breakpoint"), .None, .Some("F9"), .Some(i18n.Tr("Debug")), NewPaletteAction(fn() void capture($owner22) {
+                owner22.Debug().ToggleBreakpoint()
+            })))
+            if self.Debug().Active() {
+                const owner23 = self.Clone()
+                items.Add(NewPaletteCommand("media-playback-stop-symbolic", i18n.Tr("Stop Debugging"), .None, .Some("Shift+F5"), .Some(i18n.Tr("Debug")), NewPaletteAction(fn() void capture($owner23) {
+                    owner23.Debug().Stop()
+                })))
+            }
+        }
+        const lspTab = self.GetCurrentTab()
+        if !lspTab.IsNull() && !lspTab.Lsp().IsNull() && !lspTab.Lsp().Client().IsNull() {
+            const owner21 = self.Clone()
+            items.Add(NewPaletteCommand("go-jump-symbolic", i18n.Tr("Go to Definition"), .None, .Some("F12"), .Some(i18n.Tr("Language")), NewPaletteAction(fn() void capture($owner21) {
+                owner21.GotoDefinition()
+            })))
+            const owner22 = self.Clone()
+            items.Add(NewPaletteCommand("format-justify-left-symbolic", i18n.Tr("Format Document"), .Some(lspTab.Lsp().Client().Language()), .Some("Shift+Alt+F"), .Some(i18n.Tr("Language")), NewPaletteAction(fn() void capture($owner22) {
+                owner22.FormatDocument()
+            })))
+            const owner23 = self.Clone()
+            items.Add(NewPaletteCommand("edit-symbolic", i18n.Tr("Rename Symbol"), .None, .Some("F2"), .Some(i18n.Tr("Language")), NewPaletteAction(fn() void capture($owner23) {
+                owner23.RenameSymbol()
+            })))
+            const owner24 = self.Clone()
+            items.Add(NewPaletteCommand("dialog-information-symbolic", i18n.Tr("Quick Fix"), .None, .Some("Ctrl+."), .Some(i18n.Tr("Language")), NewPaletteAction(fn() void capture($owner24) {
+                owner24.QuickFix()
+            })))
+            const owner25 = self.Clone()
+            items.Add(NewPaletteCommand("dialog-error-symbolic", i18n.Tr("Show Problems"), .None, .None, .Some(i18n.Tr("Language")), NewPaletteAction(fn() void capture($owner25) {
+                owner25.Workbench().ShowView("problems")
+            })))
+        }
+        const cur = self.GetCurrentTab()
+        if !cur.IsNull() && cur.IsMarkdown() {
+            const owner21 = self.Clone()
+            items.Add(NewPaletteCommand("text-x-generic-symbolic", "Toggle Markdown Preview", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner21) {
+                owner21.ToggleMdPreview()
+            })))
+        }
+        if !cur.IsNull() && cur.HasOutline() {
+            const cur2 = cur.Clone()
+            items.Add(NewPaletteCommand("view-list-symbolic", "Fold at Cursor", .None, .Some("Ctrl+-"), .Some("Command"), NewPaletteAction(fn() void capture($cur2) {
+                cur2.FoldAtCursorPublic()
+            })))
+            const cur3 = cur.Clone()
+            items.Add(NewPaletteCommand("view-list-symbolic", "Unfold All", .None, .Some("Ctrl+="), .Some("Command"), NewPaletteAction(fn() void capture($cur3) {
+                cur3.UnfoldAllPublic()
+            })))
+        }
+        const n = self.TabContainer().Notebook.GetNPages()
+        for i in range(0, n, 1) {
+            const p = EditorTabOf(self.TabContainer().Notebook.GetNthPage(i))
+            if p.IsNull() continue
+            const title = values.Replaced(p.Title(), "• ", "")
+            const subtitle = p.File().GetPath() if !p.File().IsNull() else .None
+            const idx = i
+            const owner21 = self.Clone()
+            items.Add(NewPaletteCommand("text-x-generic-symbolic", title, subtitle, .None, .Some("Tab"), NewPaletteAction(fn() void capture($owner21, idx) {
+                owner21.TabContainer().Notebook.SetCurrentPage(idx)
+            })))
+        }
+        return unported("window:1320", "call GLib.GenericArray.steal on GLib.GenericArray<Singularity.Edit.PaletteCommand>")
+    }
+
+    fn UpdateTitle(self) void {
+        const tab = self.GetCurrentTab()
+        const app = cells.Or(self.ProjectFolder().GetBasename(), i18n.Tr("Edit")) if !self.ProjectFolder().IsNull() else i18n.Tr("Edit")
+        self.base.SetTitle(tab.Title() + " - " + app if !tab.IsNull() else strings.Copy(app))
+    }
+
+    fn RestoreSession(self) void {
+        if self.Settings().IsNull() return
+        const uris = self.Settings().GetStrv("session-files")
+        const active = self.Settings().GetInt("session-active")
+        const sidebarPath = self.Settings().GetString("sidebar-path")
+        const sidebarVis = self.Settings().GetBoolean("sidebar-visible")
+        self.base.SetSidebarVisible(sidebarVis)
+        self.SetSidebarVisible(sidebarVis)
+        if sidebarPath != "" && !false {
+            const f = platform.FileForUri(sidebarPath)
+            if f.QueryExists() {
+                self.FileBrowser().NavigateTo(f)
+            }
+        }
+        const project = self.Settings().GetString("project-folder")
+        if project != "" {
+            const p = platform.FileForUri(project)
+            if unported("window:1349", "call GLib.File.query_file_type on GLib.File").Same(unported("window:1349", "enum value GLib.FileType.DIRECTORY")) {
+                self.FileBrowser().OpenProject(p)
+                self.UpdateTitle()
+            }
+        }
+        if uris.Size() == 0 return
+        for i in range(0, uris.Size(), 1) {
+            const f = platform.FileForUri(uris.At(i))
+            if f.QueryExists() {
+                self.AddTab(f)
+            }
+        }
+        if active >= 0 && active < self.TabContainer().Notebook.GetNPages() {
+            self.TabContainer().Notebook.SetCurrentPage(active)
+        }
+    }
+
+    fn SaveMigration(self) appcore.Variant {
+        const tabs = appcore.NewVariantBuilder("as")
+        const n = self.TabContainer().Notebook.GetNPages()
+        for i in range(0, n, 1) {
+            const t = EditorTabOf(self.TabContainer().Notebook.GetNthPage(i))
+            if t.IsNull() continue
+            tabs.AddValue(appcore.VariantString(sinty.MigrationPortablePath(t.File()) if !t.File().IsNull() else ""))
+        }
+        const project = self.FileBrowser().ProjectRoot()
+        const dir = self.FileBrowser().CurrentDir()
+        const items = cells.NewList<appcore.Variant>(fn(value appcore.Variant) appcore.Variant { value.Clone() }, fn(left appcore.Variant, right appcore.Variant) bool { false })
+        items.Add(appcore.VariantString(sinty.MigrationPortablePath(project) if !project.IsNull() else ""))
+        items.Add(appcore.VariantString(sinty.MigrationPortablePath(dir) if !dir.IsNull() else ""))
+        items.Add(appcore.VariantBoolean(self.SidebarVisible()))
+        items.Add(tabs.End())
+        items.Add(appcore.VariantInt32(self.TabContainer().Notebook.GetCurrentPage()))
+        return appcore.VariantTuple(items)
+    }
+
+    fn MigrationFiles(self) cells.List<String> {
+        var files = cells.Texts()
+        const n = self.TabContainer().Notebook.GetNPages()
+        for i in range(0, n, 1) {
+            const t = EditorTabOf(self.TabContainer().Notebook.GetNthPage(i))
+            if !t.IsNull() && !t.File().IsNull() {
+                files.Add(sinty.MigrationPortablePath(t.File()))
+            }
+        }
+        return files.Copy()
+    }
+
+    fn RestoreMigration(self, data appcore.Variant) void {
+        const project = data.GetChildValue(0).GetString()
+        const dir = data.GetChildValue(1).GetString()
+        const sidebar = data.GetChildValue(2).GetBoolean()
+        const tabs = data.GetChildValue(3)
+        const active = data.GetChildValue(4).GetInt32()
+        if project != "" {
+            const p = unported("window:1404", "function Singularity.Migration.local_file")
+            if unported("window:1405", "call GLib.File.query_file_type on GLib.File").Same(unported("window:1405", "enum value GLib.FileType.DIRECTORY")) {
+                self.OpenFolder(p)
+            }
+        }
+        if dir != "" {
+            const d = unported("window:1408", "function Singularity.Migration.local_file")
+            if unported("window:1409", "call GLib.File.query_file_type on GLib.File").Same(unported("window:1409", "enum value GLib.FileType.DIRECTORY")) {
+                self.FileBrowser().NavigateTo(d)
+            }
+        }
+        self.SetSidebarVisible(sidebar)
+        self.base.SetSidebarVisible(sidebar)
+        var i u64 = 0
+        while i < values.UlongOfI32(tabs.NChildren()) {
+            const path = tabs.GetChildValue(values.IntOfU64(i)).GetString()
+            self.AttachTab(NewEditorTab(unported("window:1415", "function Singularity.Migration.local_file") if path != "" else platform.NoFile(), self.Settings()))
+            i = values.AddU64(i, 1)
+        }
+        const n = self.TabContainer().Notebook.GetNPages()
+        for i2 in range(0, n, 1) {
+            const t = EditorTabOf(self.TabContainer().Notebook.GetNthPage(i2))
+            while !t.IsNull() && t.Loading() {
+                const waiting = fibers.Current()
+                const resume = NewSourceFunc(fn() bool capture($waiting) {
+                    waiting.Resume()
+                    false
+                })
+                const resume2 = resume.Clone()
+                const id = t.OnLoaded(fn() void capture($resume2) {
+                    discard resume2.Call()
+                })
+                fibers.Pause()
+                t.DisconnectHandler(id)
+            }
+        }
+        if active >= 0 && active < n {
+            self.TabContainer().Notebook.SetCurrentPage(active)
+        }
+    }
+
+    fn SaveSession(self) void {
+        if !self.SessionOwner() || self.Settings().IsNull() return
+        var uris = cells.Texts()
+        const n = self.TabContainer().Notebook.GetNPages()
+        var active = self.TabContainer().Notebook.GetCurrentPage()
+        for i in range(0, n, 1) {
+            const t = EditorTabOf(self.TabContainer().Notebook.GetNthPage(i))
+            if !t.IsNull() && !t.File().IsNull() {
+                uris.Add(t.File().GetUri())
+            } else {
+                if active >= i {
+                    active -= 1
+                }
+            }
+        }
+        discard self.Settings().SetStrv("session-files", uris)
+        discard self.Settings().SetInt("session-active", active)
+        const curDir = self.FileBrowser().CurrentDir()
+        if !curDir.IsNull() {
+            discard self.Settings().SetString("sidebar-path", curDir.GetUri())
+        }
+        discard self.Settings().SetBoolean("sidebar-visible", self.SidebarVisible())
+    }
+}
+
+fn NoEditWindow() EditWindow { EditWindow { base = sinty.AppWindow { Window = "" } cell = cells.NullCell<editWindowData>() } }
+
+fn editWindowFields() editWindowData {
+
+    editWindowData {
+        problems = NoProblemsView()
+        tasks = NoTasksView()
+        peopleBtn = .None
+        peopleCount = .None
+        search = NoProjectSearchView()
+        problemsBtn = .None
+        errorsLbl = .None
+        warningsLbl = .None
+        app = NoEditApp()
+        settings = appcore.NoSettings()
+        statusbar = NoStatusBar()
+        fileBrowser = NoFileBrowserPane()
+        rootStack = .None
+        sidebarVisible = true
+        minimapVisible = false
+        fontSizeDelta = 0
+        mdBtn = .None
+        outlinePanel = NoOutlinePanel()
+        outlineRevealer = .None
+        outlineTabHandler = 0
+        outlineObservedTab = NoEditorTab()
+        rootOverlay = .None
+        palette = sinty.CommandPalette { Root = "" }
+        editorBox = .None
+        bubbleBar = .None
+        tabChips = .None
+        tabToChip = cells.NullMap<EditorTab, String>()
+        chipToTab = cells.NullMap<String, EditorTab>()
+        markdownHandlers = cells.NullMap<EditorTab, u64>()
+        chipCounter = 0
+        suppressChipSync = false
+        sessionOwner = true
+        tabContainer = sinty.TabContainer { Box = "" TabScroll = "" TabBar = "" Notebook = "" }
+        workbench = NoWorkbench()
+        debugStripRevealer = .None
+        debug = NoDebugController()
+        workspaceReady = false
+        documentAddedEvent = cells.NewSignal<EditorTab>()
+        documentRemovedEvent = cells.NewSignal<EditorTab>()
+        activeDocumentChangedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshEditWindow() EditWindow {
+    const base = unported("window.vala", "base widget Singularity.Widgets.Window")
+    EditWindow { base = base cell = cells.NewCell(editWindowFields()) }
+}
+
+fn NewEditWindow(app EditApp, settings appcore.Settings, restoreSession bool) EditWindow {
+    const made = freshEditWindow()
+    unported("window:62", "new void (Singularity.Apps.EditWindow.with_session)")
+    made
+}
+
+fn NewEditWindowMigrated(app EditApp, settings appcore.Settings, sessionOwner bool) EditWindow {
+    const made = freshEditWindow()
+    unported("window:66", "new void (Singularity.Apps.EditWindow.with_session)")
+    made
+}
+
+fn NewEditWindowWithSession(app EditApp, settings appcore.Settings, sessionOwner bool, restoreSession bool) EditWindow {
+    const made = freshEditWindow()
+    made.base.Window.SetApplication(app.Clone())
+    made.SetApp(app.Clone())
+    made.SetSettings(settings.Clone())
+    made.SetSessionOwner(sessionOwner)
+    if !restoreSession {
+        made.SetSidebarVisible(false)
+    }
+    made.BuildUi()
+    const closeAct = sit.NewSimpleAction("close", .None)
+    const owner = made.Clone()
+    const chosen = fn(parameter appcore.Variant) void capture($owner) {
+        owner.base.Window.Close()
+    }
+    discard closeAct.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+    values.Must(made.base.Window.AsApplicationWindow()).AddAction(closeAct)
+    const owner2 = made.Clone()
+    discard made.base.Window.OnNotify("fullscreened", fn() void capture($owner2) {
+        owner2.App().SyncDocumentActions()
+    })
+    const owner3 = made.Clone()
+    discard made.base.Window.OnCloseRequest(fn() bool capture($owner3) { owner3.OnCloseRequest() })
+    if restoreSession {
+        made.RestoreSession()
+    }
+    made.SetWorkspaceReady(true)
+    made.App().AnnounceWorkspace(made)
+    made
+}
+
+fn EditWindowOf(widget Option<sit.WidgetRef>) EditWindow {
+    return unported("window:11", "cast from Sit.Widget? to Singularity.Apps.EditWindow?")
+}

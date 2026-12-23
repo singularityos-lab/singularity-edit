@@ -1,0 +1,606 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct codeCollabBusData {
+    app weakEditApp
+}
+
+struct CodeCollabBus implements cells.Handle<CodeCollabBus> {
+    cell cells.Cell<codeCollabBusData>
+
+    fn Clone(self) CodeCollabBus { CodeCollabBus { cell = self.cell.Clone() } }
+
+    fn Same(self, other CodeCollabBus) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn App(self) EditApp { cells.Read(self.cell, fn(data codeCollabBusData) EditApp { data.app.Get() }) }
+
+    fn SetApp(self, value EditApp) void { self.cell.Edit(fn(&data codeCollabBusData) void capture(value) { data.app = value.Weak() }) }
+
+    fn Receive(self, title String, payload String, from String) Result<bool, values.Fault> {
+        self.App().base.Hold()
+        var left Option<values.Fault> = .None
+        while true {
+            const done = EditCollabGetDefault().Receive(self.App(), title, payload, from) else fault {
+                left = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        self.App().base.Release()
+        match left {
+            Some(raised): {
+                return .Err(raised)
+            }
+            None: {}
+        }
+        .Ok(true)
+    }
+
+    fn Join(self, session String, title String, snapshot String, role String, from String) Result<bool, values.Fault> {
+        const done = EditCollabGetDefault().Join(self.App(), session, title, snapshot, role, from) else fault { return .Err(fault) }
+        discard done
+        .Ok(true)
+    }
+}
+
+fn NoCodeCollabBus() CodeCollabBus { CodeCollabBus { cell = cells.NullCell<codeCollabBusData>() } }
+
+fn codeCollabBusFields() codeCollabBusData {
+
+    codeCollabBusData {
+        app = NoEditApp().Weak()
+    }
+}
+
+fn freshCodeCollabBus() CodeCollabBus {
+
+    CodeCollabBus { cell = cells.NewCell(codeCollabBusFields()) }
+}
+
+fn NewCodeCollabBus(app EditApp) CodeCollabBus {
+    const made = freshCodeCollabBus()
+    made.SetApp(app.Clone())
+    made
+}
+
+struct collabPeerData {
+    name String
+    path Option<String>
+    line i32
+    column i32
+    flag Option<sit.WidgetRef>
+    viewValue Option<sit.TextView>
+}
+
+struct CollabPeer implements cells.Handle<CollabPeer> {
+    cell cells.Cell<collabPeerData>
+
+    fn Clone(self) CollabPeer { CollabPeer { cell = self.cell.Clone() } }
+
+    fn Same(self, other CollabPeer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data collabPeerData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data collabPeerData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Path(self) Option<String> { cells.Read(self.cell, fn(data collabPeerData) Option<String> { cells.CopyOption(data.path) }) }
+
+    fn SetPath(self, value Option<String>) void { self.cell.Edit(fn(&data collabPeerData) void capture(value) { data.path = cells.CopyOption(value) }) }
+
+    fn Line(self) i32 { cells.Read(self.cell, fn(data collabPeerData) i32 { data.line }) }
+
+    fn SetLine(self, value i32) void { self.cell.Edit(fn(&data collabPeerData) void capture(value) { data.line = value }) }
+
+    fn Column(self) i32 { cells.Read(self.cell, fn(data collabPeerData) i32 { data.column }) }
+
+    fn SetColumn(self, value i32) void { self.cell.Edit(fn(&data collabPeerData) void capture(value) { data.column = value }) }
+
+    fn Flag(self) Option<sit.WidgetRef> { cells.Read(self.cell, fn(data collabPeerData) Option<sit.WidgetRef> { data.flag }) }
+
+    fn SetFlag(self, value Option<sit.WidgetRef>) void { self.cell.Edit(fn(&data collabPeerData) void capture(value) { data.flag = value }) }
+
+    fn View(self) Option<sit.TextView> { cells.Read(self.cell, fn(data collabPeerData) Option<sit.TextView> { data.viewValue }) }
+
+    fn SetView(self, value Option<sit.TextView>) void { self.cell.Edit(fn(&data collabPeerData) void capture(value) { data.viewValue = value }) }
+}
+
+fn NoCollabPeer() CollabPeer { CollabPeer { cell = cells.NullCell<collabPeerData>() } }
+
+fn collabPeerFields() collabPeerData {
+
+    collabPeerData {
+        name = ""
+        path = .None
+        line = 0
+        column = 0
+        flag = .None
+        viewValue = .None
+    }
+}
+
+fn freshCollabPeer() CollabPeer {
+
+    CollabPeer { cell = cells.NewCell(collabPeerFields()) }
+}
+
+fn NewCollabPeer() CollabPeer {
+    const made = freshCollabPeer()
+    made
+}
+
+struct collabDocumentData {
+    peers cells.Map<String, CollabPeer>
+    binding Option<Unported_Singularity_Collab_TextBinding>
+    applying bool
+    presenceId u32
+    changedId u64
+    markId u64
+    tab EditorTab
+    text Option<Unported_Singularity_Collab_Text>
+    session Option<Unported_Singularity_Collab_Session>
+    following Option<String>
+    peopleChangedEvent cells.Signal<bool>
+}
+
+struct CollabDocument implements cells.Handle<CollabDocument> {
+    cell cells.Cell<collabDocumentData>
+
+    fn Clone(self) CollabDocument { CollabDocument { cell = self.cell.Clone() } }
+
+    fn Same(self, other CollabDocument) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Peers(self) cells.Map<String, CollabPeer> { cells.Read(self.cell, fn(data collabDocumentData) cells.Map<String, CollabPeer> { data.peers.Clone() }) }
+
+    fn SetPeers(self, value cells.Map<String, CollabPeer>) void { self.cell.Edit(fn(&data collabDocumentData) void capture(value) { data.peers = value.Clone() }) }
+
+    fn Binding(self) Unported_Singularity_Collab_TextBinding { cells.Read(self.cell, fn(data collabDocumentData) Unported_Singularity_Collab_TextBinding { values.Must(data.binding) }) }
+
+    fn SetBinding(self, value Unported_Singularity_Collab_TextBinding) void { self.cell.Edit(fn(&data collabDocumentData) void capture(value) { data.binding = .Some(value) }) }
+
+    fn Applying(self) bool { cells.Read(self.cell, fn(data collabDocumentData) bool { data.applying }) }
+
+    fn SetApplying(self, value bool) void { self.cell.Edit(fn(&data collabDocumentData) void capture(value) { data.applying = value }) }
+
+    fn PresenceId(self) u32 { cells.Read(self.cell, fn(data collabDocumentData) u32 { data.presenceId }) }
+
+    fn SetPresenceId(self, value u32) void { self.cell.Edit(fn(&data collabDocumentData) void capture(value) { data.presenceId = value }) }
+
+    fn ChangedId(self) u64 { cells.Read(self.cell, fn(data collabDocumentData) u64 { data.changedId }) }
+
+    fn SetChangedId(self, value u64) void { self.cell.Edit(fn(&data collabDocumentData) void capture(value) { data.changedId = value }) }
+
+    fn MarkId(self) u64 { cells.Read(self.cell, fn(data collabDocumentData) u64 { data.markId }) }
+
+    fn SetMarkId(self, value u64) void { self.cell.Edit(fn(&data collabDocumentData) void capture(value) { data.markId = value }) }
+
+    fn Tab(self) EditorTab { cells.Read(self.cell, fn(data collabDocumentData) EditorTab { data.tab.Clone() }) }
+
+    fn SetTab(self, value EditorTab) void { self.cell.Edit(fn(&data collabDocumentData) void capture(value) { data.tab = value.Clone() }) }
+
+    fn Text(self) Unported_Singularity_Collab_Text { cells.Read(self.cell, fn(data collabDocumentData) Unported_Singularity_Collab_Text { values.Must(data.text) }) }
+
+    fn SetText(self, value Unported_Singularity_Collab_Text) void { self.cell.Edit(fn(&data collabDocumentData) void capture(value) { data.text = .Some(value) }) }
+
+    fn Session(self) Unported_Singularity_Collab_Session { cells.Read(self.cell, fn(data collabDocumentData) Unported_Singularity_Collab_Session { values.Must(data.session) }) }
+
+    fn SetSession(self, value Unported_Singularity_Collab_Session) void { self.cell.Edit(fn(&data collabDocumentData) void capture(value) { data.session = .Some(value) }) }
+
+    fn Following(self) Option<String> { cells.Read(self.cell, fn(data collabDocumentData) Option<String> { cells.CopyOption(data.following) }) }
+
+    fn SetFollowing(self, value Option<String>) void { self.cell.Edit(fn(&data collabDocumentData) void capture(value) { data.following = cells.CopyOption(value) }) }
+
+    fn OnPeopleChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data collabDocumentData) cells.Signal<bool> { data.peopleChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitPeopleChanged(self) void { cells.Read(self.cell, fn(data collabDocumentData) cells.Signal<bool> { data.peopleChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetPeopleChanged(self, id u64) void { cells.Read(self.cell, fn(data collabDocumentData) cells.Signal<bool> { data.peopleChangedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data collabDocumentData) cells.Signal<bool> { data.peopleChangedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Release(self) void {
+        unported("collab_edit_collab:79", "call GLib.Object.disconnect on Sit.TextBuffer")
+        unported("collab_edit_collab:80", "call GLib.Object.disconnect on Sit.TextBuffer")
+        if self.PresenceId() != 0 {
+            discard sit.RemoveSource(self.PresenceId())
+        }
+        for p in unported("collab_edit_collab:82", "call GLib.HashTable.get_values on GLib.HashTable<string,Singularity.Apps.CollabPeer>").Items() {
+            self.DropFlag(p)
+        }
+    }
+
+    fn BufferText(self) String {
+        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        s = sit.TextBufferIterAtOffset(self.Tab().Buffer(), 0)
+        e = sit.TextBufferIterAtOffset(self.Tab().Buffer(), -1)
+        return sit.TextBufferRangeText(self.Tab().Buffer(), s, e, false)
+    }
+
+    fn ApplyRemote(self, valueValue String) void {
+        const before = self.BufferText()
+        if before == valueValue return
+        var start = 0
+        var removed = 0
+        var inserted Option<String> = .None
+        unported("collab_edit_collab:96", "function Singularity.Collab.TextBinding.diff")
+        self.SetApplying(true)
+        var a = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var b = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        a = sit.TextBufferIterAtOffset(self.Tab().Buffer(), start)
+        b = sit.TextBufferIterAtOffset(self.Tab().Buffer(), start + removed)
+        self.Tab().Buffer().BeginIrreversibleAction()
+        if removed > 0 {
+            const offset = sit.TextIterOffset(a)
+            sit.TextBufferDeleteRange(self.Tab().Buffer(), a, b)
+            a = sit.TextBufferIterAtOffset(self.Tab().Buffer(), offset)
+            b = sit.TextBufferIterAtOffset(self.Tab().Buffer(), offset)
+        }
+        if !cells.IsText(inserted, "") {
+            const added = cells.OrEmpty(inserted)
+            const offset = a.GetOffset()
+            sit.TextBufferInsertAt(self.Tab().Buffer(), a, added)
+            a = sit.TextBufferIterAtOffset(self.Tab().Buffer(), offset + cells.CharCount(added))
+        }
+        self.Tab().Buffer().EndIrreversibleAction()
+        self.SetApplying(false)
+    }
+
+    fn SchedulePresence(self) void {
+        if self.PresenceId() != 0 return
+        const owner = self.Clone()
+        self.SetPresenceId(sit.AddTimeout(0, 120, fn() bool capture($owner) {
+            owner.SetPresenceId(0)
+            owner.SendPresence()
+            return false
+        }))
+    }
+
+    fn SendPresence(self) void {
+        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        it = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
+        const stateValue = jsondoc.NewObject()
+        stateValue.SetStringMember("name", values.RealName() if values.RealName() != "Unknown" else values.UserName())
+        stateValue.SetIntMember("line", i64.From(sit.TextIterLine(it)))
+        stateValue.SetIntMember("column", i64.From(sit.TextIterLineOffset(it)))
+        unported("collab_edit_collab:124", "call Singularity.Collab.Shared.set_presence on Singularity.Collab.Text")
+    }
+
+    fn OnPresence(self, author String, stateValue jsondoc.Object) void {
+        const name = stateValue.GetStringMember("name") if stateValue.HasMember("name") else strings.Copy(author)
+        var p = values.ValueOr<CollabPeer>(self.Peers().Get(name), NoCollabPeer())
+        if p.IsNull() {
+            p = NewCollabPeer()
+            p.SetName(strings.Copy(name))
+            self.Peers().Set(name, p.Clone())
+            self.EmitPeopleChanged()
+        }
+        p.SetLine(values.IntOfI64(stateValue.GetIntMember("line")))
+        p.SetColumn(values.IntOfI64(stateValue.GetIntMember("column")))
+        self.PlaceFlag(p)
+        if cells.IsText(self.Following(), name) {
+            var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+            const step = sinty.TextBufferIterAtLine(self.Tab().Buffer(), numeric.MinInt(p.Line(), self.Tab().Buffer().GetLineCount() - 1))
+            it = step.At
+            discard self.Tab().View().ScrollToIter(it, 0.25, false, 0.0, 0.0)
+        }
+    }
+
+    fn PlaceFlag(self, p CollabPeer) void {
+        const viewValue = self.Tab().View()
+        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        const step = sinty.TextBufferIterAtLine(self.Tab().Buffer(), numeric.MinInt(numeric.MaxInt(0, p.Line()), self.Tab().Buffer().GetLineCount() - 1))
+        it = step.At
+        const colValue = it
+        if !sit.TextIterEndsLine(colValue) {
+            const step2 = sinty.TextIterMoved(colValue, numeric.MinInt(p.Column(), sinty.TextIterLineLength(colValue)))
+            colValue = step2.At
+        }
+        var r = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
+        r = sit.TextViewIterLocation(viewValue, colValue)
+        if p.Flag().IsNone() {
+            const box = sit.NewBox(sit.Orientation.Vertical, 0)
+            box.SetCanTarget(false)
+            const label = sit.NewLabel(p.Name())
+            label.AddCssClass("edit-collab-flag")
+            const caret = sit.NewBox(sit.Orientation.Horizontal, 0)
+            caret.AddCssClass("edit-collab-caret")
+            unported("collab_edit_collab:166", "assignment to Sit.Widget.width_request")
+            unported("collab_edit_collab:167", "assignment to Sit.Widget.height_request")
+            caret.SetHalign(sit.Align.Start)
+            box.Append(label)
+            box.Append(caret)
+            const css = sit.NewCssProvider()
+            css.LoadFromString(".edit-collab-flag { background-color: " + CollabDocumentColorFor(p.Name()) + "; } .edit-collab-caret { background-color: " + CollabDocumentColorFor(p.Name()) + "; }")
+            label.AddStyleProvider(css, unported("collab_edit_collab:173", "constant Sit.STYLE_PROVIDER_PRIORITY_USER") + 4)
+            caret.AddStyleProvider(css, unported("collab_edit_collab:174", "constant Sit.STYLE_PROVIDER_PRIORITY_USER") + 4)
+            p.SetFlag(.Some(box.AsWidget()))
+        }
+        if p.View().Same(viewValue) && values.Must(p.Flag()).GetParent().Same(viewValue) {
+            viewValue.MoveOverlay(values.Must(p.Flag()), r.X, r.Y - 16)
+        } else {
+            self.DropFlag(p)
+            viewValue.AddOverlay(values.Must(p.Flag()), r.X, r.Y - 16)
+            p.SetView(.Some(viewValue))
+        }
+    }
+
+    fn DropFlag(self, p CollabPeer) void {
+        if !p.Flag().IsNone() && !p.View().IsNone() && values.Must(p.Flag()).GetParent().Same(p.View()) {
+            values.Must(p.View()).Remove(values.Must(p.Flag()))
+        }
+        p.SetView(.None)
+    }
+
+    fn People(self) cells.List<String> {
+        var out = cells.Texts()
+        for n in unported("collab_edit_collab:193", "member Singularity.Collab.Session.people of Singularity.Collab.Session").Items() {
+            out.Add(strings.Copy(n))
+        }
+        for n in self.Peers().Keys().Items() {
+            if !out.Contains(n) {
+                out.Add(strings.Copy(n))
+            }
+        }
+        return out.Copy()
+    }
+}
+
+fn NoCollabDocument() CollabDocument { CollabDocument { cell = cells.NullCell<collabDocumentData>() } }
+
+fn collabDocumentFields() collabDocumentData {
+
+    collabDocumentData {
+        peers = cells.TextMap<CollabPeer>(fn(value CollabPeer) CollabPeer { value.Clone() })
+        binding = .None
+        applying = false
+        presenceId = 0
+        changedId = 0
+        markId = 0
+        tab = NoEditorTab()
+        text = .None
+        session = .None
+        following = .None
+        peopleChangedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshCollabDocument() CollabDocument {
+
+    CollabDocument { cell = cells.NewCell(collabDocumentFields()) }
+}
+
+fn NewCollabDocument(tab EditorTab, text Unported_Singularity_Collab_Text, title String) CollabDocument {
+    const made = freshCollabDocument()
+    made.SetTab(tab.Clone())
+    made.SetText(text)
+    made.SetSession(unported("collab_edit_collab:55", "new Singularity.Collab.Session (Singularity.Collab.Session)"))
+    made.SetBinding(unported("collab_edit_collab:56", "new Singularity.Collab.TextBinding (Singularity.Collab.TextBinding)"))
+    const owner = made.Clone()
+    made.SetChangedId(tab.Buffer().OnChanged(fn() void capture($owner) {
+        if !owner.Applying() {
+            unported("collab_edit_collab:58", "call Singularity.Collab.TextBinding.local_changed on Singularity.Collab.TextBinding")
+        }
+    }))
+    const tab2 = tab.Clone()
+    const owner2 = made.Clone()
+    made.SetMarkId(tab.Buffer().OnMarkSet(fn(it sit.TextIter, mark sit.TextMark) void capture($tab2, $owner2) {
+        if mark.Same(tab2.Buffer().GetInsert()) {
+            owner2.SchedulePresence()
+        }
+    }))
+    unported("collab_edit_collab:63", "signal Singularity.Collab.Shared.presence")
+    unported("collab_edit_collab:64", "signal Singularity.Collab.Session.person_joined")
+    unported("collab_edit_collab:65", "signal Singularity.Collab.Session.person_left")
+    unported("collab_edit_collab:71", "signal Singularity.Collab.Session.closed")
+    made
+}
+
+fn CollabDocumentColorFor(name String) String {
+    const palette = cells.TextsOf(["#d97757", "#2a78d6", "#2ea043", "#8957e5", "#d4a72c", "#e5534b", "#0f9d9a"])
+    return palette.At(values.IntOfU32(unported("collab_edit_collab:148", "call through GLib.str_hash") % values.UintOfI32(palette.Size())))
+}
+
+struct editCollabData {
+    docs cells.List<CollabDocument>
+    changedEvent cells.Signal<bool>
+}
+
+struct EditCollab implements cells.Handle<EditCollab> {
+    cell cells.Cell<editCollabData>
+
+    fn Clone(self) EditCollab { EditCollab { cell = self.cell.Clone() } }
+
+    fn Same(self, other EditCollab) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Docs(self) cells.List<CollabDocument> { cells.Read(self.cell, fn(data editCollabData) cells.List<CollabDocument> { data.docs.Clone() }) }
+
+    fn SetDocs(self, value cells.List<CollabDocument>) void { self.cell.Edit(fn(&data editCollabData) void capture(value) { data.docs = value.Clone() }) }
+
+    fn OnChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data editCollabData) cells.Signal<bool> { data.changedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChanged(self) void { cells.Read(self.cell, fn(data editCollabData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data editCollabData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data editCollabData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn ForTab(self, tab EditorTab) CollabDocument {
+        for d in self.Docs().Items() {
+            if d.Tab().Same(tab) return d
+        }
+        return NoCollabDocument()
+    }
+
+    fn Bind(self, tab EditorTab, text Unported_Singularity_Collab_Text, title String) CollabDocument {
+        const d = NewCollabDocument(tab, text, title)
+        self.Docs().Add(d.Clone())
+        const owner = self.Clone()
+        discard d.OnPeopleChanged(fn() void capture($owner) {
+            owner.EmitChanged()
+        })
+        unported("collab_edit_collab:223", "signal Singularity.Collab.Session.closed")
+        self.EmitChanged()
+        return d
+    }
+
+    fn BindTab(self, tab EditorTab) CollabDocument {
+        const existing = self.ForTab(tab)
+        if !existing.IsNull() return existing
+        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        s = sit.TextBufferIterAtOffset(tab.Buffer(), 0)
+        e = sit.TextBufferIterAtOffset(tab.Buffer(), -1)
+        const title = tab.File().GetBasename() if !tab.File().IsNull() else .Some(tab.Title())
+        return self.Bind(tab, unported("collab_edit_collab:238", "new Singularity.Collab.Text (Singularity.Collab.Text)"), cells.OrEmpty(title))
+    }
+
+    fn Share(self, win EditWindow, tab EditorTab, anchor sit.WidgetRef) void {
+        const d = self.BindTab(tab)
+        unported("collab_edit_collab:243", "call Singularity.Collab.Session.pick_and_share on Singularity.Collab.Session")
+    }
+
+    fn Stop(self, tab EditorTab) void {
+        const d = self.ForTab(tab)
+        if !d.IsNull() {
+            const d2 = d.Clone()
+            fibers.Start(fn() void capture($d2) {
+                unported("collab_edit_collab:252", "call Singularity.Collab.Session.stop on Singularity.Collab.Session")
+            })
+        }
+    }
+
+    fn WindowOf(self, app EditApp) EditWindow {
+        const w = EditWindowOf(app.base.Native.GetActiveWindow())
+        if !w.IsNull() return w
+        const found = app.base.Native.GetWindows()
+        const each = cells.NewList<sit.Window>(fn(value sit.Window) sit.Window { value })
+        for at in range(0, found.Len()) {
+            const taken = found.At(at, fn(value sit.Window) sit.Window { value }) else { break }
+            each.Add(taken)
+        }
+        for x in each.Items() {
+            if !EditWindowOf(.Some(x.AsWidget())).IsNull() return EditWindowOf(.Some(x.AsWidget()))
+        }
+        unported("collab_edit_collab:267", "emission of GLib.Application.activate")
+        return EditWindowOf(app.base.Native.GetActiveWindow())
+    }
+
+    fn Receive(self, app EditApp, title String, payload String, from String) Result<bool, values.Fault> {
+        const o = unported("collab_edit_collab:272", "function Singularity.Collab.Shared.decode")
+        const body = o.GetStringMember("text") if !o.IsNull() && o.HasMember("text") else ""
+        const file = EditCollabSharedFile("received-" + format.U32(values.RandomUint()), title)
+        const done = values.WriteFile(cells.OrEmpty(file.GetPath()), values.OctetsOfText(body)) else fault { return .Err(fault) }
+        discard done
+        const win = self.WindowOf(app)
+        if win.IsNull() return .Ok(true)
+        discard win.OpenFile(file, -1, -1)
+        win.base.Present()
+        win.NotifyUser(i18n.Fill2(i18n.Tr("%s sent you %s"), from, title))
+        .Ok(true)
+    }
+
+    fn Join(self, app EditApp, sessionId String, title String, snapshot String, role String, from String) Result<bool, values.Fault> {
+        const text = unported("collab_edit_collab:284", "new Singularity.Collab.Text (Singularity.Collab.Text)")
+        unported("collab_edit_collab:285", "call Singularity.Collab.Text.load on Singularity.Collab.Text")
+        const file = EditCollabSharedFile(sessionId, title)
+        const done = values.WriteFile(cells.OrEmpty(file.GetPath()), values.OctetsOfText(unported("collab_edit_collab:287", "call Singularity.Collab.Text.to_string on Singularity.Collab.Text"))) else fault { return .Err(fault) }
+        discard done
+        const win = self.WindowOf(app)
+        if win.IsNull() return .Ok(true)
+        discard win.OpenFile(file, -1, -1)
+        const tab = win.GetCurrentTab()
+        if tab.IsNull() return .Ok(true)
+        if role == "view" {
+            tab.View().SetEditable(false)
+        }
+        const d = self.Bind(tab, text, title)
+        unported("collab_edit_collab:295", "call Singularity.Collab.Session.join on Singularity.Collab.Session")
+        d.SetFollowing(.Some(strings.Copy(from)))
+        d.SendPresence()
+        win.base.Present()
+        win.NotifyUser(i18n.Fill2(i18n.Tr("You are editing %s with %s"), title, from))
+        .Ok(true)
+    }
+}
+
+fn NoEditCollab() EditCollab { EditCollab { cell = cells.NullCell<editCollabData>() } }
+
+fn editCollabFields() editCollabData {
+
+    editCollabData {
+        docs = cells.Handles<CollabDocument>()
+        changedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshEditCollab() EditCollab {
+
+    EditCollab { cell = cells.NewCell(editCollabFields()) }
+}
+
+fn NewEditCollab() EditCollab {
+    const made = freshEditCollab()
+    made
+}
+
+@threadlocal
+var editCollabInstanceKept EditCollab = NoEditCollab()
+
+fn EditCollabInstance() EditCollab { editCollabInstanceKept.With(fn(value EditCollab) EditCollab { value.Clone() }) }
+
+fn SetEditCollabInstance(fresh EditCollab) void {
+    editCollabInstanceKept.Edit(fn(&value EditCollab) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn EditCollabGetDefault() EditCollab {
+    if EditCollabInstance().IsNull() {
+        SetEditCollabInstance(NewEditCollab())
+    }
+    return EditCollabInstance()
+}
+
+fn EditCollabAvailable() bool {
+    return unported("collab_edit_collab:211", "function Singularity.Collab.Client.installed")
+}
+
+fn EditCollabSharedFile(id String, title String) platform.File {
+    var name = cells.Strip(values.Replaced(title, "/", "_"))
+    if name == "" {
+        name = "shared.txt"
+    }
+    const dir = values.JoinPath([values.UserCacheDirectory(), "singularity-edit", "shared", strings.Copy(id)])
+    discard values.MakeDirectories(dir)
+    return platform.FileForPath(values.JoinPath([strings.Copy(dir), strings.Copy(name)]))
+}

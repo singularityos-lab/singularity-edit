@@ -1,0 +1,319 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.jsondoc
+import sinty.platform
+import sinty.streams
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct mcpServerData {
+    workspace weakEditWindow
+    serviceValue streams.SocketListener
+    socketPath String
+    dshSocketPath String
+}
+
+struct McpServer implements cells.Handle<McpServer> {
+    cell cells.Cell<mcpServerData>
+
+    fn Clone(self) McpServer { McpServer { cell = self.cell.Clone() } }
+
+    fn Same(self, other McpServer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Workspace(self) EditWindow { cells.Read(self.cell, fn(data mcpServerData) EditWindow { data.workspace.Get() }) }
+
+    fn SetWorkspace(self, value EditWindow) void { self.cell.Edit(fn(&data mcpServerData) void capture(value) { data.workspace = value.Weak() }) }
+
+    fn Service(self) streams.SocketListener { cells.Read(self.cell, fn(data mcpServerData) streams.SocketListener { data.serviceValue.Clone() }) }
+
+    fn SetService(self, value streams.SocketListener) void { self.cell.Edit(fn(&data mcpServerData) void capture(value) { data.serviceValue = value.Clone() }) }
+
+    fn SocketPath(self) String { cells.Read(self.cell, fn(data mcpServerData) String { strings.Copy(data.socketPath) }) }
+
+    fn SetSocketPath(self, value String) void { self.cell.Edit(fn(&data mcpServerData) void capture(value) { data.socketPath = strings.Copy(value) }) }
+
+    fn DshSocketPath(self) String { cells.Read(self.cell, fn(data mcpServerData) String { strings.Copy(data.dshSocketPath) }) }
+
+    fn SetDshSocketPath(self, value String) void { self.cell.Edit(fn(&data mcpServerData) void capture(value) { data.dshSocketPath = strings.Copy(value) }) }
+
+    fn Stop(self) void {
+        self.Service().Stop()
+        self.Service().Stop()
+        if self.SocketPath() != "" {
+            discard values.RemoveFile(self.SocketPath())
+        }
+        if self.DshSocketPath() != "" {
+            discard values.RemoveFile(self.DshSocketPath())
+        }
+    }
+
+    fn Descriptor(self, dsh Dsh) jsondoc.Object {
+        const bridge = McpServerBridgePath()
+        const path = dsh.ToGuest(self.DshSocketPath()) if !dsh.IsNull() else self.SocketPath()
+        if path == "" || bridge.IsNone() return jsondoc.NoObject()
+        const o = jsondoc.NewObject()
+        o.SetStringMember("name", "singularity-edit")
+        o.SetStringMember("command", cells.OrEmpty(bridge))
+        const args = jsondoc.NewArray()
+        args.AddStringElement("--socket")
+        args.AddStringElement(path)
+        o.SetArrayMember("args", args)
+        o.SetArrayMember("env", jsondoc.NewArray())
+        return o
+    }
+
+    fn Serve(self, conn streams.IOStream) void {
+        const input = conn.Input().Clone()
+        input.SetNewlineType(streams.Newline.Lf)
+        var failure Option<values.Fault> = .None
+        while true {
+            while true {
+                var len u64 = 0
+                const got = input.ReadLine(streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const line = cells.CopyOption(got)
+                if line.IsNone() break
+                if cells.Strip(cells.OrEmpty(line)) == "" continue
+                const parser = jsondoc.NewParser()
+                const got2 = parser.LoadFromData(cells.OrEmpty(line)) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const msg = parser.GetRoot().GetObject()
+                if !msg.HasMember("id") || !msg.HasMember("method") continue
+                const reply = jsondoc.NewObject()
+                reply.SetStringMember("jsonrpc", "2.0")
+                reply.SetMember("id", msg.GetMember("id").Clone())
+                const prm = msg.GetObjectMember("params") if msg.HasMember("params") else jsondoc.NewObject()
+                const result = self.Handle(msg.GetStringMember("method"), prm)
+                if !result.IsNull() {
+                    reply.SetObjectMember("result", result)
+                } else {
+                    const err = jsondoc.NewObject()
+                    err.SetIntMember("code", -32601)
+                    err.SetStringMember("message", "method not found")
+                    reply.SetObjectMember("error", err)
+                }
+                const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+                node.SetObject(reply)
+                const text = jsondoc.ToString(node, false) + "\n"
+                var count i64 = 0
+                const got3 = conn.Output().WriteAll(values.OctetsOfText(text), &count, streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+            }
+            if !failure.IsNone() break
+            break
+        }
+    }
+
+    fn Handle(self, method String, prm jsondoc.Object) jsondoc.Object {
+        if method == "initialize" {
+            const r = jsondoc.NewObject()
+            r.SetStringMember("protocolVersion", prm.GetStringMember("protocolVersion") if prm.HasMember("protocolVersion") else "2025-06-18")
+            const caps = jsondoc.NewObject()
+            caps.SetObjectMember("tools", jsondoc.NewObject())
+            r.SetObjectMember("capabilities", caps)
+            const info = jsondoc.NewObject()
+            info.SetStringMember("name", "singularity-edit")
+            info.SetStringMember("version", "1.0")
+            r.SetObjectMember("serverInfo", info)
+            return r
+        }
+        if method == "ping" return jsondoc.NewObject()
+        if method == "tools/list" {
+            const tools = jsondoc.NewArray()
+            tools.AddObjectElement(McpServerTool("edit_open_documents", "List the files open in Singularity Edit, the active one first, with unsaved state", jsondoc.NewObject(), cells.Texts()))
+            const dprops = jsondoc.NewObject()
+            dprops.SetObjectMember("path", McpServerProp("string", "Absolute path of an open file; omit for all open files"))
+            tools.AddObjectElement(McpServerTool("edit_diagnostics", "Errors and warnings reported by the language servers for open files", dprops, cells.Texts()))
+            tools.AddObjectElement(McpServerTool("edit_selection", "The active file, cursor position and selected text in Singularity Edit", jsondoc.NewObject(), cells.Texts()))
+            const oprops = jsondoc.NewObject()
+            oprops.SetObjectMember("path", McpServerProp("string", "Absolute path of the file to show"))
+            oprops.SetObjectMember("line", McpServerProp("integer", "1-based line to reveal"))
+            tools.AddObjectElement(McpServerTool("edit_open_file", "Open a file in Singularity Edit so the user sees it, optionally at a line", oprops, cells.TextsOf(["path"])))
+            const r = jsondoc.NewObject()
+            r.SetArrayMember("tools", tools)
+            return r
+        }
+        if method == "tools/call" {
+            return self.CallTool(prm.GetStringMember("name"), prm.GetObjectMember("arguments") if prm.HasMember("arguments") else jsondoc.NewObject())
+        }
+        return jsondoc.NoObject()
+    }
+
+    fn CallTool(self, name String, args jsondoc.Object) jsondoc.Object {
+        const sb = cells.NewWriter()
+        if name == "edit_open_documents" {
+            const active = self.Workspace().GetActiveDocument()
+            if !active.IsNull() && !active.GetFile().IsNull() {
+                sb.Append(cells.OrEmpty(active.GetFile().GetPath()) + " (active)" + (" unsaved" if active.GetModified() else "") + "\n")
+            }
+            for d in self.Workspace().Documents().Items() {
+                if d.Same(active) || d.GetFile().IsNull() continue
+                sb.Append(cells.OrEmpty(d.GetFile().GetPath()) + (" unsaved" if d.GetModified() else "") + "\n")
+            }
+            return McpServerTextResult(sb.Text() if sb.Len() > 0 else "No files are open", false)
+        }
+        if name == "edit_diagnostics" {
+            const only Option<String> = .Some(args.GetStringMember("path")) if args.HasMember("path") else .None
+            for d in self.Workspace().Documents().Items() {
+                if d.GetFile().IsNull() continue
+                const p = d.GetFile().GetPath()
+                if !only.IsNone() && !cells.SameOption(p, only) continue
+                for line in d.GetDiagnostics().Items() {
+                    sb.Append(cells.OrEmpty(p) + ":" + line + "\n")
+                }
+            }
+            return McpServerTextResult(sb.Text() if sb.Len() > 0 else "No problems reported", false)
+        }
+        if name == "edit_selection" {
+            const doc = self.Workspace().GetActiveDocument()
+            if doc.IsNull() || doc.GetFile().IsNull() return McpServerTextResult("No file is active", false)
+            const buffer = doc.GetBuffer()
+            var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+            var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+            s = sit.TextBufferIterAtMark(buffer, buffer.GetInsert())
+            sb.Append(cells.OrEmpty(doc.GetFile().GetPath()) + " line " + format.I32(sit.TextIterLine(s) + 1) + " column " + format.I32(sit.TextIterLineOffset(s) + 1) + "\n")
+            const selection = sinty.TextSelection(buffer)
+            s = selection.Start
+            e = selection.End
+            if selection.Any {
+                sb.Append(sit.TextBufferRangeText(buffer, s, e, false))
+            }
+            return McpServerTextResult(sb.Text(), false)
+        }
+        if name == "edit_open_file" {
+            const path = args.GetStringMember("path")
+            const line = values.IntOfI64(args.GetIntMember("line")) - 1 if args.HasMember("line") else -1
+            if !values.FileExists(path) return McpServerTextResult("No such file: " + path, true)
+            discard self.Workspace().OpenFile(platform.FileForPath(path), line, 0)
+            return McpServerTextResult("Opened " + path, false)
+        }
+        return McpServerTextResult("Unknown tool " + name, true)
+    }
+}
+
+fn NoMcpServer() McpServer { McpServer { cell = cells.NullCell<mcpServerData>() } }
+
+fn mcpServerFields() mcpServerData {
+
+    mcpServerData {
+        workspace = NoEditWindow().Weak()
+        serviceValue = unported("agents_mcp_server:8", "new GLib.SocketService (GLib.SocketService)")
+        socketPath = ""
+        dshSocketPath = ""
+    }
+}
+
+fn freshMcpServer() McpServer {
+
+    McpServer { cell = cells.NewCell(mcpServerFields()) }
+}
+
+fn NewMcpServer(ws EditWindow) McpServer {
+    const made = freshMcpServer()
+    made.SetWorkspace(ws.Clone())
+    const dir = unported("agents_mcp_server:14", "function GLib.Environment.get_user_runtime_dir")
+    made.SetSocketPath(values.JoinPath([strings.Copy(dir), "singularity-edit-mcp-" + format.I32(unported("agents_mcp_server:15", "cast from Posix.pid_t to int")) + "-" + format.U32(values.RandomUint()) + ".sock"]))
+    unported("agents_mcp_server:16", "signal GLib.SocketService.incoming")
+    var failure Option<values.Fault> = .None
+    while true {
+        var effective = streams.NoAddress()
+        unported("agents_mcp_server:22", "call GLib.SocketListener.add_address on GLib.SocketService")
+        break
+    }
+    match failure {
+        Some(e): {
+            made.SetSocketPath("")
+        }
+        None: {}
+    }
+    const dsh = DshGetDefault()
+    if !dsh.IsNull() {
+        const cache = values.JoinPath([dsh.HostRoot(), ".cache", "singularity-edit"])
+        const path = values.JoinPath([strings.Copy(cache), "mcp-" + format.I32(unported("agents_mcp_server:29", "cast from Posix.pid_t to int")) + ".sock"])
+        var failure2 Option<values.Fault> = .None
+        while true {
+            discard values.MakeDirectories(cache)
+            discard values.RemoveFile(path)
+            var effective = streams.NoAddress()
+            unported("agents_mcp_server:34", "call GLib.SocketListener.add_address on GLib.SocketService")
+            made.SetDshSocketPath(strings.Copy(path))
+            break
+        }
+        match failure2 {
+            Some(e): {
+                made.SetDshSocketPath("")
+            }
+            None: {}
+        }
+    }
+    unported("agents_mcp_server:40", "call GLib.SocketService.start on GLib.SocketService")
+    made
+}
+
+fn McpServerBridgePath() Option<String> {
+    var failure Option<values.Fault> = .None
+    while true {
+        const exe = readLink("/proc/self/exe")
+        const c = values.JoinPath([values.DirectoryName(values.DirectoryName(exe)), "libexec", "singularity-edit-mcp"])
+        if values.IsExecutable(c) return .Some(strings.Copy(c))
+        break
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("GLib.FileError") {
+            } else {
+            }
+        }
+        None: {}
+    }
+    return unported("agents_mcp_server:57", "function GLib.Environment.find_program_in_path")
+}
+
+fn McpServerTool(name String, description String, properties jsondoc.Object, required cells.List<String>) jsondoc.Object {
+    const t = jsondoc.NewObject()
+    t.SetStringMember("name", name)
+    t.SetStringMember("description", description)
+    const schema = jsondoc.NewObject()
+    schema.SetStringMember("type", "object")
+    schema.SetObjectMember("properties", properties)
+    const req = jsondoc.NewArray()
+    for r in required.Items() {
+        req.AddStringElement(r)
+    }
+    schema.SetArrayMember("required", req)
+    t.SetObjectMember("inputSchema", schema)
+    return t
+}
+
+fn McpServerProp(typeValue String, description String) jsondoc.Object {
+    const p = jsondoc.NewObject()
+    p.SetStringMember("type", typeValue)
+    p.SetStringMember("description", description)
+    return p
+}
+
+fn McpServerTextResult(text String, error bool) jsondoc.Object {
+    const r = jsondoc.NewObject()
+    const content = jsondoc.NewArray()
+    const c = jsondoc.NewObject()
+    c.SetStringMember("type", "text")
+    c.SetStringMember("text", text)
+    content.AddObjectElement(c)
+    r.SetArrayMember("content", content)
+    r.SetBooleanMember("isError", error)
+    return r
+}

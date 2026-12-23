@@ -1,0 +1,698 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import sit
+import std.text as strings
+
+enum WorkbenchRegion {
+    Sidebar
+    Inspector
+    Panel
+}
+
+methods WorkbenchRegion {
+    fn Value(self) i32 {
+        match self {
+            Sidebar: 0
+            Inspector: 1
+            Panel: 2
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn WorkbenchRegionOf(value i32) WorkbenchRegion {
+    if value == 1 return WorkbenchRegion.Inspector
+    if value == 2 return WorkbenchRegion.Panel
+    WorkbenchRegion.Sidebar
+}
+
+enum StatusAlign {
+    Start
+    End
+}
+
+methods StatusAlign {
+    fn Value(self) i32 {
+        match self {
+            Start: 0
+            End: 1
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn StatusAlignOf(value i32) StatusAlign {
+    if value == 1 return StatusAlign.End
+    StatusAlign.Start
+}
+
+struct paletteActionData {
+    run fn() void
+}
+
+struct PaletteAction implements cells.Handle<PaletteAction> {
+    cell cells.Cell<paletteActionData>
+
+    fn Clone(self) PaletteAction { PaletteAction { cell = self.cell.Clone() } }
+
+    fn Same(self, other PaletteAction) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) void { self.cell.With(fn(data paletteActionData) void { runPaletteAction(data.run) }) }
+}
+
+fn NoPaletteAction() PaletteAction { PaletteAction { cell = cells.NullCell<paletteActionData>() } }
+
+fn NewPaletteAction($run fn() void) PaletteAction { PaletteAction { cell = cells.NewCell<paletteActionData>(paletteActionData { run = run }) } }
+
+fn runPaletteAction(action fn() void) void { action() }
+
+struct workbenchViewData {
+    id String
+    title String
+    region WorkbenchRegion
+    widget sit.WidgetRef
+    priority i32
+    pluginId Option<String>
+}
+
+struct WorkbenchView implements cells.Handle<WorkbenchView> {
+    cell cells.Cell<workbenchViewData>
+
+    fn Clone(self) WorkbenchView { WorkbenchView { cell = self.cell.Clone() } }
+
+    fn Same(self, other WorkbenchView) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data workbenchViewData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data workbenchViewData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Title(self) String { cells.Read(self.cell, fn(data workbenchViewData) String { strings.Copy(data.title) }) }
+
+    fn SetTitle(self, value String) void { self.cell.Edit(fn(&data workbenchViewData) void capture(value) { data.title = strings.Copy(value) }) }
+
+    fn Region(self) WorkbenchRegion { cells.Read(self.cell, fn(data workbenchViewData) WorkbenchRegion { data.region }) }
+
+    fn SetRegion(self, value WorkbenchRegion) void { self.cell.Edit(fn(&data workbenchViewData) void capture(value) { data.region = value }) }
+
+    fn WidgetValue(self) sit.WidgetRef { cells.Read(self.cell, fn(data workbenchViewData) sit.WidgetRef { data.widget }) }
+
+    fn SetWidgetValue(self, value sit.WidgetRef) void { self.cell.Edit(fn(&data workbenchViewData) void capture(value) { data.widget = value }) }
+
+    fn Priority(self) i32 { cells.Read(self.cell, fn(data workbenchViewData) i32 { data.priority }) }
+
+    fn SetPriority(self, value i32) void { self.cell.Edit(fn(&data workbenchViewData) void capture(value) { data.priority = value }) }
+
+    fn PluginId(self) Option<String> { cells.Read(self.cell, fn(data workbenchViewData) Option<String> { cells.CopyOption(data.pluginId) }) }
+
+    fn SetPluginId(self, value Option<String>) void { self.cell.Edit(fn(&data workbenchViewData) void capture(value) { data.pluginId = cells.CopyOption(value) }) }
+}
+
+fn NoWorkbenchView() WorkbenchView { WorkbenchView { cell = cells.NullCell<workbenchViewData>() } }
+
+fn workbenchViewFields() workbenchViewData {
+
+    workbenchViewData {
+        id = ""
+        title = ""
+        region = WorkbenchRegion.Sidebar
+        widget = sit.NoWidget()
+        priority = 0
+        pluginId = .None
+    }
+}
+
+fn freshWorkbenchView() WorkbenchView {
+
+    WorkbenchView { cell = cells.NewCell(workbenchViewFields()) }
+}
+
+fn NewWorkbenchView(id String, title String, region WorkbenchRegion, widget sit.WidgetRef, priority i32) WorkbenchView {
+    const made = freshWorkbenchView()
+    made.SetIdValue(strings.Copy(id))
+    made.SetTitle(strings.Copy(title))
+    made.SetRegion(region)
+    made.SetWidgetValue(widget)
+    made.SetPriority(priority)
+    made
+}
+
+struct workbenchRegionHostData {
+    header Option<sit.Box>
+    tabs Option<sinty.SidebarTabs>
+    singleTitle Option<sit.Label>
+    stack Option<sit.Stack>
+    inspector Option<sinty.InspectorPanel>
+    views cells.List<WorkbenchView>
+    region WorkbenchRegion
+    closeRequestedEvent cells.Signal<bool>
+}
+
+struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
+    native Option<sit.Box>
+    cell cells.Cell<workbenchRegionHostData>
+
+    fn Clone(self) WorkbenchRegionHost { WorkbenchRegionHost { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other WorkbenchRegionHost) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn Header(self) sit.Box { cells.Read(self.cell, fn(data workbenchRegionHostData) sit.Box { values.Must(data.header) }) }
+
+    fn SetHeader(self, value sit.Box) void { self.cell.Edit(fn(&data workbenchRegionHostData) void capture(value) { data.header = .Some(value) }) }
+
+    fn Tabs(self) Option<sinty.SidebarTabs> { cells.Read(self.cell, fn(data workbenchRegionHostData) Option<sinty.SidebarTabs> { data.tabs }) }
+
+    fn SetTabs(self, value Option<sinty.SidebarTabs>) void { self.cell.Edit(fn(&data workbenchRegionHostData) void capture(value) { data.tabs = value }) }
+
+    fn SingleTitle(self) sit.Label { cells.Read(self.cell, fn(data workbenchRegionHostData) sit.Label { values.Must(data.singleTitle) }) }
+
+    fn SetSingleTitle(self, value sit.Label) void { self.cell.Edit(fn(&data workbenchRegionHostData) void capture(value) { data.singleTitle = .Some(value) }) }
+
+    fn Stack(self) sit.Stack { cells.Read(self.cell, fn(data workbenchRegionHostData) sit.Stack { values.Must(data.stack) }) }
+
+    fn SetStack(self, value sit.Stack) void { self.cell.Edit(fn(&data workbenchRegionHostData) void capture(value) { data.stack = .Some(value) }) }
+
+    fn Inspector(self) Option<sinty.InspectorPanel> { cells.Read(self.cell, fn(data workbenchRegionHostData) Option<sinty.InspectorPanel> { data.inspector }) }
+
+    fn SetInspector(self, value Option<sinty.InspectorPanel>) void { self.cell.Edit(fn(&data workbenchRegionHostData) void capture(value) { data.inspector = value }) }
+
+    fn Views(self) cells.List<WorkbenchView> { cells.Read(self.cell, fn(data workbenchRegionHostData) cells.List<WorkbenchView> { data.views.Clone() }) }
+
+    fn SetViews(self, value cells.List<WorkbenchView>) void { self.cell.Edit(fn(&data workbenchRegionHostData) void capture(value) { data.views = value.Clone() }) }
+
+    fn Region(self) WorkbenchRegion { cells.Read(self.cell, fn(data workbenchRegionHostData) WorkbenchRegion { data.region }) }
+
+    fn SetRegion(self, value WorkbenchRegion) void { self.cell.Edit(fn(&data workbenchRegionHostData) void capture(value) { data.region = value }) }
+
+    fn OnCloseRequested(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data workbenchRegionHostData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitCloseRequested(self) void { cells.Read(self.cell, fn(data workbenchRegionHostData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Emit(true) }
+
+    fn ForgetCloseRequested(self, id u64) void { cells.Read(self.cell, fn(data workbenchRegionHostData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data workbenchRegionHostData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn ViewCount(self) u32 {
+        return values.UintOfI32(self.Views().Size())
+    }
+
+    fn RegionClass(self) String {
+        const subject = self.Region()
+        match subject {
+            Sidebar: {
+                return "edit-region-sidebar"
+            }
+            Inspector: {
+                return "edit-region-inspector"
+            }
+            _: {
+                return "edit-region-panel"
+            }
+        }
+    }
+
+    fn AddView(self, viewValue WorkbenchView) void {
+        var index = 0
+        while index < self.Views().Size() && self.Views().At(index).Priority() <= viewValue.Priority() {
+            index += 1
+        }
+        self.Views().Insert(index, viewValue.Clone())
+        if !self.Inspector().IsNone() {
+            values.Must(self.Inspector()).AddPage(viewValue.IdValue(), viewValue.Title(), "", viewValue.WidgetValue(), index < 3)
+            if self.Views().Size() == 1 {
+                values.Must(self.Inspector()).SetPage(viewValue.IdValue())
+            }
+            unported("workbench:102", "assignment to Sit.Widget.visible")
+            return
+        }
+        discard self.Stack().AddNamed(viewValue.WidgetValue(), viewValue.IdValue())
+        if self.Views().Size() == 1 {
+            self.Stack().SetVisibleChildName(viewValue.IdValue())
+        }
+        self.RebuildTabs()
+    }
+
+    fn RemoveView(self, id String) void {
+        var i u32 = 0
+        while i < values.UintOfI32(self.Views().Size()) {
+            if self.Views().At(values.IntOfU32(i)).IdValue() != id {
+                i = values.AddU32(i, 1)
+                continue
+            }
+            if !self.Inspector().IsNone() {
+                values.Must(self.Inspector()).RemovePage(id)
+            } else {
+                self.Stack().Remove(self.Views().At(values.IntOfU32(i)).WidgetValue())
+            }
+            discard self.Views().RemoveAt(values.IntOfU32(i))
+            break
+        }
+        if !self.Inspector().IsNone() {
+            unported("workbench:118", "assignment to Sit.Widget.visible")
+        } else {
+            self.RebuildTabs()
+        }
+    }
+
+    fn RebuildTabs(self) void {
+        if !self.Tabs().IsNone() {
+            self.Header().Remove(values.Must(self.Tabs()))
+        }
+        self.SetTabs(.None)
+        const many = self.Views().Size() > 1
+        self.Header().SetVisible(many)
+        self.SingleTitle().SetVisible(!many && self.Views().Size() == 1)
+        if self.Views().Size() == 1 {
+            self.SingleTitle().SetLabel(self.Views().At(0).Title())
+        }
+        if !many return
+        self.SetTabs(.Some(sinty.NewSidebarTabs(.None)))
+        unported("workbench:131", "assignment to Sit.Widget.margin_bottom")
+        if self.Region() == WorkbenchRegion.Panel {
+            unported("workbench:133", "assignment to Sit.Box.homogeneous")
+            unported("workbench:134", "assignment to Sit.Widget.hexpand")
+            unported("workbench:135", "assignment to Sit.Widget.halign")
+            self.SingleTitle().SetVisible(true)
+            self.SingleTitle().SetLabel("")
+        }
+        for viewValue in self.Views().Items() {
+            unported("workbench:140", "call Singularity.Widgets.BubbleSwitcher.add_option on Singularity.Widgets.SidebarTabs?")
+        }
+        unported("workbench:141", "call Singularity.Widgets.BubbleSwitcher.set_active on Singularity.Widgets.SidebarTabs?")
+        unported("workbench:142", "signal Singularity.Widgets.BubbleSwitcher.selected")
+        self.Header().Prepend(values.Must(self.Tabs()))
+    }
+
+    fn ShowView(self, id String) void {
+        if !self.Inspector().IsNone() {
+            values.Must(self.Inspector()).SetPage(id)
+            return
+        }
+        if self.Stack().GetChildByName(id).IsNone() return
+        self.Stack().SetVisibleChildName(id)
+        if !self.Tabs().IsNone() {
+            unported("workbench:153", "call Singularity.Widgets.BubbleSwitcher.set_active on Singularity.Widgets.SidebarTabs?")
+        }
+    }
+}
+
+fn NoWorkbenchRegionHost() WorkbenchRegionHost { WorkbenchRegionHost { native = .None cell = cells.NullCell<workbenchRegionHostData>() } }
+
+fn workbenchRegionHostFields() workbenchRegionHostData {
+
+    workbenchRegionHostData {
+        header = .None
+        tabs = .None
+        singleTitle = .None
+        stack = .None
+        inspector = .None
+        views = cells.Handles<WorkbenchView>()
+        region = WorkbenchRegion.Sidebar
+        closeRequestedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshWorkbenchRegionHost() WorkbenchRegionHost {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    WorkbenchRegionHost { native = .Some(base) cell = cells.NewCell(workbenchRegionHostFields()) }
+}
+
+fn NewWorkbenchRegionHost(region WorkbenchRegion) WorkbenchRegionHost {
+    const made = freshWorkbenchRegionHost()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(0)
+    made.SetRegion(region)
+    made.base().AddCssClass("edit-region")
+    made.base().AddCssClass(made.RegionClass())
+    if made.Region() == WorkbenchRegion.Inspector {
+        made.SetInspector(.Some(unported("workbench:52", "NewInspectorPanel wants width i32, insetHeader bool")))
+        values.Must(made.Inspector()).Widget.SetVexpand(true)
+        const owner = made.Clone()
+        discard values.Must(made.Inspector()).OnPageChosen(fn(name String) void capture($owner) {
+            values.Must(owner.Inspector()).SetPage(name)
+        })
+        made.base().Append(values.Must(made.Inspector()).Widget)
+        return
+    }
+    made.SetHeader(sit.NewBox(sit.Orientation.Horizontal, 6))
+    made.Header().AddCssClass("edit-region-header")
+    made.SetSingleTitle(sit.NewLabel(""))
+    made.SingleTitle().SetXalign(0)
+    made.SingleTitle().SetHexpand(true)
+    made.SingleTitle().AddCssClass("heading")
+    made.SingleTitle().SetVisible(false)
+    made.Header().Append(made.SingleTitle())
+    if made.Region() == WorkbenchRegion.Panel {
+        const close = sit.NewButtonFromIconName("window-close-symbolic")
+        close.AddCssClass("flat")
+        close.SetValign(sit.Align.Center)
+        close.SetTooltipText(i18n.Tr("Hide Panel"))
+        const owner = made.Clone()
+        discard close.OnClicked(fn() void capture($owner) {
+            owner.EmitCloseRequested()
+        })
+        made.Header().Append(close)
+    }
+    made.base().Append(made.Header())
+    made.SetStack(sit.NewStack())
+    made.Stack().SetTransitionType(sit.StackTransitionType.Crossfade)
+    made.Stack().SetTransitionDuration(120)
+    made.Stack().SetVexpand(true)
+    made.Stack().SetHhomogeneous(false)
+    made.Stack().SetVhomogeneous(false)
+    made.base().Append(made.Stack())
+    made
+}
+
+struct paletteCommandData {
+    iconName String
+    title String
+    subtitle Option<String>
+    shortcut Option<String>
+    group Option<String>
+    chosenEvent cells.Signal<bool>
+}
+
+struct PaletteCommand implements cells.Handle<PaletteCommand> {
+    cell cells.Cell<paletteCommandData>
+
+    fn Clone(self) PaletteCommand { PaletteCommand { cell = self.cell.Clone() } }
+
+    fn Same(self, other PaletteCommand) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IconName(self) String { cells.Read(self.cell, fn(data paletteCommandData) String { strings.Copy(data.iconName) }) }
+
+    fn SetIconName(self, value String) void { self.cell.Edit(fn(&data paletteCommandData) void capture(value) { data.iconName = strings.Copy(value) }) }
+
+    fn Title(self) String { cells.Read(self.cell, fn(data paletteCommandData) String { strings.Copy(data.title) }) }
+
+    fn SetTitle(self, value String) void { self.cell.Edit(fn(&data paletteCommandData) void capture(value) { data.title = strings.Copy(value) }) }
+
+    fn Subtitle(self) Option<String> { cells.Read(self.cell, fn(data paletteCommandData) Option<String> { cells.CopyOption(data.subtitle) }) }
+
+    fn SetSubtitle(self, value Option<String>) void { self.cell.Edit(fn(&data paletteCommandData) void capture(value) { data.subtitle = cells.CopyOption(value) }) }
+
+    fn Shortcut(self) Option<String> { cells.Read(self.cell, fn(data paletteCommandData) Option<String> { cells.CopyOption(data.shortcut) }) }
+
+    fn SetShortcut(self, value Option<String>) void { self.cell.Edit(fn(&data paletteCommandData) void capture(value) { data.shortcut = cells.CopyOption(value) }) }
+
+    fn Group(self) Option<String> { cells.Read(self.cell, fn(data paletteCommandData) Option<String> { cells.CopyOption(data.group) }) }
+
+    fn SetGroup(self, value Option<String>) void { self.cell.Edit(fn(&data paletteCommandData) void capture(value) { data.group = cells.CopyOption(value) }) }
+
+    fn OnChosen(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data paletteCommandData) cells.Signal<bool> { data.chosenEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChosen(self) void { cells.Read(self.cell, fn(data paletteCommandData) cells.Signal<bool> { data.chosenEvent.Clone() }).Emit(true) }
+
+    fn ForgetChosen(self, id u64) void { cells.Read(self.cell, fn(data paletteCommandData) cells.Signal<bool> { data.chosenEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data paletteCommandData) cells.Signal<bool> { data.chosenEvent.Clone() }).Disconnect(id)
+    }
+}
+
+fn NoPaletteCommand() PaletteCommand { PaletteCommand { cell = cells.NullCell<paletteCommandData>() } }
+
+fn paletteCommandFields() paletteCommandData {
+
+    paletteCommandData {
+        iconName = ""
+        title = ""
+        subtitle = .None
+        shortcut = .None
+        group = .None
+        chosenEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshPaletteCommand() PaletteCommand {
+
+    PaletteCommand { cell = cells.NewCell(paletteCommandFields()) }
+}
+
+fn NewPaletteCommand(iconName String, title String, subtitle Option<String>, shortcut Option<String>, group Option<String>, actionValue PaletteAction) PaletteCommand {
+    const made = freshPaletteCommand()
+    made.SetIconName(strings.Copy(iconName))
+    made.SetTitle(strings.Copy(title))
+    made.SetSubtitle(cells.CopyOption(subtitle))
+    made.SetShortcut(cells.CopyOption(shortcut))
+    made.SetGroup(cells.CopyOption(group))
+    const run = actionValue.Clone()
+    const run2 = run.Clone()
+    discard made.OnChosen(fn() void capture($run2) {
+        run2.Call()
+    })
+    made
+}
+
+struct workbenchData {
+    commands cells.List<PaletteCommand>
+    byId cells.Map<String, WorkbenchView>
+    sidebar WorkbenchRegionHost
+    inspector WorkbenchRegionHost
+    panel WorkbenchRegionHost
+    inspectorRevealer Option<sit.Revealer>
+    panelRevealer Option<sit.Revealer>
+    statusStart Option<sit.Box>
+    statusEnd Option<sit.Box>
+    viewShownEvent cells.Signal<WorkbenchView>
+    commandsChangedEvent cells.Signal<bool>
+}
+
+struct Workbench implements cells.Handle<Workbench> {
+    cell cells.Cell<workbenchData>
+
+    fn Clone(self) Workbench { Workbench { cell = self.cell.Clone() } }
+
+    fn Same(self, other Workbench) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Commands(self) cells.List<PaletteCommand> { cells.Read(self.cell, fn(data workbenchData) cells.List<PaletteCommand> { data.commands.Clone() }) }
+
+    fn SetCommands(self, value cells.List<PaletteCommand>) void { self.cell.Edit(fn(&data workbenchData) void capture(value) { data.commands = value.Clone() }) }
+
+    fn ById(self) cells.Map<String, WorkbenchView> { cells.Read(self.cell, fn(data workbenchData) cells.Map<String, WorkbenchView> { data.byId.Clone() }) }
+
+    fn SetById(self, value cells.Map<String, WorkbenchView>) void { self.cell.Edit(fn(&data workbenchData) void capture(value) { data.byId = value.Clone() }) }
+
+    fn Sidebar(self) WorkbenchRegionHost { cells.Read(self.cell, fn(data workbenchData) WorkbenchRegionHost { data.sidebar.Clone() }) }
+
+    fn SetSidebar(self, value WorkbenchRegionHost) void { self.cell.Edit(fn(&data workbenchData) void capture(value) { data.sidebar = value.Clone() }) }
+
+    fn Inspector(self) WorkbenchRegionHost { cells.Read(self.cell, fn(data workbenchData) WorkbenchRegionHost { data.inspector.Clone() }) }
+
+    fn SetInspector(self, value WorkbenchRegionHost) void { self.cell.Edit(fn(&data workbenchData) void capture(value) { data.inspector = value.Clone() }) }
+
+    fn Panel(self) WorkbenchRegionHost { cells.Read(self.cell, fn(data workbenchData) WorkbenchRegionHost { data.panel.Clone() }) }
+
+    fn SetPanel(self, value WorkbenchRegionHost) void { self.cell.Edit(fn(&data workbenchData) void capture(value) { data.panel = value.Clone() }) }
+
+    fn InspectorRevealer(self) sit.Revealer { cells.Read(self.cell, fn(data workbenchData) sit.Revealer { values.Must(data.inspectorRevealer) }) }
+
+    fn SetInspectorRevealer(self, value sit.Revealer) void { self.cell.Edit(fn(&data workbenchData) void capture(value) { data.inspectorRevealer = .Some(value) }) }
+
+    fn PanelRevealer(self) sit.Revealer { cells.Read(self.cell, fn(data workbenchData) sit.Revealer { values.Must(data.panelRevealer) }) }
+
+    fn SetPanelRevealer(self, value sit.Revealer) void { self.cell.Edit(fn(&data workbenchData) void capture(value) { data.panelRevealer = .Some(value) }) }
+
+    fn StatusStart(self) sit.Box { cells.Read(self.cell, fn(data workbenchData) sit.Box { values.Must(data.statusStart) }) }
+
+    fn SetStatusStart(self, value sit.Box) void { self.cell.Edit(fn(&data workbenchData) void capture(value) { data.statusStart = .Some(value) }) }
+
+    fn StatusEnd(self) sit.Box { cells.Read(self.cell, fn(data workbenchData) sit.Box { values.Must(data.statusEnd) }) }
+
+    fn SetStatusEnd(self, value sit.Box) void { self.cell.Edit(fn(&data workbenchData) void capture(value) { data.statusEnd = .Some(value) }) }
+
+    fn OnViewShown(self, $handler fn(WorkbenchView) void) u64 { cells.Read(self.cell, fn(data workbenchData) cells.Signal<WorkbenchView> { data.viewShownEvent.Clone() }).Connect($handler) }
+
+    fn EmitViewShown(self, viewValue WorkbenchView) void { cells.Read(self.cell, fn(data workbenchData) cells.Signal<WorkbenchView> { data.viewShownEvent.Clone() }).Emit(viewValue) }
+
+    fn ForgetViewShown(self, id u64) void { cells.Read(self.cell, fn(data workbenchData) cells.Signal<WorkbenchView> { data.viewShownEvent.Clone() }).Disconnect(id) }
+
+    fn OnCommandsChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data workbenchData) cells.Signal<bool> { data.commandsChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitCommandsChanged(self) void { cells.Read(self.cell, fn(data workbenchData) cells.Signal<bool> { data.commandsChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetCommandsChanged(self, id u64) void { cells.Read(self.cell, fn(data workbenchData) cells.Signal<bool> { data.commandsChangedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data workbenchData) cells.Signal<WorkbenchView> { data.viewShownEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data workbenchData) cells.Signal<bool> { data.commandsChangedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn RegisterCommand(self, item PaletteCommand) void {
+        self.Commands().Add(item.Clone())
+        self.EmitCommandsChanged()
+    }
+
+    fn UnregisterCommand(self, item PaletteCommand) void {
+        discard self.Commands().Remove(item)
+        self.EmitCommandsChanged()
+    }
+
+    fn GetCommands(self) cells.List<PaletteCommand> {
+        return self.Commands().Copy()
+    }
+
+    fn HostFor(self, region WorkbenchRegion) WorkbenchRegionHost {
+        match region {
+            Sidebar: {
+                return self.Sidebar()
+            }
+            Inspector: {
+                return self.Inspector()
+            }
+            _: {
+                return self.Panel()
+            }
+        }
+    }
+
+    fn RegisterView(self, viewValue WorkbenchView) void {
+        if self.ById().Has(viewValue.IdValue()) return
+        self.ById().Set(viewValue.IdValue(), viewValue.Clone())
+        self.HostFor(viewValue.Region()).AddView(viewValue)
+    }
+
+    fn UnregisterView(self, id String) void {
+        const viewValue = values.ValueOr<WorkbenchView>(self.ById().Get(id), NoWorkbenchView())
+        if viewValue.IsNull() return
+        self.HostFor(viewValue.Region()).RemoveView(id)
+        discard self.ById().Unset(id)
+    }
+
+    fn ShowView(self, id String) void {
+        const viewValue = values.ValueOr<WorkbenchView>(self.ById().Get(id), NoWorkbenchView())
+        if viewValue.IsNull() return
+        self.HostFor(viewValue.Region()).ShowView(id)
+        if viewValue.Region() == WorkbenchRegion.Inspector {
+            self.InspectorRevealer().SetRevealChild(true)
+        } else {
+            if viewValue.Region() == WorkbenchRegion.Panel {
+                self.PanelRevealer().SetRevealChild(true)
+            }
+        }
+        self.EmitViewShown(viewValue)
+    }
+
+    fn AddStatusItem(self, item sit.WidgetRef, align StatusAlign, tooltip Option<String>) sit.WidgetRef {
+        item.AddCssClass("edit-status-item")
+        if !tooltip.IsNone() {
+            item.SetTooltipText(cells.OrEmpty(tooltip))
+        }
+        if align == StatusAlign.Start {
+            self.StatusStart().Append(item)
+        } else {
+            self.StatusEnd().Append(item)
+        }
+        return item
+    }
+
+    fn RemoveStatusItem(self, item sit.WidgetRef) void {
+        const parent = item.GetParent()
+        if parent.Same(self.StatusStart()) {
+            self.StatusStart().Remove(item)
+        } else {
+            if parent.Same(self.StatusEnd()) {
+                self.StatusEnd().Remove(item)
+            }
+        }
+    }
+
+    fn IsViewVisible(self, id String) bool {
+        const viewValue = values.ValueOr<WorkbenchView>(self.ById().Get(id), NoWorkbenchView())
+        if viewValue.IsNull() return false
+        if viewValue.Region() == WorkbenchRegion.Panel && !self.PanelRevealer().GetRevealChild() return false
+        if viewValue.Region() == WorkbenchRegion.Inspector && !self.InspectorRevealer().GetRevealChild() return false
+        return viewValue.WidgetValue().GetMapped()
+    }
+
+    fn HideRegion(self, region WorkbenchRegion) void {
+        if region == WorkbenchRegion.Panel {
+            self.PanelRevealer().SetRevealChild(false)
+        } else {
+            if region == WorkbenchRegion.Inspector {
+                self.InspectorRevealer().SetRevealChild(false)
+            }
+        }
+    }
+}
+
+fn NoWorkbench() Workbench { Workbench { cell = cells.NullCell<workbenchData>() } }
+
+fn workbenchFields() workbenchData {
+
+    workbenchData {
+        commands = cells.Handles<PaletteCommand>()
+        byId = cells.TextMap<WorkbenchView>(fn(value WorkbenchView) WorkbenchView { value.Clone() })
+        sidebar = NoWorkbenchRegionHost()
+        inspector = NoWorkbenchRegionHost()
+        panel = NoWorkbenchRegionHost()
+        inspectorRevealer = .None
+        panelRevealer = .None
+        statusStart = .None
+        statusEnd = .None
+        viewShownEvent = cells.NewSignal<WorkbenchView>()
+        commandsChangedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshWorkbench() Workbench {
+
+    Workbench { cell = cells.NewCell(workbenchFields()) }
+}
+
+fn NewWorkbench() Workbench {
+    const made = freshWorkbench()
+    made.SetSidebar(NewWorkbenchRegionHost(WorkbenchRegion.Sidebar))
+    made.SetInspector(NewWorkbenchRegionHost(WorkbenchRegion.Inspector))
+    made.SetPanel(NewWorkbenchRegionHost(WorkbenchRegion.Panel))
+    made.SetInspectorRevealer(sit.NewRevealer())
+    made.InspectorRevealer().SetTransitionType(sit.RevealerTransitionType.SlideLeft)
+    made.InspectorRevealer().SetTransitionDuration(180)
+    made.InspectorRevealer().SetChild(made.Inspector().base())
+    const owner = made.Clone()
+    discard made.Inspector().OnCloseRequested(fn() void capture($owner) {
+        owner.InspectorRevealer().SetRevealChild(false)
+    })
+    made.Panel().base().SetVexpand(false)
+    unported("workbench:220", "assignment to Sit.Widget.height_request")
+    made.SetPanelRevealer(sit.NewRevealer())
+    made.PanelRevealer().SetVexpand(false)
+    made.PanelRevealer().SetTransitionType(sit.RevealerTransitionType.SlideUp)
+    made.PanelRevealer().SetTransitionDuration(180)
+    made.PanelRevealer().SetChild(made.Panel().base())
+    const owner2 = made.Clone()
+    discard made.Panel().OnCloseRequested(fn() void capture($owner2) {
+        owner2.PanelRevealer().SetRevealChild(false)
+    })
+    made.SetStatusStart(sit.NewBox(sit.Orientation.Horizontal, 0))
+    made.SetStatusEnd(sit.NewBox(sit.Orientation.Horizontal, 0))
+    made
+}

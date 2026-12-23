@@ -1,0 +1,517 @@
+package main
+
+import sinty.cells
+import sinty.fibers
+import sinty.jsondoc
+import sinty.streams
+import sinty.values
+import sit
+import std.text as strings
+
+struct acpClientNotification {
+    method String
+    prm jsondoc.Object
+}
+
+struct acpClientRequest {
+    method String
+    prm jsondoc.Object
+    reply AcpReply
+}
+
+struct sourceFuncData {
+    run fn() bool
+}
+
+struct SourceFunc implements cells.Handle<SourceFunc> {
+    cell cells.Cell<sourceFuncData>
+
+    fn Clone(self) SourceFunc { SourceFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other SourceFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) bool { cells.Read(self.cell, fn(data sourceFuncData) bool { runSourceFunc(data.run) }) }
+}
+
+fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullCell<sourceFuncData>() } }
+
+fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = run }) } }
+
+fn runSourceFunc(action fn() bool) bool { action() }
+
+struct acpReplyData {
+    client weakAcpClient
+    id jsondoc.Node
+    answered bool
+}
+
+struct AcpReply implements cells.Handle<AcpReply> {
+    cell cells.Cell<acpReplyData>
+
+    fn Clone(self) AcpReply { AcpReply { cell = self.cell.Clone() } }
+
+    fn Same(self, other AcpReply) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Client(self) AcpClient { cells.Read(self.cell, fn(data acpReplyData) AcpClient { data.client.Get() }) }
+
+    fn SetClient(self, value AcpClient) void { self.cell.Edit(fn(&data acpReplyData) void capture(value) { data.client = value.Weak() }) }
+
+    fn IdValue(self) jsondoc.Node { cells.Read(self.cell, fn(data acpReplyData) jsondoc.Node { data.id.Clone() }) }
+
+    fn SetIdValue(self, value jsondoc.Node) void { self.cell.Edit(fn(&data acpReplyData) void capture(value) { data.id = value.Clone() }) }
+
+    fn Answered(self) bool { cells.Read(self.cell, fn(data acpReplyData) bool { data.answered }) }
+
+    fn SetAnswered(self, value bool) void { self.cell.Edit(fn(&data acpReplyData) void capture(value) { data.answered = value }) }
+
+    fn Result(self, valueValue jsondoc.Node) void {
+        if self.Answered() return
+        self.SetAnswered(true)
+        self.Client().SendResponse(self.IdValue(), valueValue, .None, 0)
+    }
+
+    fn ResultObject(self, valueValue jsondoc.Object) void {
+        self.Result(unported("agents_acp_client:22", "call Json.Node.init_object on Json.Node"))
+    }
+
+    fn Error(self, code i32, message String) void {
+        if self.Answered() return
+        self.SetAnswered(true)
+        self.Client().SendResponse(self.IdValue(), jsondoc.NoNode(), .Some(strings.Copy(message)), code)
+    }
+}
+
+fn NoAcpReply() AcpReply { AcpReply { cell = cells.NullCell<acpReplyData>() } }
+
+fn acpReplyFields() acpReplyData {
+
+    acpReplyData {
+        client = NoAcpClient().Weak()
+        id = jsondoc.NoNode()
+        answered = false
+    }
+}
+
+fn freshAcpReply() AcpReply {
+
+    AcpReply { cell = cells.NewCell(acpReplyFields()) }
+}
+
+fn NewAcpReply(client AcpClient, id jsondoc.Node) AcpReply {
+    const made = freshAcpReply()
+    made.SetClient(client.Clone())
+    made.SetIdValue(id.Clone())
+    made
+}
+
+struct acpPendingData {
+    callback SourceFunc
+    result jsondoc.Node
+    error Option<String>
+}
+
+struct AcpPending implements cells.Handle<AcpPending> {
+    cell cells.Cell<acpPendingData>
+
+    fn Clone(self) AcpPending { AcpPending { cell = self.cell.Clone() } }
+
+    fn Same(self, other AcpPending) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Callback(self) SourceFunc { cells.Read(self.cell, fn(data acpPendingData) SourceFunc { data.callback.Clone() }) }
+
+    fn SetCallback(self, value SourceFunc) void { self.cell.Edit(fn(&data acpPendingData) void capture(value) { data.callback = value.Clone() }) }
+
+    fn Result(self) jsondoc.Node { cells.Read(self.cell, fn(data acpPendingData) jsondoc.Node { data.result.Clone() }) }
+
+    fn SetResult(self, value jsondoc.Node) void { self.cell.Edit(fn(&data acpPendingData) void capture(value) { data.result = value.Clone() }) }
+
+    fn Error(self) Option<String> { cells.Read(self.cell, fn(data acpPendingData) Option<String> { cells.CopyOption(data.error) }) }
+
+    fn SetError(self, value Option<String>) void { self.cell.Edit(fn(&data acpPendingData) void capture(value) { data.error = cells.CopyOption(value) }) }
+}
+
+fn NoAcpPending() AcpPending { AcpPending { cell = cells.NullCell<acpPendingData>() } }
+
+fn acpPendingFields() acpPendingData {
+
+    acpPendingData {
+        callback = NoSourceFunc()
+        result = jsondoc.NoNode()
+        error = .None
+    }
+}
+
+fn freshAcpPending() AcpPending {
+
+    AcpPending { cell = cells.NewCell(acpPendingFields()) }
+}
+
+fn NewAcpPending() AcpPending {
+    const made = freshAcpPending()
+    made
+}
+
+struct weakAcpClient {
+    cell cells.Weak<acpClientData>
+
+    fn Clone(self) weakAcpClient { weakAcpClient { cell = self.cell.Clone() } }
+
+    fn Get(self) AcpClient { AcpClient { cell = self.cell.Get() } }
+}
+
+struct acpClientData {
+    proc streams.Subprocess
+    input streams.InputStream
+    output streams.OutputStream
+    nextId i32
+    pending cells.Map<i32, AcpPending>
+    alive bool
+    dsh Dsh
+    notificationEvent cells.Signal<acpClientNotification>
+    requestEvent cells.Signal<acpClientRequest>
+    stderrLineEvent cells.Signal<String>
+    exitedEvent cells.Signal<bool>
+}
+
+struct AcpClient implements cells.Handle<AcpClient> {
+    cell cells.Cell<acpClientData>
+
+    fn Clone(self) AcpClient { AcpClient { cell = self.cell.Clone() } }
+
+    fn Same(self, other AcpClient) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Weak(self) weakAcpClient { weakAcpClient { cell = self.cell.Weak() } }
+
+    fn Proc(self) streams.Subprocess { cells.Read(self.cell, fn(data acpClientData) streams.Subprocess { data.proc.Clone() }) }
+
+    fn SetProc(self, value streams.Subprocess) void { self.cell.Edit(fn(&data acpClientData) void capture(value) { data.proc = value.Clone() }) }
+
+    fn Input(self) streams.InputStream { cells.Read(self.cell, fn(data acpClientData) streams.InputStream { data.input.Clone() }) }
+
+    fn SetInput(self, value streams.InputStream) void { self.cell.Edit(fn(&data acpClientData) void capture(value) { data.input = value.Clone() }) }
+
+    fn Output(self) streams.OutputStream { cells.Read(self.cell, fn(data acpClientData) streams.OutputStream { data.output.Clone() }) }
+
+    fn SetOutput(self, value streams.OutputStream) void { self.cell.Edit(fn(&data acpClientData) void capture(value) { data.output = value.Clone() }) }
+
+    fn NextId(self) i32 { cells.Read(self.cell, fn(data acpClientData) i32 { data.nextId }) }
+
+    fn SetNextId(self, value i32) void { self.cell.Edit(fn(&data acpClientData) void capture(value) { data.nextId = value }) }
+
+    fn Pending(self) cells.Map<i32, AcpPending> { cells.Read(self.cell, fn(data acpClientData) cells.Map<i32, AcpPending> { data.pending.Clone() }) }
+
+    fn SetPending(self, value cells.Map<i32, AcpPending>) void { self.cell.Edit(fn(&data acpClientData) void capture(value) { data.pending = value.Clone() }) }
+
+    fn Alive(self) bool { cells.Read(self.cell, fn(data acpClientData) bool { data.alive }) }
+
+    fn SetAlive(self, value bool) void { self.cell.Edit(fn(&data acpClientData) void capture(value) { data.alive = value }) }
+
+    fn Dsh(self) Dsh { cells.Read(self.cell, fn(data acpClientData) Dsh { data.dsh.Clone() }) }
+
+    fn SetDsh(self, value Dsh) void { self.cell.Edit(fn(&data acpClientData) void capture(value) { data.dsh = value.Clone() }) }
+
+    fn OnNotification(self, $handler fn(String, jsondoc.Object) void) u64 { cells.Read(self.cell, fn(data acpClientData) cells.Signal<acpClientNotification> { data.notificationEvent.Clone() }).Connect(fn(value acpClientNotification) void capture($handler) { handler(value.method, value.prm) }) }
+
+    fn EmitNotification(self, method String, prm jsondoc.Object) void { cells.Read(self.cell, fn(data acpClientData) cells.Signal<acpClientNotification> { data.notificationEvent.Clone() }).Emit(acpClientNotification { method = strings.Copy(method) prm = prm.Clone() }) }
+
+    fn ForgetNotification(self, id u64) void { cells.Read(self.cell, fn(data acpClientData) cells.Signal<acpClientNotification> { data.notificationEvent.Clone() }).Disconnect(id) }
+
+    fn OnRequest(self, $handler fn(String, jsondoc.Object, AcpReply) void) u64 { cells.Read(self.cell, fn(data acpClientData) cells.Signal<acpClientRequest> { data.requestEvent.Clone() }).Connect(fn(value acpClientRequest) void capture($handler) { handler(value.method, value.prm, value.reply) }) }
+
+    fn EmitRequest(self, method String, prm jsondoc.Object, reply AcpReply) void { cells.Read(self.cell, fn(data acpClientData) cells.Signal<acpClientRequest> { data.requestEvent.Clone() }).Emit(acpClientRequest { method = strings.Copy(method) prm = prm.Clone() reply = reply.Clone() }) }
+
+    fn ForgetRequest(self, id u64) void { cells.Read(self.cell, fn(data acpClientData) cells.Signal<acpClientRequest> { data.requestEvent.Clone() }).Disconnect(id) }
+
+    fn OnStderrLine(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data acpClientData) cells.Signal<String> { data.stderrLineEvent.Clone() }).Connect($handler) }
+
+    fn EmitStderrLine(self, line String) void { cells.Read(self.cell, fn(data acpClientData) cells.Signal<String> { data.stderrLineEvent.Clone() }).Emit(line) }
+
+    fn ForgetStderrLine(self, id u64) void { cells.Read(self.cell, fn(data acpClientData) cells.Signal<String> { data.stderrLineEvent.Clone() }).Disconnect(id) }
+
+    fn OnExited(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data acpClientData) cells.Signal<bool> { data.exitedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitExited(self) void { cells.Read(self.cell, fn(data acpClientData) cells.Signal<bool> { data.exitedEvent.Clone() }).Emit(true) }
+
+    fn ForgetExited(self, id u64) void { cells.Read(self.cell, fn(data acpClientData) cells.Signal<bool> { data.exitedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data acpClientData) cells.Signal<acpClientNotification> { data.notificationEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data acpClientData) cells.Signal<acpClientRequest> { data.requestEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data acpClientData) cells.Signal<String> { data.stderrLineEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data acpClientData) cells.Signal<bool> { data.exitedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Start(self, argv cells.List<String>, cwd String, env cells.List<String>) Result<bool, values.Fault> {
+        const launcher = streams.NewSubprocessLauncher((1 | 4) | 16)
+        launcher.SetCwd(cwd)
+        if !env.IsNull() {
+            launcher.SetEnviron(env)
+        }
+        const got = launcher.Spawnv(argv) else fault { return .Err(fault) }
+        self.SetProc(got.Clone())
+        self.SetInput(self.Proc().StdoutPipe().Clone())
+        self.Input().SetNewlineType(streams.Newline.Lf)
+        self.SetOutput(self.Proc().StdinPipe())
+        self.SetAlive(true)
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.ReadLoop()
+        })
+        const owner2 = self.Clone()
+        fibers.Start(fn() void capture($owner2) {
+            owner2.ReadStderr(owner2.Proc().StderrPipe().Clone())
+        })
+        unported("agents_acp_client:65", "call GLib.Subprocess.wait_async on GLib.Subprocess.wait_async")
+        .Ok(true)
+    }
+
+    fn Stop(self) void {
+        if !self.Proc().IsNull() {
+            self.Proc().ForceExit()
+        }
+        self.Shutdown("agent stopped")
+    }
+
+    fn Shutdown(self, reason String) void {
+        if !self.Alive() return
+        self.SetAlive(false)
+        for id in self.Pending().Keys().Items() {
+            const p = values.ValueOr<AcpPending>(self.Pending().Get(id), NoAcpPending())
+            p.SetError(.Some(strings.Copy(reason)))
+            const resume = p.Callback().Clone()
+            discard sit.AddIdle(200, fn() bool capture($resume) { resume.Call() })
+        }
+        self.Pending().Clear()
+        self.EmitExited()
+    }
+
+    fn Write(self, message jsondoc.Object) void {
+        if !self.Alive() return
+        message.SetStringMember("jsonrpc", "2.0")
+        const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+        node.SetObject(message)
+        var line = jsondoc.ToString(node, false) + "\n"
+        if !self.Dsh().IsNull() {
+            line = self.Dsh().ToGuestText(line)
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            var written u64 = 0
+            var count i64 = 0
+            const got = self.Output().WriteAll(values.OctetsOfText(line), &count, streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            written = values.UlongOfI64(count)
+            const got2 = self.Output().Flush(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                self.EmitStderrLine("write failed: " + e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn SendResponse(self, id jsondoc.Node, result jsondoc.Node, error Option<String>, code i32) void {
+        const msg = jsondoc.NewObject()
+        msg.SetMember("id", id.Clone())
+        if !error.IsNone() {
+            const err = jsondoc.NewObject()
+            err.SetIntMember("code", i64.From(code) if code != 0 else -32603)
+            err.SetStringMember("message", cells.OrEmpty(error))
+            msg.SetObjectMember("error", err)
+        } else {
+            const found = result.Clone()
+            msg.SetMember("result", found.Clone() if !found.IsNull() else jsondoc.NewNode(jsondoc.NodeType.Null))
+        }
+        self.Write(msg)
+    }
+
+    fn Notify(self, method String, prm jsondoc.Object) void {
+        const msg = jsondoc.NewObject()
+        msg.SetStringMember("method", method)
+        msg.SetObjectMember("params", prm)
+        self.Write(msg)
+    }
+
+    fn Call(self, method String, prm jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+        if !self.Alive() {
+            return .Err(values.NewFault("GLib.IOError.CLOSED", "agent is not running"))
+        }
+        const before = self.NextId()
+        self.SetNextId(self.NextId() + 1)
+        const id = before
+        const p = NewAcpPending()
+        const waiting = fibers.Current()
+        const resume = NewSourceFunc(fn() bool capture($waiting) {
+            waiting.Resume()
+            false
+        })
+        p.SetCallback(resume.Clone())
+        self.Pending().Set(id, p.Clone())
+        const msg = jsondoc.NewObject()
+        msg.SetIntMember("id", i64.From(id))
+        msg.SetStringMember("method", method)
+        msg.SetObjectMember("params", prm)
+        self.Write(msg)
+        fibers.Pause()
+        if !p.Error().IsNone() {
+            return .Err(values.NewFault("GLib.IOError.FAILED", cells.OrEmpty(p.Error())))
+        }
+        return .Ok(p.Result())
+    }
+
+    fn Dispatch(self, msg jsondoc.Object) void {
+        const hasId = msg.HasMember("id") && msg.GetMember("id").GetNodeType() != jsondoc.NodeType.Null
+        if msg.HasMember("method") {
+            const prm = msg.GetObjectMember("params") if msg.HasMember("params") && msg.GetMember("params").GetNodeType() == jsondoc.NodeType.Object else jsondoc.NewObject()
+            if hasId {
+                const reply = NewAcpReply(self, msg.GetMember("id"))
+                self.EmitRequest(msg.GetStringMember("method"), prm, reply)
+                if !reply.Answered() && !unported("agents_acp_client:146", "call GLib.Object.get_data on x") {
+                    reply.Error(-32601, "method not supported")
+                }
+            } else {
+                self.EmitNotification(msg.GetStringMember("method"), prm)
+            }
+            return
+        }
+        if !hasId return
+        const id = values.IntOfI64(msg.GetIntMember("id"))
+        const p = values.ValueOr<AcpPending>(self.Pending().Get(id), NoAcpPending())
+        if p.IsNull() return
+        discard self.Pending().Unset(id)
+        if msg.HasMember("error") {
+            const err = msg.GetObjectMember("error")
+            p.SetError(.Some(err.GetStringMember("message")) if err.HasMember("message") else .Some("agent error"))
+        } else {
+            if msg.HasMember("result") {
+                p.SetResult(msg.GetMember("result").Clone())
+            }
+        }
+        const resume = p.Callback().Clone()
+        discard sit.AddIdle(200, fn() bool capture($resume) { resume.Call() })
+    }
+
+    fn ReadLoop(self) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            while self.Alive() {
+                var len u64 = 0
+                const got = self.Input().ReadLine(streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                var line = cells.CopyOption(got)
+                if line.IsNone() break
+                line = .Some(cells.Strip(cells.OrEmpty(line)))
+                if cells.IsText(line, "") || !strings.StartsWith(cells.OrEmpty(line), "{") {
+                    if !cells.IsText(line, "") {
+                        self.EmitStderrLine(cells.OrEmpty(line))
+                    }
+                    continue
+                }
+                if !self.Dsh().IsNull() {
+                    line = .Some(self.Dsh().ToHostText(cells.OrEmpty(line)))
+                }
+                const parser = jsondoc.NewParser()
+                var failure2 Option<values.Fault> = .None
+                while true {
+                    const got2 = parser.LoadFromData(cells.OrEmpty(line)) else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    break
+                }
+                match failure2 {
+                    Some(e): {
+                        self.EmitStderrLine("bad message: " + e.Message)
+                        continue
+                    }
+                    None: {}
+                }
+                const root = parser.GetRoot()
+                if !root.IsNull() && root.GetNodeType() == jsondoc.NodeType.Object {
+                    self.Dispatch(root.GetObject())
+                }
+            }
+            if !failure.IsNone() break
+            break
+        }
+        match failure {
+            Some(e): {
+                self.EmitStderrLine("read failed: " + e.Message)
+            }
+            None: {}
+        }
+        self.Shutdown("agent closed the connection")
+    }
+
+    fn ReadStderr(self, err streams.InputStream) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            while true {
+                var len u64 = 0
+                const got = err.ReadLine(streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const line = cells.CopyOption(got)
+                if line.IsNone() return
+                self.EmitStderrLine(cells.OrEmpty(line))
+            }
+            if !failure.IsNone() break
+            break
+        }
+    }
+}
+
+fn NoAcpClient() AcpClient { AcpClient { cell = cells.NullCell<acpClientData>() } }
+
+fn acpClientFields() acpClientData {
+
+    acpClientData {
+        proc = streams.NoSubprocess()
+        input = streams.NoInputStream()
+        output = streams.NoOutputStream()
+        nextId = 1
+        pending = cells.IntMap<AcpPending>(fn(value AcpPending) AcpPending { value.Clone() })
+        alive = false
+        dsh = NoDsh()
+        notificationEvent = cells.NewSignal<acpClientNotification>()
+        requestEvent = cells.NewSignal<acpClientRequest>()
+        stderrLineEvent = cells.NewSignal<String>()
+        exitedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshAcpClient() AcpClient {
+
+    AcpClient { cell = cells.NewCell(acpClientFields()) }
+}
+
+fn NewAcpClient() AcpClient {
+    const made = freshAcpClient()
+    made
+}

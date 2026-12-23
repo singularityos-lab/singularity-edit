@@ -1,0 +1,542 @@
+package main
+
+import sinty.appcore
+import sinty.cells
+import sinty.fibers
+import sinty.numeric
+import sinty.platform
+import sinty.streams
+import sinty.values
+import std.format
+import std.text as strings
+
+struct restorePointData {
+    root String
+    tree Option<String>
+    snapshotDir Option<String>
+    files cells.List<String>
+}
+
+struct RestorePoint implements cells.Handle<RestorePoint> {
+    cell cells.Cell<restorePointData>
+
+    fn Clone(self) RestorePoint { RestorePoint { cell = self.cell.Clone() } }
+
+    fn Same(self, other RestorePoint) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Root(self) String { cells.Read(self.cell, fn(data restorePointData) String { strings.Copy(data.root) }) }
+
+    fn SetRoot(self, value String) void { self.cell.Edit(fn(&data restorePointData) void capture(value) { data.root = strings.Copy(value) }) }
+
+    fn Tree(self) Option<String> { cells.Read(self.cell, fn(data restorePointData) Option<String> { cells.CopyOption(data.tree) }) }
+
+    fn SetTree(self, value Option<String>) void { self.cell.Edit(fn(&data restorePointData) void capture(value) { data.tree = cells.CopyOption(value) }) }
+
+    fn SnapshotDir(self) Option<String> { cells.Read(self.cell, fn(data restorePointData) Option<String> { cells.CopyOption(data.snapshotDir) }) }
+
+    fn SetSnapshotDir(self, value Option<String>) void { self.cell.Edit(fn(&data restorePointData) void capture(value) { data.snapshotDir = cells.CopyOption(value) }) }
+
+    fn Files(self) cells.List<String> { cells.Read(self.cell, fn(data restorePointData) cells.List<String> { data.files.Clone() }) }
+
+    fn SetFiles(self, value cells.List<String>) void { self.cell.Edit(fn(&data restorePointData) void capture(value) { data.files = value.Clone() }) }
+
+    fn Apply(self) Result<bool, values.Fault> {
+        const keep = unported("agents_autopilot:82", "new GLib.GenericSet<string> (GLib.GenericSet)")
+        for f in self.Files().Items() {
+            if f != "" {
+                discard keep.Add(strings.Copy(f))
+            }
+        }
+        var now = cells.Texts()
+        if !self.Tree().IsNone() {
+            const index = RestorePointTempIndex()
+            const got = RestorePointGit(self.Root(), cells.TextsOf(["add", "-A", "."]), .Some(strings.Copy(index))) else fault { return .Err(fault) }
+            const got2 = RestorePointGit(self.Root(), cells.TextsOf(["ls-files"]), .Some(strings.Copy(index))) else fault { return .Err(fault) }
+            const listed = cells.CopyOption(got2)
+            discard values.RemoveFile(index)
+            if !listed.IsNone() {
+                now = cells.Split(cells.OrEmpty(listed), "\n", 0)
+            }
+            const restoreIndex = RestorePointTempIndex()
+            const got3 = RestorePointGit(self.Root(), cells.TextsOf(["read-tree", cells.OrEmpty(self.Tree())]), .Some(strings.Copy(restoreIndex))) else fault { return .Err(fault) }
+            const got4 = RestorePointGit(self.Root(), cells.TextsOf(["checkout-index", "-a", "-f"]), .Some(strings.Copy(restoreIndex))) else fault { return .Err(fault) }
+            discard values.RemoveFile(restoreIndex)
+        } else {
+            if !self.SnapshotDir().IsNone() {
+                const current = cells.Texts()
+                const done = RestorePointListTree(self.Root(), "", current) else fault { return .Err(fault) }
+                discard done
+                now = current.Copy()
+                for f in self.Files().Items() {
+                    if f == "" continue
+                    const dst = values.JoinPath([self.Root(), strings.Copy(f)])
+                    discard values.MakeDirectories(values.DirectoryName(dst))
+                    const got = platform.FileForPath(values.JoinPath([cells.OrEmpty(self.SnapshotDir()), strings.Copy(f)])).Copy(platform.FileForPath(dst), (1 & 1) != 0) else fault { return .Err(fault) }
+                }
+            }
+        }
+        for f in now.Items() {
+            if f == "" || keep.Has(f) continue
+            discard values.RemoveFile(values.JoinPath([self.Root(), strings.Copy(f)]))
+        }
+        .Ok(true)
+    }
+}
+
+fn NoRestorePoint() RestorePoint { RestorePoint { cell = cells.NullCell<restorePointData>() } }
+
+fn restorePointFields() restorePointData {
+
+    restorePointData {
+        root = ""
+        tree = .None
+        snapshotDir = .None
+        files = cells.Texts()
+    }
+}
+
+fn freshRestorePoint() RestorePoint {
+
+    RestorePoint { cell = cells.NewCell(restorePointFields()) }
+}
+
+fn NewRestorePoint() RestorePoint {
+    const made = freshRestorePoint()
+    made
+}
+
+fn RestorePointGit(root String, args cells.List<String>, index Option<String>) Result<Option<String>, values.Fault> {
+    const launcher = streams.NewSubprocessLauncher(4 | 32)
+    launcher.SetCwd(root)
+    if !index.IsNone() {
+        launcher.Setenv("GIT_INDEX_FILE", cells.OrEmpty(index), true)
+    }
+    launcher.Setenv("GIT_AUTHOR_NAME", "Singularity Edit", true)
+    launcher.Setenv("GIT_AUTHOR_EMAIL", "edit@localhost", true)
+    launcher.Setenv("GIT_COMMITTER_NAME", "Singularity Edit", true)
+    launcher.Setenv("GIT_COMMITTER_EMAIL", "edit@localhost", true)
+    var argv = cells.TextsOf(["git"])
+    for a in args.Items() {
+        argv.Add(strings.Copy(a))
+    }
+    const got = launcher.Spawnv(argv) else fault { return .Err(fault) }
+    const p = got.Clone()
+    var outText Option<String> = .None
+    var output Option<String> = .None
+    var errors Option<String> = .None
+    const got2 = p.CommunicateUtf8(.None, &output, &errors, streams.NoCancellable()) else fault { return .Err(fault) }
+    outText = output
+    return .Ok(.Some(cells.Strip(cells.Or(outText, ""))) if p.Successful() else .None)
+}
+
+fn RestorePointTempIndex() String {
+    return values.JoinPath([values.UserCacheDirectory(), "singularity-edit", "restore-index-" + format.U32(values.RandomUint())])
+}
+
+fn RestorePointCreate(root String) Result<RestorePoint, values.Fault> {
+    const r = NewRestorePoint()
+    r.SetRoot(strings.Copy(root))
+    discard values.MakeDirectories(values.JoinPath([values.UserCacheDirectory(), "singularity-edit"]))
+    const got = RestorePointGit(root, cells.TextsOf(["rev-parse", "--show-toplevel"]), .None) else fault { return .Err(fault) }
+    if !got.IsNone() {
+        const index = RestorePointTempIndex()
+        const got2 = RestorePointGit(root, cells.TextsOf(["add", "-A", "."]), .Some(strings.Copy(index))) else fault { return .Err(fault) }
+        if !got2.IsNone() {
+            const got3 = RestorePointGit(root, cells.TextsOf(["write-tree"]), .Some(strings.Copy(index))) else fault { return .Err(fault) }
+            r.SetTree(cells.CopyOption(got3))
+            const got4 = RestorePointGit(root, cells.TextsOf(["ls-files"]), .Some(strings.Copy(index))) else fault { return .Err(fault) }
+            const listed = cells.CopyOption(got4)
+            if !listed.IsNone() {
+                r.SetFiles(cells.Split(cells.OrEmpty(listed), "\n", 0))
+            }
+        }
+        discard values.RemoveFile(index)
+        if !r.Tree().IsNone() {
+            const got3 = RestorePointGit(root, cells.TextsOf(["commit-tree", cells.OrEmpty(r.Tree()), "-m", "Singularity Edit restore point"]), .None) else fault { return .Err(fault) }
+            const commit = cells.CopyOption(got3)
+            if !commit.IsNone() {
+                const got4 = RestorePointGit(root, cells.TextsOf(["update-ref", "refs/singularity-edit/restore", cells.OrEmpty(commit)]), .None) else fault { return .Err(fault) }
+            }
+            return .Ok(r)
+        }
+    }
+    r.SetSnapshotDir(.Some(values.JoinPath([values.UserCacheDirectory(), "singularity-edit", "restore-" + cells.Substring(platform.ComputeForText(platform.ChecksumType.Sha1, root), 0, 12)])))
+    const list = cells.Texts()
+    const done = RestorePointCopyTree(root, cells.OrEmpty(r.SnapshotDir()), "", list) else fault { return .Err(fault) }
+    discard done
+    r.SetFiles(list.Copy())
+    return .Ok(r)
+}
+
+fn RestorePointSkipped(name String) bool {
+    return name == ".git" || name == "node_modules" || name == "target" || name == "build" || name == "__pycache__" || name == ".venv"
+}
+
+fn RestorePointCopyTree(from String, to String, rel String, files cells.List<String>) Result<bool, values.Fault> {
+    const dir = unported("agents_autopilot:61", "function GLib.Dir.open")
+    var name Option<String> = .None
+    while true {
+        name = unported("agents_autopilot:63", "call GLib.Dir.read_name on GLib.Dir")
+        if !(!name.IsNone()) break
+        if RestorePointSkipped(cells.OrEmpty(name)) continue
+        const child = cells.CopyOption(name) if rel == "" else .Some(values.JoinPath([strings.Copy(rel), cells.OrEmpty(name)]))
+        const src = values.JoinPath([strings.Copy(from), cells.OrEmpty(child)])
+        if unported("agents_autopilot:67", "function GLib.FileUtils.test") continue
+        if values.IsDirectory(src) {
+            const done = RestorePointCopyTree(from, to, cells.OrEmpty(child), files) else fault { return .Err(fault) }
+            discard done
+            continue
+        }
+        const info = unported("agents_autopilot:72", "call GLib.File.query_info on GLib.File")
+        if unported("agents_autopilot:73", "call GLib.FileInfo.get_size on GLib.FileInfo") > i64.From(5 * 1024 * 1024) || files.Size() > 20000 continue
+        const dst = values.JoinPath([strings.Copy(to), cells.OrEmpty(child)])
+        discard values.MakeDirectories(values.DirectoryName(dst))
+        const got = platform.FileForPath(src).Copy(platform.FileForPath(dst), (1 & 1) != 0) else fault { return .Err(fault) }
+        files.Add(cells.OrEmpty(child))
+    }
+    .Ok(true)
+}
+
+fn RestorePointListTree(root String, rel String, outFiles cells.List<String>) Result<bool, values.Fault> {
+    const dir = unported("agents_autopilot:113", "function GLib.Dir.open")
+    var name Option<String> = .None
+    while true {
+        name = unported("agents_autopilot:115", "call GLib.Dir.read_name on GLib.Dir")
+        if !(!name.IsNone()) break
+        if RestorePointSkipped(cells.OrEmpty(name)) continue
+        const child = cells.CopyOption(name) if rel == "" else .Some(values.JoinPath([strings.Copy(rel), cells.OrEmpty(name)]))
+        const path = values.JoinPath([strings.Copy(root), cells.OrEmpty(child)])
+        if unported("agents_autopilot:119", "function GLib.FileUtils.test") continue
+        if values.IsDirectory(path) {
+            const done = RestorePointListTree(root, cells.OrEmpty(child), outFiles) else fault { return .Err(fault) }
+            discard done
+        } else {
+            outFiles.Add(cells.OrEmpty(child))
+        }
+    }
+    .Ok(true)
+}
+
+struct hostProxyData {
+    serviceValue streams.SocketListener
+    hosts cells.List<String>
+    port u16
+}
+
+struct HostProxy implements cells.Handle<HostProxy> {
+    cell cells.Cell<hostProxyData>
+
+    fn Clone(self) HostProxy { HostProxy { cell = self.cell.Clone() } }
+
+    fn Same(self, other HostProxy) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Service(self) streams.SocketListener { cells.Read(self.cell, fn(data hostProxyData) streams.SocketListener { data.serviceValue.Clone() }) }
+
+    fn SetService(self, value streams.SocketListener) void { self.cell.Edit(fn(&data hostProxyData) void capture(value) { data.serviceValue = value.Clone() }) }
+
+    fn Hosts(self) cells.List<String> { cells.Read(self.cell, fn(data hostProxyData) cells.List<String> { data.hosts.Clone() }) }
+
+    fn SetHosts(self, value cells.List<String>) void { self.cell.Edit(fn(&data hostProxyData) void capture(value) { data.hosts = value.Clone() }) }
+
+    fn Port(self) u16 { cells.Read(self.cell, fn(data hostProxyData) u16 { data.port }) }
+
+    fn SetPort(self, value u16) void { self.cell.Edit(fn(&data hostProxyData) void capture(value) { data.port = value }) }
+
+    fn Limited(self) bool {
+        return self.Hosts().Size() > 3
+    }
+
+    fn Stop(self) void {
+        self.Service().Stop()
+        self.Service().Stop()
+    }
+
+    fn Apply(self, input cells.List<String>) cells.List<String> {
+        var env = input.Copy()
+        if i32.From(self.Port()) == 0 return env.Copy()
+        const url = "http://127.0.0.1:" + format.U16(self.Port())
+        for k in cells.TextsOf(["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "ALL_PROXY", "all_proxy"]).Items() {
+            env = unported("agents_autopilot:159", "function GLib.Environ.set_variable")
+        }
+        env = unported("agents_autopilot:160", "function GLib.Environ.unset_variable")
+        env = unported("agents_autopilot:161", "function GLib.Environ.unset_variable")
+        env = unported("agents_autopilot:162", "function GLib.Environ.set_variable")
+        return env.Copy()
+    }
+
+    fn Allowed(self, host String) bool {
+        if !self.Limited() return true
+        const h = values.Down(host)
+        for a in self.Hosts().Items() {
+            if h == a || strings.EndsWith(h, "." + a) return true
+        }
+        return false
+    }
+
+    fn Handle(self, conn streams.IOStream) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            const input = conn.Input().Clone()
+            input.SetNewlineType(streams.Newline.CrLf)
+            var len u64 = 0
+            const got = input.ReadLine(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const first = cells.CopyOption(got)
+            if first.IsNone() return
+            const head = cells.NewWriter()
+            while true {
+                const got2 = input.ReadLine(streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const line = cells.CopyOption(got2)
+                if line.IsNone() || cells.IsText(line, "") break
+                head.Append(cells.OrEmpty(line))
+                head.Append("\r\n")
+            }
+            if !failure.IsNone() break
+            const parts = cells.Split(cells.OrEmpty(first), " ", 0)
+            if parts.Size() < 3 return
+            const method = parts.At(0)
+            const target = parts.At(1)
+            var host Option<String> = .None
+            var port u16 = 443
+            var requestHead = ""
+            if method == "CONNECT" {
+                const colon = values.LastIndexOfChar(target, 58, 0)
+                host = .Some(cells.Substring(target, 0, colon)) if colon > 0 else .Some(strings.Copy(target))
+                if colon > 0 {
+                    port = values.UshortOfI32(numeric.ParseInt(cells.Substring(target, colon + 1, -1)))
+                }
+            } else {
+                const got2 = appcore.ParseUri(target) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const uri = got2.Clone()
+                host = uri.GetHost()
+                port = values.UshortOfI32(uri.GetPort()) if uri.GetPort() > 0 else 80
+                var path = "/" if uri.GetPath() == "" else uri.GetPath()
+                if !uri.GetQuery().IsNone() {
+                    path += "?" + cells.OrEmpty(uri.GetQuery())
+                }
+                requestHead = method + " " + path + " " + parts.At(2) + "\r\n" + head.Text() + "\r\n"
+            }
+            if !self.Allowed(cells.OrEmpty(host)) {
+                var count i64 = 0
+                const got2 = conn.Output().WriteAll(values.OctetsOfText("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"), &count, streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const got3 = conn.Close(streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                return
+            }
+            const client = streams.NewSocketClient()
+            const got2 = client.ConnectToHost(cells.OrEmpty(host), port, streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const upstream = got2.Clone()
+            if method == "CONNECT" {
+                var count i64 = 0
+                const got3 = conn.Output().WriteAll(values.OctetsOfText("HTTP/1.1 200 Connection Established\r\n\r\n"), &count, streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+            } else {
+                var count i64 = 0
+                const got3 = upstream.Output().WriteAll(values.OctetsOfText(requestHead), &count, streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+            }
+            const buffered = input.Available()
+            if buffered > 0 {
+                const rest = values.NewOctets(values.IntOfU64(buffered))
+                var got3 u64 = 0
+                var count i64 = 0
+                const got4 = input.ReadAll(rest, &count, streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                got3 = values.UlongOfI64(count)
+                var count2 i64 = 0
+                const got5 = upstream.Output().WriteAll(rest.Slice(0, values.IntOfU64(got3)), &count2, streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+            }
+            const upstream2 = upstream.Clone()
+            const input2 = input.Clone()
+            fibers.Start(fn() void capture($upstream2, $input2) {
+                discard upstream2.Output().Splice(input2, false, false, streams.NoCancellable())
+            })
+            const got3 = conn.Output().Splice(upstream.Input(), false, false, streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const got4 = conn.Close(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const got5 = upstream.Close(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+    }
+}
+
+fn NoHostProxy() HostProxy { HostProxy { cell = cells.NullCell<hostProxyData>() } }
+
+fn hostProxyFields() hostProxyData {
+
+    hostProxyData {
+        serviceValue = unported("agents_autopilot:127", "new GLib.SocketService (GLib.SocketService)")
+        hosts = cells.NullList<String>()
+        port = 0
+    }
+}
+
+fn freshHostProxy() HostProxy {
+
+    HostProxy { cell = cells.NewCell(hostProxyFields()) }
+}
+
+fn NewHostProxy(hosts cells.List<String>) HostProxy {
+    const made = freshHostProxy()
+    made.SetHosts(hosts.Copy())
+    var failure Option<values.Fault> = .None
+    while true {
+        const addr = streams.HostAddress("127.0.0.1", 0)
+        var effective = streams.NoAddress()
+        unported("agents_autopilot:137", "call GLib.SocketListener.add_address on GLib.SocketService")
+        made.SetPort(unported("agents_autopilot:138", "call GLib.InetSocketAddress.get_port on GLib.InetSocketAddress"))
+        unported("agents_autopilot:139", "signal GLib.SocketService.incoming")
+        unported("agents_autopilot:143", "call GLib.SocketService.start on GLib.SocketService")
+        break
+    }
+    match failure {
+        Some(e): {
+            made.SetPort(0)
+        }
+        None: {}
+    }
+    made
+}
+
+struct sandboxData {
+    made bool
+}
+
+struct Sandbox implements cells.Handle<Sandbox> {
+    cell cells.Cell<sandboxData>
+
+    fn Clone(self) Sandbox { Sandbox { cell = self.cell.Clone() } }
+
+    fn Same(self, other Sandbox) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoSandbox() Sandbox { Sandbox { cell = cells.NullCell<sandboxData>() } }
+
+fn sandboxFields() sandboxData {
+
+    sandboxData {
+        made = true
+    }
+}
+
+fn freshSandbox() Sandbox {
+
+    Sandbox { cell = cells.NewCell(sandboxFields()) }
+}
+
+fn NewSandbox() Sandbox {
+    const made = freshSandbox()
+    made
+}
+
+@threadlocal
+var sandboxUsableKept i32 = -1
+
+fn SandboxUsable() i32 { sandboxUsableKept.With(fn(value i32) i32 { value }) }
+
+fn SetSandboxUsable(fresh i32) void {
+    sandboxUsableKept.Edit(fn(&value i32) void capture(fresh) { value = fresh })
+}
+
+fn SandboxAvailable() bool {
+    if SandboxUsable() >= 0 return SandboxUsable() == 1
+    SetSandboxUsable(0)
+    if unported("agents_autopilot:242", "function GLib.Environment.find_program_in_path").IsNone() return false
+    var failure Option<values.Fault> = .None
+    while true {
+        var status = 0
+        unported("agents_autopilot:245", "function GLib.Process.spawn_sync")
+        if status == 0 {
+            SetSandboxUsable(1)
+        }
+        break
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("GLib.SpawnError") {
+            } else {
+            }
+        }
+        None: {}
+    }
+    return SandboxUsable() == 1
+}
+
+fn SandboxWrap(argv cells.List<String>, root String) cells.List<String> {
+    if !SandboxAvailable() return argv.Copy()
+    const home = values.HomeDirectory()
+    const rw = cells.TextsOf([".claude", ".claude.json", ".codex", ".gemini", ".copilot", ".config/github-copilot", ".npm", ".cache", ".local/share/singularity-edit"])
+    var out = cells.TextsOf(["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"])
+    const runtime = values.EnvironmentText("XDG_RUNTIME_DIR")
+    for r in rw.Items() {
+        const p = values.JoinPath([strings.Copy(home), strings.Copy(r)])
+        if values.FileExists(p) {
+            out.Add("--bind")
+        } else {
+            continue
+        }
+        out.Add(strings.Copy(p))
+        out.Add(strings.Copy(p))
+    }
+    out.Add("--bind")
+    out.Add(strings.Copy(root))
+    out.Add(strings.Copy(root))
+    if !runtime.IsNone() {
+        out.Add("--ro-bind")
+        out.Add(cells.OrEmpty(runtime))
+        out.Add(cells.OrEmpty(runtime))
+    }
+    out.Add("--die-with-parent")
+    out.Add("--chdir")
+    out.Add(strings.Copy(root))
+    out.Add("--")
+    for a in argv.Items() {
+        out.Add(strings.Copy(a))
+    }
+    return out.Copy()
+}

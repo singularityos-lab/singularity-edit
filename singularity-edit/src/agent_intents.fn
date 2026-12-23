@@ -1,0 +1,96 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.jsondoc
+import sinty.values
+import sit
+
+struct editIntentsData {
+    made bool
+}
+
+struct EditIntents implements cells.Handle<EditIntents> {
+    cell cells.Cell<editIntentsData>
+
+    fn Clone(self) EditIntents { EditIntents { cell = self.cell.Clone() } }
+
+    fn Same(self, other EditIntents) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoEditIntents() EditIntents { EditIntents { cell = cells.NullCell<editIntentsData>() } }
+
+fn editIntentsFields() editIntentsData {
+
+    editIntentsData {
+        made = true
+    }
+}
+
+fn freshEditIntents() EditIntents {
+
+    EditIntents { cell = cells.NewCell(editIntentsFields()) }
+}
+
+fn NewEditIntents() EditIntents {
+    const made = freshEditIntents()
+    made
+}
+
+fn EditIntentsText(args jsondoc.Object, key String) String {
+    return args.GetStringMember(key) if args.HasMember(key) else ""
+}
+
+fn EditIntentsWindow(app sit.Application) Result<EditWindow, values.Fault> {
+    app.Activate()
+    const w = EditWindowOf(app.GetActiveWindow())
+    if w.IsNull() {
+        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "the editor window is not open"))
+    }
+    return .Ok(w)
+}
+
+fn EditIntentsTab(app sit.Application) Result<EditorTab, values.Fault> {
+    const got = EditIntentsWindow(app) else fault { return .Err(fault) }
+    const t = got.GetCurrentTab()
+    if t.IsNull() {
+        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no document is open"))
+    }
+    return .Ok(t)
+}
+
+fn EditIntentsBrief(t EditorTab) jsondoc.Node {
+    const b = jsondoc.NewBuilder()
+    b.BeginObject()
+    b.SetMemberName("path")
+    b.AddStringValue(cells.Or(t.File().GetPath(), t.File().GetUri()) if !t.File().IsNull() else "")
+    b.SetMemberName("language")
+    b.AddStringValue(cells.Or(t.GetLanguageId(), ""))
+    b.SetMemberName("modified")
+    b.AddBooleanValue(t.Buffer().GetModified())
+    b.EndObject()
+    return b.GetRoot()
+}
+
+fn EditIntentsSelection(t EditorTab) String {
+    var a = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+    var b = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+    const selection = sinty.TextSelection(t.Buffer())
+    a = selection.Start
+    b = selection.End
+    return sit.TextBufferRangeText(t.Buffer(), a, b, true) if selection.Any else ""
+}
+
+fn EditIntentsInstall(app sinty.Application) void {
+    const agent = unported("agent_intents:37", "member Singularity.Application.agent of Singularity.Application")
+    unported("agent_intents:38", "AddIntent takes only name String, description String, schema String, risk IntentRisk")
+    unported("agent_intents:45", "AddIntent takes only name String, description String, schema String, risk IntentRisk")
+    unported("agent_intents:51", "AddIntent takes only name String, description String, schema String, risk IntentRisk")
+    unported("agent_intents:62", "AddIntent takes only name String, description String, schema String, risk IntentRisk")
+    unported("agent_intents:72", "AddIntent takes only name String, description String, schema String, risk IntentRisk")
+    unported("agent_intents:80", "call Singularity.AppAgent.set_context_provider on Singularity.AppAgent")
+}

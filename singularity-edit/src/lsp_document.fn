@@ -1,0 +1,1125 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.jsondoc
+import sinty.streams
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct lspDocumentDefinitionFound {
+    uri String
+    line i32
+    character i32
+}
+
+struct lspDiagnosticData {
+    line i32
+    col i32
+    endLine i32
+    endCol i32
+    severity i32
+    message String
+    source String
+    code String
+    raw jsondoc.Node
+}
+
+struct LspDiagnostic implements cells.Handle<LspDiagnostic> {
+    cell cells.Cell<lspDiagnosticData>
+
+    fn Clone(self) LspDiagnostic { LspDiagnostic { cell = self.cell.Clone() } }
+
+    fn Same(self, other LspDiagnostic) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Line(self) i32 { cells.Read(self.cell, fn(data lspDiagnosticData) i32 { data.line }) }
+
+    fn SetLine(self, value i32) void { self.cell.Edit(fn(&data lspDiagnosticData) void capture(value) { data.line = value }) }
+
+    fn Col(self) i32 { cells.Read(self.cell, fn(data lspDiagnosticData) i32 { data.col }) }
+
+    fn SetCol(self, value i32) void { self.cell.Edit(fn(&data lspDiagnosticData) void capture(value) { data.col = value }) }
+
+    fn EndLine(self) i32 { cells.Read(self.cell, fn(data lspDiagnosticData) i32 { data.endLine }) }
+
+    fn SetEndLine(self, value i32) void { self.cell.Edit(fn(&data lspDiagnosticData) void capture(value) { data.endLine = value }) }
+
+    fn EndCol(self) i32 { cells.Read(self.cell, fn(data lspDiagnosticData) i32 { data.endCol }) }
+
+    fn SetEndCol(self, value i32) void { self.cell.Edit(fn(&data lspDiagnosticData) void capture(value) { data.endCol = value }) }
+
+    fn Severity(self) i32 { cells.Read(self.cell, fn(data lspDiagnosticData) i32 { data.severity }) }
+
+    fn SetSeverity(self, value i32) void { self.cell.Edit(fn(&data lspDiagnosticData) void capture(value) { data.severity = value }) }
+
+    fn Message(self) String { cells.Read(self.cell, fn(data lspDiagnosticData) String { strings.Copy(data.message) }) }
+
+    fn SetMessage(self, value String) void { self.cell.Edit(fn(&data lspDiagnosticData) void capture(value) { data.message = strings.Copy(value) }) }
+
+    fn Source(self) String { cells.Read(self.cell, fn(data lspDiagnosticData) String { strings.Copy(data.source) }) }
+
+    fn SetSource(self, value String) void { self.cell.Edit(fn(&data lspDiagnosticData) void capture(value) { data.source = strings.Copy(value) }) }
+
+    fn Code(self) String { cells.Read(self.cell, fn(data lspDiagnosticData) String { strings.Copy(data.code) }) }
+
+    fn SetCode(self, value String) void { self.cell.Edit(fn(&data lspDiagnosticData) void capture(value) { data.code = strings.Copy(value) }) }
+
+    fn Raw(self) jsondoc.Node { cells.Read(self.cell, fn(data lspDiagnosticData) jsondoc.Node { data.raw.Clone() }) }
+
+    fn SetRaw(self, value jsondoc.Node) void { self.cell.Edit(fn(&data lspDiagnosticData) void capture(value) { data.raw = value.Clone() }) }
+}
+
+fn NoLspDiagnostic() LspDiagnostic { LspDiagnostic { cell = cells.NullCell<lspDiagnosticData>() } }
+
+fn lspDiagnosticFields() lspDiagnosticData {
+
+    lspDiagnosticData {
+        line = 0
+        col = 0
+        endLine = 0
+        endCol = 0
+        severity = 0
+        message = ""
+        source = ""
+        code = ""
+        raw = jsondoc.NoNode()
+    }
+}
+
+fn freshLspDiagnostic() LspDiagnostic {
+
+    LspDiagnostic { cell = cells.NewCell(lspDiagnosticFields()) }
+}
+
+fn NewLspDiagnostic() LspDiagnostic {
+    const made = freshLspDiagnostic()
+    made
+}
+
+struct lspProposalData {
+    label String
+    detail Option<String>
+    documentation Option<String>
+    insertText String
+    kind i32
+    filterText String
+}
+
+struct LspProposal implements cells.Handle<LspProposal> {
+    native Option<Unported_GtkSource_CompletionProposal>
+    cell cells.Cell<lspProposalData>
+
+    fn Clone(self) LspProposal { LspProposal { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other LspProposal) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) Unported_GtkSource_CompletionProposal { values.Must(self.native) }
+
+    fn Label(self) String { cells.Read(self.cell, fn(data lspProposalData) String { strings.Copy(data.label) }) }
+
+    fn SetLabel(self, value String) void { self.cell.Edit(fn(&data lspProposalData) void capture(value) { data.label = strings.Copy(value) }) }
+
+    fn Detail(self) Option<String> { cells.Read(self.cell, fn(data lspProposalData) Option<String> { cells.CopyOption(data.detail) }) }
+
+    fn SetDetail(self, value Option<String>) void { self.cell.Edit(fn(&data lspProposalData) void capture(value) { data.detail = cells.CopyOption(value) }) }
+
+    fn Documentation(self) Option<String> { cells.Read(self.cell, fn(data lspProposalData) Option<String> { cells.CopyOption(data.documentation) }) }
+
+    fn SetDocumentation(self, value Option<String>) void { self.cell.Edit(fn(&data lspProposalData) void capture(value) { data.documentation = cells.CopyOption(value) }) }
+
+    fn InsertText(self) String { cells.Read(self.cell, fn(data lspProposalData) String { strings.Copy(data.insertText) }) }
+
+    fn SetInsertText(self, value String) void { self.cell.Edit(fn(&data lspProposalData) void capture(value) { data.insertText = strings.Copy(value) }) }
+
+    fn Kind(self) i32 { cells.Read(self.cell, fn(data lspProposalData) i32 { data.kind }) }
+
+    fn SetKind(self, value i32) void { self.cell.Edit(fn(&data lspProposalData) void capture(value) { data.kind = value }) }
+
+    fn FilterText(self) String { cells.Read(self.cell, fn(data lspProposalData) String { strings.Copy(data.filterText) }) }
+
+    fn SetFilterText(self, value String) void { self.cell.Edit(fn(&data lspProposalData) void capture(value) { data.filterText = strings.Copy(value) }) }
+
+    fn GetTypedText(self) Option<String> {
+        return .Some(self.Label())
+    }
+}
+
+fn NoLspProposal() LspProposal { LspProposal { native = .None cell = cells.NullCell<lspProposalData>() } }
+
+fn lspProposalFields() lspProposalData {
+
+    lspProposalData {
+        label = ""
+        detail = .None
+        documentation = .None
+        insertText = ""
+        kind = 0
+        filterText = ""
+    }
+}
+
+fn freshLspProposal() LspProposal {
+    const base = unported("lsp_lsp_document.vala", "base widget GtkSource.CompletionProposal")
+    LspProposal { native = .Some(base) cell = cells.NewCell(lspProposalFields()) }
+}
+
+fn NewLspProposal() LspProposal {
+    const made = freshLspProposal()
+    made
+}
+
+struct weakLspDocument {
+    cell cells.Weak<lspDocumentData>
+
+    fn Clone(self) weakLspDocument { weakLspDocument { cell = self.cell.Clone() } }
+
+    fn Get(self) LspDocument { LspDocument { cell = self.cell.Get() } }
+}
+
+struct lspDocumentData {
+    version i32
+    changeId u32
+    changedHandler u64
+    diagHandler u64
+    completion LspCompletion
+    hover LspHover
+    tab EditorTab
+    language String
+    client LspClient
+    uri String
+    diagnostics cells.List<LspDiagnostic>
+    diagnosticsChangedEvent cells.Signal<bool>
+    definitionFoundEvent cells.Signal<lspDocumentDefinitionFound>
+    messageEvent cells.Signal<String>
+}
+
+struct LspDocument implements cells.Handle<LspDocument> {
+    cell cells.Cell<lspDocumentData>
+
+    fn Clone(self) LspDocument { LspDocument { cell = self.cell.Clone() } }
+
+    fn Same(self, other LspDocument) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Weak(self) weakLspDocument { weakLspDocument { cell = self.cell.Weak() } }
+
+    fn Version(self) i32 { cells.Read(self.cell, fn(data lspDocumentData) i32 { data.version }) }
+
+    fn SetVersion(self, value i32) void { self.cell.Edit(fn(&data lspDocumentData) void capture(value) { data.version = value }) }
+
+    fn ChangeId(self) u32 { cells.Read(self.cell, fn(data lspDocumentData) u32 { data.changeId }) }
+
+    fn SetChangeId(self, value u32) void { self.cell.Edit(fn(&data lspDocumentData) void capture(value) { data.changeId = value }) }
+
+    fn ChangedHandler(self) u64 { cells.Read(self.cell, fn(data lspDocumentData) u64 { data.changedHandler }) }
+
+    fn SetChangedHandler(self, value u64) void { self.cell.Edit(fn(&data lspDocumentData) void capture(value) { data.changedHandler = value }) }
+
+    fn DiagHandler(self) u64 { cells.Read(self.cell, fn(data lspDocumentData) u64 { data.diagHandler }) }
+
+    fn SetDiagHandler(self, value u64) void { self.cell.Edit(fn(&data lspDocumentData) void capture(value) { data.diagHandler = value }) }
+
+    fn Completion(self) LspCompletion { cells.Read(self.cell, fn(data lspDocumentData) LspCompletion { data.completion.Clone() }) }
+
+    fn SetCompletion(self, value LspCompletion) void { self.cell.Edit(fn(&data lspDocumentData) void capture(value) { data.completion = value.Clone() }) }
+
+    fn Hover(self) LspHover { cells.Read(self.cell, fn(data lspDocumentData) LspHover { data.hover.Clone() }) }
+
+    fn SetHover(self, value LspHover) void { self.cell.Edit(fn(&data lspDocumentData) void capture(value) { data.hover = value.Clone() }) }
+
+    fn Tab(self) EditorTab { cells.Read(self.cell, fn(data lspDocumentData) EditorTab { data.tab.Clone() }) }
+
+    fn SetTab(self, value EditorTab) void { self.cell.Edit(fn(&data lspDocumentData) void capture(value) { data.tab = value.Clone() }) }
+
+    fn Language(self) String { cells.Read(self.cell, fn(data lspDocumentData) String { strings.Copy(data.language) }) }
+
+    fn SetLanguage(self, value String) void { self.cell.Edit(fn(&data lspDocumentData) void capture(value) { data.language = strings.Copy(value) }) }
+
+    fn Client(self) LspClient { cells.Read(self.cell, fn(data lspDocumentData) LspClient { data.client.Clone() }) }
+
+    fn SetClient(self, value LspClient) void { self.cell.Edit(fn(&data lspDocumentData) void capture(value) { data.client = value.Clone() }) }
+
+    fn Uri(self) String { cells.Read(self.cell, fn(data lspDocumentData) String { strings.Copy(data.uri) }) }
+
+    fn SetUri(self, value String) void { self.cell.Edit(fn(&data lspDocumentData) void capture(value) { data.uri = strings.Copy(value) }) }
+
+    fn Diagnostics(self) cells.List<LspDiagnostic> { cells.Read(self.cell, fn(data lspDocumentData) cells.List<LspDiagnostic> { data.diagnostics.Clone() }) }
+
+    fn SetDiagnostics(self, value cells.List<LspDiagnostic>) void { self.cell.Edit(fn(&data lspDocumentData) void capture(value) { data.diagnostics = value.Clone() }) }
+
+    fn OnDiagnosticsChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data lspDocumentData) cells.Signal<bool> { data.diagnosticsChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitDiagnosticsChanged(self) void { cells.Read(self.cell, fn(data lspDocumentData) cells.Signal<bool> { data.diagnosticsChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetDiagnosticsChanged(self, id u64) void { cells.Read(self.cell, fn(data lspDocumentData) cells.Signal<bool> { data.diagnosticsChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnDefinitionFound(self, $handler fn(String, i32, i32) void) u64 { cells.Read(self.cell, fn(data lspDocumentData) cells.Signal<lspDocumentDefinitionFound> { data.definitionFoundEvent.Clone() }).Connect(fn(value lspDocumentDefinitionFound) void capture($handler) { handler(value.uri, value.line, value.character) }) }
+
+    fn EmitDefinitionFound(self, uri String, line i32, character i32) void { cells.Read(self.cell, fn(data lspDocumentData) cells.Signal<lspDocumentDefinitionFound> { data.definitionFoundEvent.Clone() }).Emit(lspDocumentDefinitionFound { uri = strings.Copy(uri) line = line character = character }) }
+
+    fn ForgetDefinitionFound(self, id u64) void { cells.Read(self.cell, fn(data lspDocumentData) cells.Signal<lspDocumentDefinitionFound> { data.definitionFoundEvent.Clone() }).Disconnect(id) }
+
+    fn OnMessage(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data lspDocumentData) cells.Signal<String> { data.messageEvent.Clone() }).Connect($handler) }
+
+    fn EmitMessage(self, text String) void { cells.Read(self.cell, fn(data lspDocumentData) cells.Signal<String> { data.messageEvent.Clone() }).Emit(text) }
+
+    fn ForgetMessage(self, id u64) void { cells.Read(self.cell, fn(data lspDocumentData) cells.Signal<String> { data.messageEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data lspDocumentData) cells.Signal<bool> { data.diagnosticsChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data lspDocumentData) cells.Signal<lspDocumentDefinitionFound> { data.definitionFoundEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data lspDocumentData) cells.Signal<String> { data.messageEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Attach(self) void {
+        if self.Tab().File().IsNull() return
+        self.SetUri(self.Tab().File().GetUri())
+        const owner = self.Clone()
+        self.SetDiagHandler(LspManagerGetDefault().OnDiagnostics(fn(value1 String, value2 jsondoc.Array) void capture($owner) { discard owner.OnDiagnostics(value1, value2) }))
+        self.SetClient(LspManagerGetDefault().ClientFor(self.Language(), self.Tab().File()))
+        if self.Client().IsNull() return
+        const td = jsondoc.NewObject()
+        td.SetStringMember("uri", self.Uri())
+        td.SetStringMember("languageId", LspManagerLanguageIdFor(self.Language()))
+        td.SetIntMember("version", i64.From(self.Version()))
+        td.SetStringMember("text", self.BufferText())
+        const prm = jsondoc.NewObject()
+        prm.SetObjectMember("textDocument", td)
+        self.Client().NotifyServer("textDocument/didOpen", LspDocumentObjNode(prm))
+        const owner2 = self.Clone()
+        fibers.Start(fn() void capture($owner2) {
+            owner2.PullDiagnostics()
+        })
+        const owner3 = self.Clone()
+        self.SetChangedHandler(self.Tab().Buffer().OnChanged(fn() void capture($owner3) { discard owner3.ScheduleChange() }))
+        self.InstallMarks()
+        if self.Client().Supports("completionProvider") {
+            self.SetCompletion(NewLspCompletion(self))
+            unported("lsp_lsp_document:70", "call GtkSource.Completion.add_provider on GtkSource.Completion")
+        }
+        if self.Client().Supports("hoverProvider") {
+            self.SetHover(NewLspHover(self))
+            unported("lsp_lsp_document:74", "call GtkSource.Hover.add_provider on GtkSource.Hover")
+        }
+    }
+
+    fn Detach(self) void {
+        if self.ChangedHandler() != 0 {
+            unported("lsp_lsp_document:79", "call GLib.Object.disconnect on Sit.TextBuffer")
+        }
+        if self.DiagHandler() != 0 {
+            LspManagerGetDefault().DisconnectHandler(self.DiagHandler())
+        }
+        self.SetDiagHandler(0)
+        self.SetChangedHandler(self.DiagHandler())
+        if self.ChangeId() != 0 {
+            discard sit.RemoveSource(self.ChangeId())
+        }
+        if !self.Completion().IsNull() {
+            unported("lsp_lsp_document:83", "call GtkSource.Completion.remove_provider on GtkSource.Completion")
+        }
+        if !self.Hover().IsNull() {
+            unported("lsp_lsp_document:84", "call GtkSource.Hover.remove_provider on GtkSource.Hover")
+        }
+        if self.Client().IsNull() return
+        const prm = jsondoc.NewObject()
+        prm.SetObjectMember("textDocument", self.DocId())
+        self.Client().NotifyServer("textDocument/didClose", LspDocumentObjNode(prm))
+    }
+
+    fn Saved(self) void {
+        if self.Client().IsNull() return
+        self.FlushChange()
+        const prm = jsondoc.NewObject()
+        prm.SetObjectMember("textDocument", self.DocId())
+        self.Client().NotifyServer("textDocument/didSave", LspDocumentObjNode(prm))
+    }
+
+    fn DocId(self) jsondoc.Object {
+        const o = jsondoc.NewObject()
+        o.SetStringMember("uri", self.Uri())
+        return o
+    }
+
+    fn BufferText(self) String {
+        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        s = sit.TextBufferIterAtOffset(self.Tab().Buffer(), 0)
+        e = sit.TextBufferIterAtOffset(self.Tab().Buffer(), -1)
+        return sit.TextBufferRangeText(self.Tab().Buffer(), s, e, true)
+    }
+
+    fn ScheduleChange(self) void {
+        if self.ChangeId() != 0 {
+            discard sit.RemoveSource(self.ChangeId())
+        }
+        const owner = self.Clone()
+        self.SetChangeId(sit.AddTimeout(0, 180, fn() bool capture($owner) {
+            owner.SetChangeId(0)
+            owner.SendChange()
+            return false
+        }))
+    }
+
+    fn FlushChange(self) void {
+        if self.ChangeId() == 0 return
+        discard sit.RemoveSource(self.ChangeId())
+        self.SetChangeId(0)
+        self.SendChange()
+    }
+
+    fn SendChange(self) void {
+        if self.Client().IsNull() return
+        self.SetVersion(self.Version() + 1)
+        const td = self.DocId()
+        td.SetIntMember("version", i64.From(self.Version()))
+        const change = jsondoc.NewObject()
+        change.SetStringMember("text", self.BufferText())
+        const changes = jsondoc.NewArray()
+        changes.AddObjectElement(change)
+        const prm = jsondoc.NewObject()
+        prm.SetObjectMember("textDocument", td)
+        prm.SetArrayMember("contentChanges", changes)
+        self.Client().NotifyServer("textDocument/didChange", LspDocumentObjNode(prm))
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.PullDiagnostics()
+        })
+    }
+
+    fn PullDiagnostics(self) void {
+        if self.Client().IsNull() || !self.Client().Supports("diagnosticProvider") return
+        const asked = self.Version()
+        const prm = jsondoc.NewObject()
+        prm.SetObjectMember("textDocument", self.DocId())
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Client().Request("textDocument/diagnostic", LspDocumentObjNode(prm)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const result = got.Clone()
+            if asked != self.Version() || result.IsNull() || result.GetNodeType() != jsondoc.NodeType.Object return
+            const report = result.GetObject()
+            if report.HasMember("items") {
+                self.OnDiagnostics(self.Uri(), report.GetArrayMember("items"))
+            }
+            break
+        }
+    }
+
+    fn ColumnToLsp(self, it sit.TextIter) i32 {
+        const start = it
+        start = sit.TextIterSetLineOffset(start, 0)
+        const text = sit.TextBufferRangeText(self.Tab().Buffer(), start, it, true)
+        if !self.Client().IsNull() && self.Client().Utf8Positions() return cells.Length(text)
+        var units = 0
+        var c u32 = 0
+        var i = 0
+        while cells.NextChar(text, &i, &c) {
+            units += 2 if c > 0xFFFF else 1
+        }
+        return units
+    }
+
+    fn IterFromLsp(self, line i32, colValue i32) sit.TextIter {
+        return LspEditsIterAt(self.Tab().Buffer(), line, colValue, !self.Client().IsNull() && self.Client().Utf8Positions())
+    }
+
+    fn PositionParams(self, it sit.TextIter) jsondoc.Object {
+        const pos = jsondoc.NewObject()
+        pos.SetIntMember("line", i64.From(sit.TextIterLine(it)))
+        pos.SetIntMember("character", i64.From(self.ColumnToLsp(it)))
+        const prm = jsondoc.NewObject()
+        prm.SetObjectMember("textDocument", self.DocId())
+        prm.SetObjectMember("position", pos)
+        return prm
+    }
+
+    fn InstallMarks(self) void {
+        self.SetMark("lsp-error", "edit-diagnostic-error", 30)
+        self.SetMark("lsp-warning", "edit-diagnostic-warning", 20)
+        self.SetMark("lsp-info", "edit-diagnostic-info", 10)
+        unported("lsp_lsp_document:193", "assignment to Sit.TextView.show_line_marks")
+    }
+
+    fn SetMark(self, category String, icon String, priority i32) void {
+        const a = unported("lsp_lsp_document:197", "new GtkSource.MarkAttributes (GtkSource.MarkAttributes)")
+        unported("lsp_lsp_document:198", "assignment to GtkSource.MarkAttributes.icon_name")
+        unported("lsp_lsp_document:199", "signal GtkSource.MarkAttributes.query_tooltip_text")
+        unported("lsp_lsp_document:200", "call Sit.TextView.set_mark_attributes on Sit.TextView")
+    }
+
+    fn TooltipForLine(self, mark Unported_GtkSource_Mark) Option<String> {
+        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        it = sit.TextBufferIterAtMark(self.Tab().Buffer(), mark)
+        const sb = cells.NewWriter()
+        for d in self.Diagnostics().Items() {
+            if d.Line() != sit.TextIterLine(it) continue
+            if sb.Len() > 0 {
+                sb.AppendChar(10)
+            }
+            sb.Append(d.Message())
+        }
+        return .Some(sb.Text()) if sb.Len() > 0 else .None
+    }
+
+    fn TagFor(self, severity i32) sit.TextTag {
+        const name = "lsp-error" if severity == 1 else ("lsp-warning" if severity == 2 else "lsp-info")
+        var t = self.Tab().Buffer().GetTagTable().Lookup(name)
+        if !t.IsNone() return values.Must(t)
+        t = .Some(self.Tab().Buffer().CreateTag(name))
+        values.Must(t).SetNumberProperty("underline", "error")
+        const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        const parsed = sit.ParseRgba("#e5534b" if severity == 1 else ("#d4a72c" if severity == 2 else "#2a78d6"))
+        match parsed {
+            Some(color): { c = color }
+            None: {}
+        }
+        discard parsed.IsSome()
+        values.Must(t).SetNumberProperty("underline-rgba", c)
+        if severity <= 2 {
+            const bg = c
+            bg.Alpha = 0.12999999523162842
+            values.Must(t).SetNumberProperty("background-rgba", bg)
+        }
+        return values.Must(t)
+    }
+
+    fn ClearDecorations(self) void {
+        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        s = sit.TextBufferIterAtOffset(self.Tab().Buffer(), 0)
+        e = sit.TextBufferIterAtOffset(self.Tab().Buffer(), -1)
+        for name in cells.TextsOf(["lsp-error", "lsp-warning", "lsp-info"]).Items() {
+            const t = self.Tab().Buffer().GetTagTable().Lookup(name)
+            if !t.IsNone() {
+                sit.TextBufferRemoveTag(self.Tab().Buffer(), t, s, e)
+            }
+            unported("lsp_lsp_document:238", "call Sit.TextBuffer.remove_source_marks on Sit.TextBuffer")
+        }
+    }
+
+    fn OnDiagnostics(self, target String, items jsondoc.Array) void {
+        if target != self.Uri() return
+        self.ClearDecorations()
+        self.SetDiagnostics(cells.Handles<LspDiagnostic>())
+        var i u32 = 0
+        while i < items.GetLength() {
+            const o = items.GetObjectElement(i)
+            const range = o.GetObjectMember("range")
+            const a = range.GetObjectMember("start")
+            const b = range.GetObjectMember("end")
+            const d = NewLspDiagnostic()
+            d.SetRaw(items.GetElement(i).Clone())
+            d.SetLine(values.IntOfI64(a.GetIntMember("line")))
+            d.SetCol(values.IntOfI64(a.GetIntMember("character")))
+            d.SetEndLine(values.IntOfI64(b.GetIntMember("line")))
+            d.SetEndCol(values.IntOfI64(b.GetIntMember("character")))
+            d.SetSeverity(values.IntOfI64(o.GetIntMember("severity")) if o.HasMember("severity") else 1)
+            d.SetMessage(o.GetStringMember("message"))
+            d.SetSource(o.GetStringMember("source") if o.HasMember("source") else self.Client().Language())
+            d.SetCode("")
+            if o.HasMember("code") {
+                const code = o.GetMember("code")
+                d.SetCode(cells.OrEmpty(code.GetString() if code.GetValueKind() == jsondoc.ValueKind.Text else .Some(format.I64(code.GetInt()))))
+            }
+            self.Diagnostics().Add(d.Clone())
+            const start = self.IterFromLsp(d.Line(), d.Col())
+            const end = self.IterFromLsp(d.EndLine(), d.EndCol())
+            if sit.TextIterEqual(start, end) {
+                if !sit.TextIterEndsLine(end) {
+                    const step = sit.TextIterForwardChar(end)
+                    end = step.At
+                } else {
+                    if !sit.TextIterStartsLine(start) {
+                        const step = sit.TextIterBackwardChar(start)
+                        start = step.At
+                    }
+                }
+            }
+            sit.TextBufferApplyTag(self.Tab().Buffer(), self.TagFor(d.Severity()), start, end)
+            const category = "lsp-error" if d.Severity() == 1 else ("lsp-warning" if d.Severity() == 2 else "lsp-info")
+            const lineStart = start
+            lineStart = sit.TextIterSetLineOffset(lineStart, 0)
+            unported("lsp_lsp_document:276", "call Sit.TextBuffer.create_source_mark on Sit.TextBuffer")
+            i = values.AddU32(i, 1)
+        }
+        self.EmitDiagnosticsChanged()
+    }
+
+    fn GotoDefinition(self) bool {
+        if self.Client().IsNull() || !self.Client().Supports("definitionProvider") return false
+        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        it = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
+        self.FlushChange()
+        var result = jsondoc.NoNode()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Client().Request("textDocument/definition", LspDocumentObjNode(self.PositionParams(it))) else fault {
+                failure = .Some(fault)
+                break
+            }
+            result = got.Clone()
+            break
+        }
+        match failure {
+            Some(e): {
+                return false
+            }
+            None: {}
+        }
+        if result.IsNull() || result.GetNodeType() == jsondoc.NodeType.Null return false
+        var loc = jsondoc.NoObject()
+        if result.GetNodeType() == jsondoc.NodeType.Array {
+            const arr = result.GetArray()
+            if arr.GetLength() == 0 return false
+            loc = arr.GetObjectElement(0)
+        } else {
+            loc = result.GetObject()
+        }
+        const target = loc.GetStringMember("targetUri") if loc.HasMember("targetUri") else loc.GetStringMember("uri")
+        const range = loc.GetObjectMember("targetSelectionRange") if loc.HasMember("targetSelectionRange") else loc.GetObjectMember("range")
+        const start = range.GetObjectMember("start")
+        self.EmitDefinitionFound(target, values.IntOfI64(start.GetIntMember("line")), values.IntOfI64(start.GetIntMember("character")))
+        return true
+    }
+
+    fn CanFormat(self) bool {
+        return !self.Client().IsNull() && self.Client().Supports("documentFormattingProvider")
+    }
+
+    fn Format(self) void {
+        if self.Client().IsNull() || !self.Client().Supports("documentFormattingProvider") return
+        self.FlushChange()
+        const opts = jsondoc.NewObject()
+        opts.SetIntMember("tabSize", i64.From(sinty.SourceViewFrom(self.Tab().View()).TabWidth()))
+        opts.SetBooleanMember("insertSpaces", sinty.SourceViewFrom(self.Tab().View()).InsertSpaces())
+        const prm = jsondoc.NewObject()
+        prm.SetObjectMember("textDocument", self.DocId())
+        prm.SetObjectMember("options", opts)
+        var result = jsondoc.NoNode()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Client().Request("textDocument/formatting", LspDocumentObjNode(prm)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            result = got.Clone()
+            break
+        }
+        match failure {
+            Some(e): {
+                return
+            }
+            None: {}
+        }
+        if result.IsNull() || result.GetNodeType() != jsondoc.NodeType.Array return
+        self.ApplyEdits(result.GetArray())
+    }
+
+    fn ApplyEdits(self, edits jsondoc.Array) void {
+        LspEditsApply(self.Tab().Buffer(), edits, !self.Client().IsNull() && self.Client().Utf8Positions())
+    }
+
+    fn WordAtCursor(self) String {
+        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        s = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
+        e = s
+        while !sit.TextIterStartsLine(s) {
+            const p = s
+            const step = sit.TextIterBackwardChar(p)
+            p = step.At
+            const c = sit.TextIterChar(p)
+            if !cells.IsAlphanumeric(c) && c != 95 break
+            s = p
+        }
+        while !sit.TextIterEndsLine(e) {
+            const c = sit.TextIterChar(e)
+            if !cells.IsAlphanumeric(c) && c != 95 break
+            const step = sit.TextIterForwardChar(e)
+            e = step.At
+        }
+        return sit.TextBufferRangeText(self.Tab().Buffer(), s, e, false)
+    }
+
+    fn Rename(self, newName String) jsondoc.Object {
+        if self.Client().IsNull() || !self.Client().Supports("renameProvider") return jsondoc.NoObject()
+        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        it = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
+        self.FlushChange()
+        const prm = self.PositionParams(it)
+        prm.SetStringMember("newName", newName)
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Client().Request("textDocument/rename", LspDocumentObjNode(prm)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const result = got.Clone()
+            if !result.IsNull() && result.GetNodeType() == jsondoc.NodeType.Object return result.GetObject()
+            break
+        }
+        match failure {
+            Some(e): {
+                self.TabMessage(e.Message)
+            }
+            None: {}
+        }
+        return jsondoc.NoObject()
+    }
+
+    fn TabMessage(self, text String) void {
+        self.EmitMessage(text)
+    }
+
+    fn CodeActions(self) jsondoc.Array {
+        if self.Client().IsNull() || !self.Client().Supports("codeActionProvider") return jsondoc.NoArray()
+        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        it = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
+        self.FlushChange()
+        const line = sit.TextIterLine(it)
+        const diags = jsondoc.NewArray()
+        const startCol = 0
+        const endCol = self.ColumnToLsp(it)
+        for d in self.Diagnostics().Items() {
+            if d.Line() > line || d.EndLine() < line continue
+            diags.AddElement(d.Raw().Clone())
+        }
+        const start = jsondoc.NewObject()
+        start.SetIntMember("line", i64.From(line))
+        start.SetIntMember("character", i64.From(startCol))
+        const end = jsondoc.NewObject()
+        end.SetIntMember("line", i64.From(line))
+        end.SetIntMember("character", i64.From(endCol))
+        const range = jsondoc.NewObject()
+        range.SetObjectMember("start", start)
+        range.SetObjectMember("end", end)
+        const context = jsondoc.NewObject()
+        context.SetArrayMember("diagnostics", diags)
+        const prm = jsondoc.NewObject()
+        prm.SetObjectMember("textDocument", self.DocId())
+        prm.SetObjectMember("range", range)
+        prm.SetObjectMember("context", context)
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Client().Request("textDocument/codeAction", LspDocumentObjNode(prm)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const result = got.Clone()
+            if !result.IsNull() && result.GetNodeType() == jsondoc.NodeType.Array return result.GetArray()
+            break
+        }
+        match failure {
+            Some(e): {
+                self.TabMessage(e.Message)
+            }
+            None: {}
+        }
+        return jsondoc.NoArray()
+    }
+
+    fn RunCodeAction(self, actionValue jsondoc.Object) void {
+        if self.Client().IsNull() return
+        var act = actionValue.Clone()
+        if !act.HasMember("edit") && act.HasMember("data") && self.Client().SupportsMember("codeActionProvider", "resolveProvider") {
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = self.Client().Request("codeAction/resolve", LspDocumentObjNode(act)) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const resolved = got.Clone()
+                if !resolved.IsNull() && resolved.GetNodeType() == jsondoc.NodeType.Object {
+                    act = resolved.GetObject()
+                }
+                break
+            }
+        }
+        if act.HasMember("edit") {
+            self.Client().EmitApplyEditRequested(act.GetObjectMember("edit"))
+        }
+        var command = jsondoc.NoObject()
+        if act.HasMember("command") {
+            const c = act.GetMember("command")
+            if c.GetNodeType() == jsondoc.NodeType.Object {
+                command = c.GetObject()
+            } else {
+                command = act.Clone()
+            }
+        }
+        if command.IsNull() return
+        const prm = jsondoc.NewObject()
+        prm.SetStringMember("command", command.GetStringMember("command"))
+        if command.HasMember("arguments") {
+            prm.SetMember("arguments", command.GetMember("arguments").Clone())
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Client().Request("workspace/executeCommand", LspDocumentObjNode(prm)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                self.TabMessage(e.Message)
+            }
+            None: {}
+        }
+    }
+}
+
+fn NoLspDocument() LspDocument { LspDocument { cell = cells.NullCell<lspDocumentData>() } }
+
+fn lspDocumentFields() lspDocumentData {
+
+    lspDocumentData {
+        version = 1
+        changeId = 0
+        changedHandler = 0
+        diagHandler = 0
+        completion = NoLspCompletion()
+        hover = NoLspHover()
+        tab = NoEditorTab()
+        language = ""
+        client = NoLspClient()
+        uri = ""
+        diagnostics = cells.Handles<LspDiagnostic>()
+        diagnosticsChangedEvent = cells.NewSignal<bool>()
+        definitionFoundEvent = cells.NewSignal<lspDocumentDefinitionFound>()
+        messageEvent = cells.NewSignal<String>()
+    }
+}
+
+fn freshLspDocument() LspDocument {
+
+    LspDocument { cell = cells.NewCell(lspDocumentFields()) }
+}
+
+fn NewLspDocument(tab EditorTab, language String) LspDocument {
+    const made = freshLspDocument()
+    made.SetTab(tab.Clone())
+    made.SetLanguage(strings.Copy(language))
+    made
+}
+
+fn LspDocumentObjNode(o jsondoc.Object) jsondoc.Node {
+    const n = jsondoc.NewNode(jsondoc.NodeType.Object)
+    n.SetObject(o)
+    return n
+}
+
+struct lspCompletionData {
+    doc weakLspDocument
+}
+
+struct LspCompletion implements cells.Handle<LspCompletion> {
+    native Option<Unported_GtkSource_CompletionProvider>
+    cell cells.Cell<lspCompletionData>
+
+    fn Clone(self) LspCompletion { LspCompletion { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other LspCompletion) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) Unported_GtkSource_CompletionProvider { values.Must(self.native) }
+
+    fn Doc(self) LspDocument { cells.Read(self.cell, fn(data lspCompletionData) LspDocument { data.doc.Get() }) }
+
+    fn SetDoc(self, value LspDocument) void { self.cell.Edit(fn(&data lspCompletionData) void capture(value) { data.doc = value.Weak() }) }
+
+    fn GetTitle(self) Option<String> {
+        return .Some(self.Doc().Client().Language()) if !self.Doc().Client().IsNull() else .None
+    }
+
+    fn IsTrigger(self, iter sit.TextIter, ch u32) bool {
+        return ch == 46 || ch == 58 || ch == 62 || ch == 40
+    }
+
+    fn PopulateAsync(self, context Unported_GtkSource_CompletionContext, cancellable streams.Cancellable) Result<sit.ListModel, values.Fault> {
+        const store = unported("lsp_lsp_document:460", "NewListStore takes only nothing")
+        if self.Doc().Client().IsNull() return .Ok(store)
+        var begin = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var end = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        unported("lsp_lsp_document:463", "call GtkSource.CompletionContext.get_bounds on GtkSource.CompletionContext")
+        self.Doc().FlushChange()
+        const got = self.Doc().Client().Request("textDocument/completion", LspDocumentObjNode(self.Doc().PositionParams(end))) else fault { return .Err(fault) }
+        const result = got.Clone()
+        if result.IsNull() || result.GetNodeType() == jsondoc.NodeType.Null return .Ok(store)
+        var items = jsondoc.NoArray()
+        if result.GetNodeType() == jsondoc.NodeType.Array {
+            items = result.GetArray()
+        } else {
+            items = result.GetObject().GetArrayMember("items")
+        }
+        const word = values.Down(unported("lsp_lsp_document:470", "call GtkSource.CompletionContext.get_word on GtkSource.CompletionContext"))
+        var i u32 = 0
+        while i < items.GetLength() && store.GetNItems() < 200 {
+            const o = items.GetObjectElement(i)
+            const p = NewLspProposal()
+            p.SetLabel(cells.Strip(o.GetStringMember("label")))
+            p.SetDetail(.Some(o.GetStringMember("detail")) if o.HasMember("detail") else .None)
+            p.SetKind(values.IntOfI64(o.GetIntMember("kind")) if o.HasMember("kind") else 0)
+            p.SetFilterText(o.GetStringMember("filterText") if o.HasMember("filterText") else p.Label())
+            p.SetInsertText(p.Label())
+            if o.HasMember("textEdit") {
+                p.SetInsertText(o.GetObjectMember("textEdit").GetStringMember("newText"))
+            } else {
+                if o.HasMember("insertText") {
+                    p.SetInsertText(o.GetStringMember("insertText"))
+                }
+            }
+            if o.HasMember("documentation") {
+                const docNode = o.GetMember("documentation")
+                p.SetDocumentation(.Some(docNode.GetObject().GetStringMember("value")) if docNode.GetNodeType() == jsondoc.NodeType.Object else docNode.GetString())
+            }
+            if word == "" || strings.StartsWith(values.Down(p.FilterText()), word) || strings.Contains(values.Down(p.FilterText()), word) {
+                store.Append(p.Clone())
+            }
+            i = values.AddU32(i, 1)
+        }
+        return .Ok(store)
+    }
+
+    fn Refilter(self, context Unported_GtkSource_CompletionContext, model sit.ListModel) void {
+        const word = values.Down(unported("lsp_lsp_document:493", "call GtkSource.CompletionContext.get_word on GtkSource.CompletionContext"))
+        const store = unported("lsp_lsp_document:494", "cast from GLib.ListModel to GLib.ListStore?")
+        if store.IsNone() return
+        for i in range(values.IntOfU32(values.Must(store).GetNItems()) - 1, 0 - 1, -1) {
+            const p = unported("lsp_lsp_document:497", "cast from #sit.ModelItem? to Singularity.Apps.LspProposal")
+            if word != "" && !strings.Contains(values.Down(p.FilterText()), word) {
+                values.Must(store).Remove(values.UintOfI32(i))
+            }
+        }
+    }
+
+    fn Display(self, context Unported_GtkSource_CompletionContext, proposal Unported_GtkSource_CompletionProposal, cell Unported_GtkSource_CompletionCell) void {
+        const p = unported("lsp_lsp_document:503", "cast from GtkSource.CompletionProposal to Singularity.Apps.LspProposal")
+        const subject = unported("lsp_lsp_document:504", "call GtkSource.CompletionCell.get_column on GtkSource.CompletionCell")
+        if subject == unported("lsp_lsp_document:505", "enum value GtkSource.CompletionColumn.ICON") {
+            unported("lsp_lsp_document:506", "call GtkSource.CompletionCell.set_icon_name on GtkSource.CompletionCell")
+        }
+        if subject == unported("lsp_lsp_document:508", "enum value GtkSource.CompletionColumn.TYPED_TEXT") {
+            unported("lsp_lsp_document:509", "call GtkSource.CompletionCell.set_text on GtkSource.CompletionCell")
+        }
+        if subject == unported("lsp_lsp_document:511", "enum value GtkSource.CompletionColumn.AFTER") {
+            unported("lsp_lsp_document:512", "call GtkSource.CompletionCell.set_text on GtkSource.CompletionCell")
+        }
+        if subject == unported("lsp_lsp_document:514", "enum value GtkSource.CompletionColumn.DETAILS") {
+            unported("lsp_lsp_document:515", "call GtkSource.CompletionCell.set_text on GtkSource.CompletionCell")
+        }
+        if subject != unported("lsp_lsp_document:505", "enum value GtkSource.CompletionColumn.ICON") && subject != unported("lsp_lsp_document:508", "enum value GtkSource.CompletionColumn.TYPED_TEXT") && subject != unported("lsp_lsp_document:511", "enum value GtkSource.CompletionColumn.AFTER") && subject != unported("lsp_lsp_document:514", "enum value GtkSource.CompletionColumn.DETAILS") {
+            unported("lsp_lsp_document:518", "call GtkSource.CompletionCell.set_text on GtkSource.CompletionCell")
+        }
+    }
+
+    fn Activate(self, context Unported_GtkSource_CompletionContext, proposal Unported_GtkSource_CompletionProposal) void {
+        const p = unported("lsp_lsp_document:524", "cast from GtkSource.CompletionProposal to Singularity.Apps.LspProposal")
+        var begin = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var end = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        unported("lsp_lsp_document:526", "call GtkSource.CompletionContext.get_bounds on GtkSource.CompletionContext")
+        const buffer = unported("lsp_lsp_document:527", "call GtkSource.CompletionContext.get_buffer on GtkSource.CompletionContext")
+        values.Must(buffer).BeginUserAction()
+        const offset = sit.TextIterOffset(begin)
+        sit.TextBufferDeleteRange(values.Must(buffer), begin, end)
+        begin = sit.TextBufferIterAtOffset(values.Must(buffer), offset)
+        end = sit.TextBufferIterAtOffset(values.Must(buffer), offset)
+        const added = p.InsertText()
+        const offset2 = begin.GetOffset()
+        sit.TextBufferInsertAt(values.Must(buffer), begin, added)
+        begin = sit.TextBufferIterAtOffset(values.Must(buffer), offset2 + cells.CharCount(added))
+        values.Must(buffer).EndUserAction()
+    }
+}
+
+fn NoLspCompletion() LspCompletion { LspCompletion { native = .None cell = cells.NullCell<lspCompletionData>() } }
+
+fn lspCompletionFields() lspCompletionData {
+
+    lspCompletionData {
+        doc = NoLspDocument().Weak()
+    }
+}
+
+fn freshLspCompletion() LspCompletion {
+    const base = unported("lsp_lsp_document.vala", "base widget GtkSource.CompletionProvider")
+    LspCompletion { native = .Some(base) cell = cells.NewCell(lspCompletionFields()) }
+}
+
+fn NewLspCompletion(doc LspDocument) LspCompletion {
+    const made = freshLspCompletion()
+    made.SetDoc(doc.Clone())
+    made
+}
+
+fn LspCompletionKindIcon(kind i32) String {
+    if kind == 2 || kind == 3 || kind == 4 return "lang-function-symbolic"
+    if kind == 5 || kind == 10 return "lang-variable-symbolic"
+    if kind == 6 return "lang-variable-symbolic"
+    if kind == 7 || kind == 8 || kind == 22 return "lang-class-symbolic"
+    if kind == 9 return "lang-namespace-symbolic"
+    if kind == 13 || kind == 20 return "lang-enum-symbolic"
+    if kind == 14 return "lang-define-symbolic"
+    if kind == 21 return "lang-define-symbolic"
+    return "text-x-generic-symbolic"
+}
+
+struct lspHoverData {
+    doc weakLspDocument
+}
+
+struct LspHover implements cells.Handle<LspHover> {
+    native Option<Unported_GtkSource_HoverProvider>
+    cell cells.Cell<lspHoverData>
+
+    fn Clone(self) LspHover { LspHover { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other LspHover) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) Unported_GtkSource_HoverProvider { values.Must(self.native) }
+
+    fn Doc(self) LspDocument { cells.Read(self.cell, fn(data lspHoverData) LspDocument { data.doc.Get() }) }
+
+    fn SetDoc(self, value LspDocument) void { self.cell.Edit(fn(&data lspHoverData) void capture(value) { data.doc = value.Weak() }) }
+
+    fn Populate(self, context Unported_GtkSource_HoverContext, display Unported_GtkSource_HoverDisplay) Result<bool, values.Fault> {
+        return .Ok(false)
+    }
+
+    fn PopulateAsync(self, context Unported_GtkSource_HoverContext, display Unported_GtkSource_HoverDisplay, cancellable streams.Cancellable) Result<bool, values.Fault> {
+        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        if !unported("lsp_lsp_document:562", "call GtkSource.HoverContext.get_iter on GtkSource.HoverContext") return .Ok(false)
+        const box = sit.NewBox(sit.Orientation.Vertical, 6)
+        box.SetMarginStart(8)
+        box.SetMarginEnd(8)
+        box.SetMarginTop(6)
+        box.SetMarginBottom(6)
+        var any = false
+        for d in self.Doc().Diagnostics().Items() {
+            if d.Line() != sit.TextIterLine(it) continue
+            const row = sit.NewBox(sit.Orientation.Horizontal, 8)
+            const icon = sit.NewImageFromIconName("edit-diagnostic-error" if d.Severity() == 1 else ("edit-diagnostic-warning" if d.Severity() == 2 else "edit-diagnostic-info"))
+            icon.SetValign(sit.Align.Start)
+            icon.SetMarginTop(2)
+            row.Append(icon)
+            const text = sit.NewBox(sit.Orientation.Vertical, 2)
+            const l = sit.NewLabel(d.Message())
+            l.SetWrap(true)
+            l.SetXalign(0)
+            l.SetMaxWidthChars(72)
+            text.Append(l)
+            const src = sit.NewLabel(d.Source() + (" " + d.Code() if d.Code() != "" else ""))
+            src.AddCssClass("dim-label")
+            src.AddCssClass("caption")
+            src.SetXalign(0)
+            text.Append(src)
+            row.Append(text)
+            box.Append(row)
+            any = true
+        }
+        if !self.Doc().Client().IsNull() && self.Doc().Client().Supports("hoverProvider") {
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = self.Doc().Client().Request("textDocument/hover", LspDocumentObjNode(self.Doc().PositionParams(it))) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const result = got.Clone()
+                const text = LspHoverHoverText(result)
+                if !text.IsNone() && cells.Strip(cells.OrEmpty(text)) != "" {
+                    if any {
+                        box.Append(sit.NewSeparator(sit.Orientation.Horizontal))
+                    }
+                    const l = sit.NewLabel(cells.Strip(cells.OrEmpty(text)))
+                    l.SetWrap(true)
+                    l.SetXalign(0)
+                    l.SetMaxWidthChars(80)
+                    l.AddCssClass("monospace")
+                    box.Append(l)
+                    any = true
+                }
+                break
+            }
+        }
+        if any {
+            unported("lsp_lsp_document:608", "call GtkSource.HoverDisplay.append on GtkSource.HoverDisplay")
+        }
+        return .Ok(any)
+    }
+}
+
+fn NoLspHover() LspHover { LspHover { native = .None cell = cells.NullCell<lspHoverData>() } }
+
+fn lspHoverFields() lspHoverData {
+
+    lspHoverData {
+        doc = NoLspDocument().Weak()
+    }
+}
+
+fn freshLspHover() LspHover {
+    const base = unported("lsp_lsp_document.vala", "base widget GtkSource.HoverProvider")
+    LspHover { native = .Some(base) cell = cells.NewCell(lspHoverFields()) }
+}
+
+fn NewLspHover(doc LspDocument) LspHover {
+    const made = freshLspHover()
+    made.SetDoc(doc.Clone())
+    made
+}
+
+fn LspHoverHoverText(result jsondoc.Node) Option<String> {
+    if result.IsNull() || result.GetNodeType() != jsondoc.NodeType.Object return .None
+    const contents = result.GetObject().GetMember("contents")
+    if contents.IsNull() return .None
+    if contents.GetNodeType() == jsondoc.NodeType.Value return .Some(LspHoverStripFences(cells.OrEmpty(contents.GetString())))
+    if contents.GetNodeType() == jsondoc.NodeType.Object return .Some(LspHoverStripFences(contents.GetObject().GetStringMember("value")))
+    const sb = cells.NewWriter()
+    const arr = contents.GetArray()
+    var i u32 = 0
+    while i < arr.GetLength() {
+        const n = arr.GetElement(i)
+        if sb.Len() > 0 {
+            sb.Append("\n\n")
+        }
+        sb.Append(cells.OrEmpty(.Some(n.GetObject().GetStringMember("value")) if n.GetNodeType() == jsondoc.NodeType.Object else n.GetString()))
+        i = values.AddU32(i, 1)
+    }
+    return .Some(LspHoverStripFences(sb.Text()))
+}
+
+fn LspHoverStripFences(s String) String {
+    const out = cells.NewWriter()
+    for line in cells.Split(s, "\n", 0).Items() {
+        if strings.StartsWith(line, "```") continue
+        if cells.Strip(line) == "---" continue
+        out.Append(line)
+        out.AppendChar(10)
+    }
+    return out.Text()
+}

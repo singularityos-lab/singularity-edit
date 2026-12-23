@@ -1,0 +1,532 @@
+package main
+
+import gvariant
+import sinty.appcore
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.streams
+import sinty.values
+import sit
+import std.text as strings
+
+struct editTerminalPluginData {
+    host EditApp
+    attached cells.List<TerminalWorkspace>
+}
+
+struct EditTerminalPlugin implements cells.Handle<EditTerminalPlugin> {
+    base EditPlugin
+    cell cells.Cell<editTerminalPluginData>
+
+    fn Clone(self) EditTerminalPlugin { EditTerminalPlugin { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other EditTerminalPlugin) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Host(self) EditApp { cells.Read(self.cell, fn(data editTerminalPluginData) EditApp { data.host.Clone() }) }
+
+    fn SetHost(self, value EditApp) void { self.cell.Edit(fn(&data editTerminalPluginData) void capture(value) { data.host = value.Clone() }) }
+
+    fn Attached(self) cells.List<TerminalWorkspace> { cells.Read(self.cell, fn(data editTerminalPluginData) cells.List<TerminalWorkspace> { data.attached.Clone() }) }
+
+    fn SetAttached(self, value cells.List<TerminalWorkspace>) void { self.cell.Edit(fn(&data editTerminalPluginData) void capture(value) { data.attached = value.Clone() }) }
+
+    fn Activate(self, host EditApp) void {
+        self.SetHost(host.Clone())
+        for ws in host.Workspaces().Items() {
+            self.Attach(ws)
+        }
+        const owner = self.Clone()
+        discard host.OnWorkspaceAdded(fn(value1 EditWindow) void capture($owner) { discard owner.Attach(value1) })
+        const owner2 = self.Clone()
+        discard host.OnWorkspaceRemoved(fn(value1 EditWindow) void capture($owner2) { discard owner2.Detach(value1) })
+    }
+
+    fn Deactivate(self) void {
+        if !self.Host().IsNull() {
+            unported("terminal_terminal_plugin:27", "signal disconnect")
+            unported("terminal_terminal_plugin:28", "signal disconnect")
+        }
+        for t in self.Attached().Items() {
+            t.DisposeAll()
+        }
+        self.SetAttached(cells.Handles<TerminalWorkspace>())
+        self.SetHost(NoEditApp())
+    }
+
+    fn Attach(self, ws EditWindow) void {
+        for a in self.Attached().Items() {
+            if a.Workspace().Same(ws) return
+        }
+        self.Attached().Add(NewTerminalWorkspace(ws))
+    }
+
+    fn Detach(self, ws EditWindow) void {
+        var i u32 = 0
+        while i < values.UintOfI32(self.Attached().Size()) {
+            if !self.Attached().At(values.IntOfU32(i)).Workspace().Same(ws) {
+                i = values.AddU32(i, 1)
+                continue
+            }
+            self.Attached().At(values.IntOfU32(i)).DisposeAll()
+            discard self.Attached().RemoveAt(values.IntOfU32(i))
+            return
+        }
+    }
+}
+
+fn NoEditTerminalPlugin() EditTerminalPlugin { EditTerminalPlugin { base = NoEditPlugin() cell = cells.NullCell<editTerminalPluginData>() } }
+
+fn editTerminalPluginFields() editTerminalPluginData {
+
+    editTerminalPluginData {
+        host = NoEditApp()
+        attached = cells.Handles<TerminalWorkspace>()
+    }
+}
+
+fn freshEditTerminalPlugin() EditTerminalPlugin {
+    const cell0 = cells.NewCell(editTerminalPluginFields())
+    EditTerminalPlugin { base = EditPlugin { cell = cells.NewCell(editPluginFields()) sort = .EditTerminalPlugin(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewEditTerminalPlugin() EditTerminalPlugin {
+    const made = freshEditTerminalPlugin()
+    made
+}
+
+struct terminalWorkspaceData {
+    workspace weakEditWindow
+    root Option<sit.Box>
+    terminal Unported_VtSit_Terminal_
+    holder Option<sit.Overlay>
+    toggleCmd PaletteCommand
+    leafsCmd PaletteCommand
+    devshellCmd PaletteCommand
+    toggleAction Option<sit.SimpleAction>
+    leafsSettings appcore.Settings
+    focusPending bool
+}
+
+struct TerminalWorkspace implements cells.Handle<TerminalWorkspace> {
+    cell cells.Cell<terminalWorkspaceData>
+
+    fn Clone(self) TerminalWorkspace { TerminalWorkspace { cell = self.cell.Clone() } }
+
+    fn Same(self, other TerminalWorkspace) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Workspace(self) EditWindow { cells.Read(self.cell, fn(data terminalWorkspaceData) EditWindow { data.workspace.Get() }) }
+
+    fn SetWorkspace(self, value EditWindow) void { self.cell.Edit(fn(&data terminalWorkspaceData) void capture(value) { data.workspace = value.Weak() }) }
+
+    fn Root(self) sit.Box { cells.Read(self.cell, fn(data terminalWorkspaceData) sit.Box { values.Must(data.root) }) }
+
+    fn SetRoot(self, value sit.Box) void { self.cell.Edit(fn(&data terminalWorkspaceData) void capture(value) { data.root = .Some(value) }) }
+
+    fn Terminal(self) Unported_VtSit_Terminal_ { cells.Read(self.cell, fn(data terminalWorkspaceData) Unported_VtSit_Terminal_ { data.terminal }) }
+
+    fn SetTerminal(self, value Unported_VtSit_Terminal_) void { self.cell.Edit(fn(&data terminalWorkspaceData) void capture(value) { data.terminal = value }) }
+
+    fn Holder(self) Option<sit.Overlay> { cells.Read(self.cell, fn(data terminalWorkspaceData) Option<sit.Overlay> { data.holder }) }
+
+    fn SetHolder(self, value Option<sit.Overlay>) void { self.cell.Edit(fn(&data terminalWorkspaceData) void capture(value) { data.holder = value }) }
+
+    fn ToggleCmd(self) PaletteCommand { cells.Read(self.cell, fn(data terminalWorkspaceData) PaletteCommand { data.toggleCmd.Clone() }) }
+
+    fn SetToggleCmd(self, value PaletteCommand) void { self.cell.Edit(fn(&data terminalWorkspaceData) void capture(value) { data.toggleCmd = value.Clone() }) }
+
+    fn LeafsCmd(self) PaletteCommand { cells.Read(self.cell, fn(data terminalWorkspaceData) PaletteCommand { data.leafsCmd.Clone() }) }
+
+    fn SetLeafsCmd(self, value PaletteCommand) void { self.cell.Edit(fn(&data terminalWorkspaceData) void capture(value) { data.leafsCmd = value.Clone() }) }
+
+    fn DevshellCmd(self) PaletteCommand { cells.Read(self.cell, fn(data terminalWorkspaceData) PaletteCommand { data.devshellCmd.Clone() }) }
+
+    fn SetDevshellCmd(self, value PaletteCommand) void { self.cell.Edit(fn(&data terminalWorkspaceData) void capture(value) { data.devshellCmd = value.Clone() }) }
+
+    fn ToggleAction(self) sit.SimpleAction { cells.Read(self.cell, fn(data terminalWorkspaceData) sit.SimpleAction { values.Must(data.toggleAction) }) }
+
+    fn SetToggleAction(self, value sit.SimpleAction) void { self.cell.Edit(fn(&data terminalWorkspaceData) void capture(value) { data.toggleAction = .Some(value) }) }
+
+    fn LeafsSettings(self) appcore.Settings { cells.Read(self.cell, fn(data terminalWorkspaceData) appcore.Settings { data.leafsSettings.Clone() }) }
+
+    fn SetLeafsSettings(self, value appcore.Settings) void { self.cell.Edit(fn(&data terminalWorkspaceData) void capture(value) { data.leafsSettings = value.Clone() }) }
+
+    fn FocusPending(self) bool { cells.Read(self.cell, fn(data terminalWorkspaceData) bool { data.focusPending }) }
+
+    fn SetFocusPending(self, value bool) void { self.cell.Edit(fn(&data terminalWorkspaceData) void capture(value) { data.focusPending = value }) }
+
+    fn DisposeAll(self) void {
+        const wb = self.Workspace().GetWorkbench()
+        wb.UnregisterView("terminal")
+        wb.UnregisterCommand(self.ToggleCmd())
+        wb.UnregisterCommand(self.LeafsCmd())
+        if !self.DevshellCmd().IsNull() {
+            wb.UnregisterCommand(self.DevshellCmd())
+        }
+        const map = unported("terminal_terminal_plugin:95", "cast from Sit.Window to GLib.ActionMap?")
+        if !map.IsNone() {
+            values.Must(map).RemoveAction("terminal-toggle")
+        }
+    }
+
+    fn Toggle(self) void {
+        const wb = self.Workspace().GetWorkbench()
+        if wb.IsViewVisible("terminal") {
+            wb.HideRegion(WorkbenchRegion.Panel)
+            const doc = self.Workspace().GetActiveDocument()
+            if !doc.IsNull() {
+                discard doc.GetView().GrabFocus()
+            }
+            return
+        }
+        self.SetFocusPending(true)
+        wb.ShowView("terminal")
+        const owner = self.Clone()
+        discard sit.AddIdle(200, fn() bool capture($owner) {
+            if !owner.Terminal().IsNone() && owner.FocusPending() {
+                owner.SetFocusPending(false)
+                unported("terminal_terminal_plugin:112", "call Sit.Widget.grab_focus on VtSit.Terminal?")
+            }
+            return false
+        })
+    }
+
+    fn ProjectDir(self) String {
+        const rootFile = self.Workspace().GetProjectRoot()
+        return cells.OrEmpty(rootFile.GetPath() if !rootFile.IsNull() && !rootFile.GetPath().IsNone() else .Some(values.HomeDirectory()))
+    }
+
+    fn EnsureTerminal(self) void {
+        if !self.Root().GetFirstChild().IsNone() return
+        const bar = sit.NewBox(sit.Orientation.Horizontal, 4)
+        bar.SetHalign(sit.Align.End)
+        bar.SetMarginEnd(8)
+        const restart = sit.NewButtonFromIconName("view-refresh-symbolic")
+        restart.AddCssClass("flat")
+        restart.SetTooltipText(i18n.Tr("New Shell"))
+        const owner = self.Clone()
+        discard restart.OnClicked(fn() void capture($owner) {
+            owner.Spawn()
+        })
+        bar.Append(restart)
+        const leafs = sit.NewButtonFromIconName("dev.sinty.leafs")
+        leafs.AddCssClass("flat")
+        leafs.SetTooltipText(i18n.Tr("Open in Leafs"))
+        const owner2 = self.Clone()
+        discard leafs.OnClicked(fn() void capture($owner2) {
+            owner2.OpenInLeafs()
+        })
+        bar.Append(leafs)
+        self.SetHolder(.Some(sit.NewOverlay()))
+        values.Must(self.Holder()).SetHexpand(true)
+        values.Must(self.Holder()).SetVexpand(true)
+        values.Must(self.Holder()).AddCssClass("edit-terminal")
+        const keys = sit.NewEventControllerKey()
+        keys.SetPropagationPhase(sit.PropagationPhase.Capture)
+        const owner3 = self.Clone()
+        discard keys.OnKeyPressed(fn(val u32, code u32, stateValue u32) bool capture($owner3) {
+            const cs = (stateValue & sit.ModifierTypeControlMask()) != 0 && (stateValue & sit.ModifierTypeShiftMask()) != 0
+            if owner3.Terminal().IsNone() || !cs return false
+            if val == sit.KeyC() || val == sit.Keyc() {
+                unported("terminal_terminal_plugin:148", "emission of VtSit.Terminal.copy_clipboard")
+                return true
+            }
+            if val == sit.KeyV() || val == sit.Keyv() {
+                unported("terminal_terminal_plugin:152", "emission of VtSit.Terminal.paste_clipboard")
+                return true
+            }
+            return false
+        })
+        values.Must(self.Holder()).AddController(keys)
+        bar.SetValign(sit.Align.Start)
+        values.Must(self.Holder()).AddOverlay(bar)
+        self.Root().Append(values.Must(self.Holder()))
+        if !self.LeafsSettings().IsNull() {
+            const owner4 = self.Clone()
+            discard self.LeafsSettings().OnChanged("", fn(key String) void capture($owner4) {
+                owner4.ApplyTheme()
+            })
+        }
+        self.Spawn()
+        if self.FocusPending() && !self.Terminal().IsNone() {
+            self.SetFocusPending(false)
+            unported("terminal_terminal_plugin:165", "call Sit.Widget.grab_focus on VtSit.Terminal?")
+        }
+    }
+
+    fn Start(self, argv cells.List<String>, directory String, input Option<String>) void {
+        if self.Holder().IsNone() return
+        if !self.Terminal().IsNone() {
+            values.Must(self.Holder()).UnsetChild()
+            self.SetTerminal(.None)
+        }
+        const started = unported("terminal_terminal_plugin:187", "call spawn on void")
+        if started.IsNull() {
+            self.Workspace().NotifyUser(i18n.Fill1(i18n.Tr("Cannot start %s"), argv.At(0)))
+            return
+        }
+        self.SetTerminal(.Some(started))
+        const viewValue = unported("terminal_terminal_plugin:193", "call get_widget on VtSit.Terminal?")
+        unported("terminal_terminal_plugin:194", "assignment to hexpand")
+        unported("terminal_terminal_plugin:195", "assignment to vexpand")
+        values.Must(self.Holder()).SetChild(unported("terminal_terminal_plugin:196", "widget from var"))
+        self.ApplyTheme()
+        if !input.IsNone() {
+            unported("terminal_terminal_plugin:198", "call VtSit.Terminal.feed_child on VtSit.Terminal?")
+        }
+    }
+
+    fn Spawn(self) void {
+        if self.Holder().IsNone() return
+        const dsh = DshForPath(.Some(self.ProjectDir()))
+        if !dsh.IsNull() {
+            const cd = "cd " + DshQuote(dsh.ToGuest(self.ProjectDir())) + "\n"
+            self.Start(cells.TextsOf([dsh.Program()]), values.HomeDirectory(), .Some(strings.Copy(cd)))
+            return
+        }
+        self.Start(cells.TextsOf([TerminalWorkspaceLoginShell()]), self.ProjectDir(), .None)
+    }
+
+    fn DshLeafsCommand(self) cells.List<String> {
+        const dsh = DshForPath(.Some(self.ProjectDir()))
+        if dsh.IsNull() return cells.NullList<String>()
+        return dsh.Wrap(cells.TextsOf(["bash", "-l"]) if dsh.HasProgram("bash") else cells.TextsOf(["sh", "-i"]), .Some(self.ProjectDir()), cells.NullList<String>())
+    }
+
+    fn ApplyTheme(self) void {
+        if self.Terminal().IsNone() return
+        var family = "Monospace"
+        var size = 11
+        var scheme = "onedark"
+        var scrollback = 10000
+        if !self.LeafsSettings().IsNull() {
+            family = self.LeafsSettings().GetString("font-family")
+            size = self.LeafsSettings().GetInt("font-size")
+            scheme = self.LeafsSettings().GetString("color-scheme")
+            scrollback = self.LeafsSettings().GetInt("scrollback-lines")
+        }
+        unported("terminal_terminal_plugin:230", "call VtSit.Terminal.set_font on VtSit.Terminal?")
+        unported("terminal_terminal_plugin:231", "call VtSit.Terminal.set_scrollback_lines on VtSit.Terminal?")
+        const found = unported("terminal_terminal_plugin:232", "function Singularity.Core.TerminalThemes.get_by_id")
+        const theme = found if !found.IsNone() else unported("terminal_terminal_plugin:232", "function Singularity.Core.TerminalThemes.get_by_id")
+        if theme.IsNone() return
+        const bg = TerminalWorkspaceRgb(unported("terminal_terminal_plugin:234", "member Singularity.Widgets.ColorTheme.background of Singularity.Widgets.ColorTheme?"))
+        const fg = TerminalWorkspaceRgb(unported("terminal_terminal_plugin:235", "member Singularity.Widgets.ColorTheme.foreground of Singularity.Widgets.ColorTheme?"))
+        const items = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        items.Resize(16, 0)
+        const palette = items.Clone()
+        for i in range(0, 16, 1) {
+            palette.Set(i, TerminalWorkspaceRgb(unported("terminal_terminal_plugin:237", "member Singularity.Widgets.ColorTheme.palette of Singularity.Widgets.ColorTheme?").At(i)))
+        }
+        unported("terminal_terminal_plugin:238", "call VtSit.Terminal.set_colors on VtSit.Terminal?")
+    }
+
+    fn OpenDevShell(self) void {
+        if !LeafsInstalled() {
+            self.Workspace().NotifyUser(i18n.Tr("Install Leafs to open the Dev Shell"))
+            return
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const launcher = streams.NewSubprocessLauncher(0)
+            launcher.SetCwd(self.ProjectDir())
+            const info = unported("terminal_terminal_plugin:268", "new GLib.DesktopAppInfo (GLib.DesktopAppInfo)")
+            const inner = self.DshLeafsCommand()
+            if !inner.IsNull() {
+                launcher.SetCwd(values.HomeDirectory())
+                var argv = cells.TextsOf([unported("terminal_terminal_plugin:272", "call GLib.AppInfo.get_executable on GLib.DesktopAppInfo"), "--working-directory=" + values.HomeDirectory(), "-e"])
+                for a in inner.Items() {
+                    argv.Add(strings.Copy(a))
+                }
+                const got = launcher.Spawnv(argv) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+            } else {
+                const got = launcher.Spawnv(cells.TextsOf([unported("terminal_terminal_plugin:276", "call GLib.AppInfo.get_executable on GLib.DesktopAppInfo"), "--working-directory=" + self.ProjectDir(), "-e", "dsh"])) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                self.Workspace().NotifyUser(e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn OpenInLeafs(self) void {
+        if !LeafsInstalled() {
+            self.Workspace().NotifyUser(i18n.Tr("Install Leafs to open a terminal"))
+            return
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const launcher = streams.NewSubprocessLauncher(0)
+            launcher.SetCwd(self.ProjectDir())
+            const info = unported("terminal_terminal_plugin:291", "new GLib.DesktopAppInfo (GLib.DesktopAppInfo)")
+            const exec = unported("terminal_terminal_plugin:292", "call GLib.AppInfo.get_executable on GLib.DesktopAppInfo")
+            const inner = self.DshLeafsCommand()
+            if !inner.IsNull() {
+                launcher.SetCwd(values.HomeDirectory())
+                var argv = cells.TextsOf([strings.Copy(exec), "--working-directory=" + values.HomeDirectory(), "-e"])
+                for a in inner.Items() {
+                    argv.Add(strings.Copy(a))
+                }
+                const got = launcher.Spawnv(argv) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+            } else {
+                const got = launcher.Spawnv(cells.TextsOf([strings.Copy(exec), "--working-directory=" + self.ProjectDir()])) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                self.Workspace().NotifyUser(e.Message)
+            }
+            None: {}
+        }
+    }
+}
+
+fn NoTerminalWorkspace() TerminalWorkspace { TerminalWorkspace { cell = cells.NullCell<terminalWorkspaceData>() } }
+
+fn terminalWorkspaceFields() terminalWorkspaceData {
+
+    terminalWorkspaceData {
+        workspace = NoEditWindow().Weak()
+        root = .None
+        terminal = .None
+        holder = .None
+        toggleCmd = NoPaletteCommand()
+        leafsCmd = NoPaletteCommand()
+        devshellCmd = NoPaletteCommand()
+        toggleAction = .None
+        leafsSettings = appcore.NoSettings()
+        focusPending = false
+    }
+}
+
+fn freshTerminalWorkspace() TerminalWorkspace {
+
+    TerminalWorkspace { cell = cells.NewCell(terminalWorkspaceFields()) }
+}
+
+fn NewTerminalWorkspace(ws EditWindow) TerminalWorkspace {
+    const made = freshTerminalWorkspace()
+    made.SetWorkspace(ws.Clone())
+    const source = unported("terminal_terminal_plugin:64", "function GLib.SettingsSchemaSource.get_default")
+    if !source.IsNone() && !unported("terminal_terminal_plugin:65", "call GLib.SettingsSchemaSource.lookup on GLib.SettingsSchemaSource?").IsNone() {
+        made.SetLeafsSettings(appcore.NewSettings(Leafs()))
+    }
+    made.SetRoot(sit.NewBox(sit.Orientation.Vertical, 0))
+    made.Root().AddCssClass("edit-terminal-view")
+    const owner = made.Clone()
+    discard made.Root().OnMap(fn() void capture($owner) {
+        const owner = owner.Clone()
+        discard sit.AddIdle(200, fn() bool capture($owner) {
+            owner.EnsureTerminal()
+            return false
+        })
+    })
+    ws.GetWorkbench().RegisterView(NewWorkbenchView("terminal", i18n.Tr("Terminal"), WorkbenchRegion.Panel, made.Root().AsWidget(), 5))
+    const owner2 = made.Clone()
+    made.SetToggleCmd(NewPaletteCommand("utilities-terminal-symbolic", i18n.Tr("Terminal: Show or Hide"), .None, .Some("Ctrl+`"), .Some(i18n.Tr("Terminal")), NewPaletteAction(fn() void capture($owner2) {
+        owner2.Toggle()
+    })))
+    const owner3 = made.Clone()
+    made.SetLeafsCmd(NewPaletteCommand("dev.sinty.leafs", i18n.Tr("Terminal: Open Project in Leafs"), .None, .None, .Some(i18n.Tr("Terminal")), NewPaletteAction(fn() void capture($owner3) {
+        owner3.OpenInLeafs()
+    })))
+    ws.GetWorkbench().RegisterCommand(made.ToggleCmd())
+    ws.GetWorkbench().RegisterCommand(made.LeafsCmd())
+    if TerminalWorkspaceOnSinty() && !unported("terminal_terminal_plugin:77", "function GLib.Environment.find_program_in_path").IsNone() {
+        const owner4 = made.Clone()
+        made.SetDevshellCmd(NewPaletteCommand("utilities-terminal-symbolic", i18n.Tr("Terminal: Open Project in Dev Shell"), .None, .None, .Some(i18n.Tr("Terminal")), NewPaletteAction(fn() void capture($owner4) {
+            owner4.OpenDevShell()
+        })))
+        ws.GetWorkbench().RegisterCommand(made.DevshellCmd())
+    }
+    made.SetToggleAction(sit.NewSimpleAction("terminal-toggle", .None))
+    const owner4 = made.Clone()
+    const chosen = fn(parameter appcore.Variant) void capture($owner4) {
+        owner4.Toggle()
+    }
+    discard made.ToggleAction().OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+    const map = unported("terminal_terminal_plugin:83", "cast from Sit.Window to GLib.ActionMap?")
+    if !map.IsNone() {
+        values.Must(map).AddAction(made.ToggleAction())
+    }
+    const app = values.Must(ws.GetToplevel().GetApplication())
+    if !app.IsNull() {
+        app.SetAccelsForAction("win.terminal-toggle", ["<Control>grave"])
+    }
+    made
+}
+
+fn TerminalWorkspaceLoginShell() String {
+    const pw = unported("terminal_terminal_plugin:170", "function Posix.getpwuid")
+    if !pw.IsNone() && !false && values.IsExecutable(unported("terminal_terminal_plugin:171", "member Posix.Passwd.pw_shell of Posix.Passwd?")) return unported("terminal_terminal_plugin:171", "member Posix.Passwd.pw_shell of Posix.Passwd?")
+    const env = values.EnvironmentText("SHELL")
+    return cells.OrEmpty(cells.CopyOption(env) if !env.IsNone() else .Some("/bin/sh"))
+}
+
+fn TerminalWorkspaceOnExited(exited Unported_VtSit_Terminal, status i32, data Unported_void_) void {
+    const selfValue = unported("terminal_terminal_plugin:177", "cast from void* to EditTerminal.TerminalWorkspace")
+    if selfValue.Terminal().Same(exited) {
+        selfValue.Spawn()
+    }
+}
+
+fn TerminalWorkspaceRgb(spec String) u32 {
+    const color = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+    const parsed = sit.ParseRgba(spec)
+    match parsed {
+        Some(color2): { color = color2 }
+        None: {}
+    }
+    if !parsed.IsSome() return 0
+    const r = values.UintOfF64(numeric.Round(color.Red * 255.0))
+    const g = values.UintOfF64(numeric.Round(color.Green * 255.0))
+    const b = values.UintOfF64(numeric.Round(color.Blue * 255.0))
+    return (values.ShlU32(r, 16) | values.ShlU32(g, 8)) | b
+}
+
+fn TerminalWorkspaceOnSinty() bool {
+    var failure Option<values.Fault> = .None
+    while true {
+        var text Option<String> = .None
+        const got = values.ReadFile("/etc/os-release") else fault {
+            failure = .Some(fault)
+            break
+        }
+        text = .Some(got.Text())
+        for line in cells.Split(cells.OrEmpty(text), "\n", 0).Items() {
+            if cells.Strip(line) == "ID=sinty" return true
+        }
+        break
+    }
+    return false
+}
+
+fn Leafs() String { "dev.sinty.leafs" }
+
+fn LeafsInstalled() bool {
+    return !unported("terminal_terminal_plugin:11", "new GLib.DesktopAppInfo (GLib.DesktopAppInfo)").IsNull()
+}

@@ -1,0 +1,335 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import sit
+import std.format
+
+struct findBarData {
+    searchEntry Option<sit.Entry>
+    replaceEntry Option<sit.Entry>
+    replaceBox Option<sit.Box>
+    countLbl Option<sit.Label>
+    caseBtn Option<sit.CheckButton>
+    wordBtn Option<sit.CheckButton>
+    regexBtn Option<sit.CheckButton>
+    wrapBtn Option<sit.CheckButton>
+    ctx Unported_GtkSource_SearchContext_
+    buf Option<sit.TextBuffer>
+    searchSettings Option<Unported_GtkSource_SearchSettings>
+    closeRequestedEvent cells.Signal<bool>
+}
+
+struct FindBar implements cells.Handle<FindBar> {
+    native Option<sit.Box>
+    cell cells.Cell<findBarData>
+
+    fn Clone(self) FindBar { FindBar { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other FindBar) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn SearchEntry(self) sit.Entry { cells.Read(self.cell, fn(data findBarData) sit.Entry { values.Must(data.searchEntry) }) }
+
+    fn SetSearchEntry(self, value sit.Entry) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.searchEntry = .Some(value) }) }
+
+    fn ReplaceEntry(self) sit.Entry { cells.Read(self.cell, fn(data findBarData) sit.Entry { values.Must(data.replaceEntry) }) }
+
+    fn SetReplaceEntry(self, value sit.Entry) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.replaceEntry = .Some(value) }) }
+
+    fn ReplaceBox(self) sit.Box { cells.Read(self.cell, fn(data findBarData) sit.Box { values.Must(data.replaceBox) }) }
+
+    fn SetReplaceBox(self, value sit.Box) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.replaceBox = .Some(value) }) }
+
+    fn CountLbl(self) sit.Label { cells.Read(self.cell, fn(data findBarData) sit.Label { values.Must(data.countLbl) }) }
+
+    fn SetCountLbl(self, value sit.Label) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.countLbl = .Some(value) }) }
+
+    fn CaseBtn(self) sit.CheckButton { cells.Read(self.cell, fn(data findBarData) sit.CheckButton { values.Must(data.caseBtn) }) }
+
+    fn SetCaseBtn(self, value sit.CheckButton) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.caseBtn = .Some(value) }) }
+
+    fn WordBtn(self) sit.CheckButton { cells.Read(self.cell, fn(data findBarData) sit.CheckButton { values.Must(data.wordBtn) }) }
+
+    fn SetWordBtn(self, value sit.CheckButton) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.wordBtn = .Some(value) }) }
+
+    fn RegexBtn(self) sit.CheckButton { cells.Read(self.cell, fn(data findBarData) sit.CheckButton { values.Must(data.regexBtn) }) }
+
+    fn SetRegexBtn(self, value sit.CheckButton) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.regexBtn = .Some(value) }) }
+
+    fn WrapBtn(self) sit.CheckButton { cells.Read(self.cell, fn(data findBarData) sit.CheckButton { values.Must(data.wrapBtn) }) }
+
+    fn SetWrapBtn(self, value sit.CheckButton) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.wrapBtn = .Some(value) }) }
+
+    fn Ctx(self) Unported_GtkSource_SearchContext_ { cells.Read(self.cell, fn(data findBarData) Unported_GtkSource_SearchContext_ { data.ctx }) }
+
+    fn SetCtx(self, value Unported_GtkSource_SearchContext_) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.ctx = value }) }
+
+    fn Buf(self) Option<sit.TextBuffer> { cells.Read(self.cell, fn(data findBarData) Option<sit.TextBuffer> { data.buf }) }
+
+    fn SetBuf(self, value Option<sit.TextBuffer>) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.buf = value }) }
+
+    fn SearchSettings(self) Unported_GtkSource_SearchSettings { cells.Read(self.cell, fn(data findBarData) Unported_GtkSource_SearchSettings { values.Must(data.searchSettings) }) }
+
+    fn SetSearchSettings(self, value Unported_GtkSource_SearchSettings) void { self.cell.Edit(fn(&data findBarData) void capture(value) { data.searchSettings = .Some(value) }) }
+
+    fn OnCloseRequested(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data findBarData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitCloseRequested(self) void { cells.Read(self.cell, fn(data findBarData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Emit(true) }
+
+    fn ForgetCloseRequested(self, id u64) void { cells.Read(self.cell, fn(data findBarData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data findBarData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn SyncSettings(self) void {
+        unported("find_bar:123", "assignment to GtkSource.SearchSettings.case_sensitive")
+        unported("find_bar:124", "assignment to GtkSource.SearchSettings.at_word_boundaries")
+        unported("find_bar:125", "assignment to GtkSource.SearchSettings.regex_enabled")
+        unported("find_bar:126", "assignment to GtkSource.SearchSettings.wrap_around")
+    }
+
+    fn OnSearchChanged(self) void {
+        unported("find_bar:130", "assignment to GtkSource.SearchSettings.search_text")
+        self.UpdateCount()
+    }
+
+    fn SetBuffer(self, b sit.TextBuffer) void {
+        if self.Buf().Same(b) return
+        self.SetBuf(.Some(b))
+        self.SetCtx(.Some(unported("find_bar:137", "new GtkSource.SearchContext (GtkSource.SearchContext)")))
+        self.UpdateCount()
+    }
+
+    fn UpdateCount(self) void {
+        if self.Ctx().IsNone() return
+        const n = unported("find_bar:143", "call GtkSource.SearchContext.get_occurrences_count on GtkSource.SearchContext?")
+        self.CountLbl().SetLabel("" if n < 0 else i18n.Fill1(i18n.Tr("%d matches"), format.I32(n)))
+    }
+
+    fn ShowFind(self, replaceMode bool) void {
+        self.ReplaceBox().SetVisible(replaceMode)
+        self.base().SetVisible(true)
+        discard self.SearchEntry().GrabFocus()
+        unported("find_bar:151", "assignment to GtkSource.SearchSettings.search_text")
+    }
+
+    fn FindNext(self) void {
+        if self.Ctx().IsNone() || self.Buf().IsNone() return
+        var iter = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        iter = sit.TextBufferIterAtMark(values.Must(self.Buf()), values.Must(self.Buf()).GetInsert())
+        var selEnd = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        selEnd = sit.TextBufferIterAtMark(values.Must(self.Buf()), values.Must(self.Buf()).GetSelectionBound())
+        if sit.TextIterCompare(selEnd, iter) > 0 {
+            iter = selEnd
+        }
+        var ms = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var me = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var wrapped = false
+        if unported("find_bar:165", "call GtkSource.SearchContext.forward on GtkSource.SearchContext?") {
+            sit.TextBufferSelectRange(values.Must(self.Buf()), ms, me)
+            self.ScrollToSelection()
+            self.UpdateCount()
+        }
+    }
+
+    fn FindPrev(self) void {
+        if self.Ctx().IsNone() || self.Buf().IsNone() return
+        var iter = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        iter = sit.TextBufferIterAtMark(values.Must(self.Buf()), values.Must(self.Buf()).GetInsert())
+        var ms = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var me = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var wrapped = false
+        if unported("find_bar:179", "call GtkSource.SearchContext.backward on GtkSource.SearchContext?") {
+            sit.TextBufferSelectRange(values.Must(self.Buf()), ms, me)
+            self.ScrollToSelection()
+            self.UpdateCount()
+        }
+    }
+
+    fn ScrollToSelection(self) void {
+        if self.Buf().IsNone() return
+        const viewValue = self.FindAssociatedView()
+        if !viewValue.IsNone() {
+            values.Must(viewValue).ScrollToMark(values.Must(self.Buf()).GetInsert(), 0.1, false, 0.0, 0.0)
+        }
+    }
+
+    fn ReplaceCurrent(self) void {
+        if self.Ctx().IsNone() || self.Buf().IsNone() return
+        var ms = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var me = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        const selection = sinty.TextSelection(values.Must(self.Buf()))
+        ms = selection.Start
+        me = selection.End
+        if !selection.Any {
+            self.FindNext()
+            return
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            unported("find_bar:201", "call GtkSource.SearchContext.replace on GtkSource.SearchContext?")
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("Replace: " + e.Message)
+            }
+            None: {}
+        }
+        self.FindNext()
+    }
+
+    fn ReplaceAll(self) void {
+        if self.Ctx().IsNone() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const n = unported("find_bar:211", "call GtkSource.SearchContext.replace_all on GtkSource.SearchContext?")
+            self.CountLbl().SetLabel(i18n.Fill1(i18n.Tr("%u replaced"), format.U32(n)))
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("Replace all: " + e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn FindAssociatedView(self) Option<sit.TextView> {
+        var w = self.base().GetParent()
+        while !w.IsNone() {
+            const t = EditorTabOf(w)
+            if !t.IsNull() return .Some(t.View())
+            w = values.Must(w).GetParent()
+        }
+        return .None
+    }
+}
+
+fn NoFindBar() FindBar { FindBar { native = .None cell = cells.NullCell<findBarData>() } }
+
+fn findBarFields() findBarData {
+
+    findBarData {
+        searchEntry = .None
+        replaceEntry = .None
+        replaceBox = .None
+        countLbl = .None
+        caseBtn = .None
+        wordBtn = .None
+        regexBtn = .None
+        wrapBtn = .None
+        ctx = .None
+        buf = .None
+        searchSettings = .None
+        closeRequestedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshFindBar() FindBar {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    FindBar { native = .Some(base) cell = cells.NewCell(findBarFields()) }
+}
+
+fn NewFindBar() FindBar {
+    const made = freshFindBar()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(0)
+    made.base().SetVisible(false)
+    made.SetSearchSettings(unported("find_bar:30", "new GtkSource.SearchSettings (GtkSource.SearchSettings)"))
+    unported("find_bar:31", "assignment to GtkSource.SearchSettings.wrap_around")
+    made.base().AddCssClass("edit-find-bar")
+    const sr = sit.NewBox(sit.Orientation.Horizontal, 6)
+    sr.SetMarginStart(4)
+    sr.SetMarginEnd(4)
+    sr.SetMarginTop(4)
+    sr.SetMarginBottom(4)
+    made.SetSearchEntry(sit.NewEntry())
+    made.SearchEntry().SetPlaceholderText(i18n.Tr("Find…"))
+    made.SearchEntry().SetHexpand(true)
+    const owner = made.Clone()
+    discard made.SearchEntry().OnActivate(fn() void capture($owner) { discard owner.FindNext() })
+    unported("find_bar:46", "function Singularity.Widgets.ContextMenu.attach_editable")
+    const prevBtn = sit.NewButtonFromIconName("go-up-symbolic")
+    prevBtn.AddCssClass("flat")
+    prevBtn.SetTooltipText(i18n.Tr("Previous match"))
+    const owner2 = made.Clone()
+    discard prevBtn.OnClicked(fn() void capture($owner2) { discard owner2.FindPrev() })
+    const nextBtn = sit.NewButtonFromIconName("go-down-symbolic")
+    nextBtn.AddCssClass("flat")
+    nextBtn.SetTooltipText(i18n.Tr("Next match"))
+    const owner3 = made.Clone()
+    discard nextBtn.OnClicked(fn() void capture($owner3) { discard owner3.FindNext() })
+    made.SetCountLbl(sit.NewLabel(""))
+    made.CountLbl().SetMarginStart(6)
+    made.CountLbl().SetMarginEnd(6)
+    made.SetCaseBtn(sit.NewCheckButtonWithLabel(i18n.Tr("Aa")))
+    made.CaseBtn().SetTooltipText(i18n.Tr("Case sensitive"))
+    made.SetWordBtn(sit.NewCheckButtonWithLabel("\\b"))
+    made.WordBtn().SetTooltipText(i18n.Tr("Whole word"))
+    made.SetRegexBtn(sit.NewCheckButtonWithLabel(".*"))
+    made.RegexBtn().SetTooltipText(i18n.Tr("Regular expression"))
+    made.SetWrapBtn(sit.NewCheckButtonWithLabel("↩"))
+    made.WrapBtn().SetTooltipText(i18n.Tr("Wrap around"))
+    made.WrapBtn().SetActive(true)
+    const closeBtn = sit.NewButtonFromIconName("window-close-symbolic")
+    closeBtn.SetTooltipText(i18n.Tr("Close"))
+    closeBtn.AddCssClass("flat")
+    const owner4 = made.Clone()
+    discard closeBtn.OnClicked(fn() void capture($owner4) {
+        owner4.EmitCloseRequested()
+    })
+    sr.Append(made.SearchEntry())
+    sr.Append(prevBtn)
+    sr.Append(nextBtn)
+    sr.Append(made.CountLbl())
+    sr.Append(made.CaseBtn())
+    sr.Append(made.WordBtn())
+    sr.Append(made.RegexBtn())
+    sr.Append(made.WrapBtn())
+    sr.Append(closeBtn)
+    made.base().Append(sr)
+    made.SetReplaceBox(sit.NewBox(sit.Orientation.Horizontal, 6))
+    made.ReplaceBox().SetMarginStart(4)
+    made.ReplaceBox().SetMarginEnd(4)
+    made.ReplaceBox().SetMarginBottom(4)
+    made.ReplaceBox().SetVisible(false)
+    made.SetReplaceEntry(sit.NewEntry())
+    made.ReplaceEntry().SetPlaceholderText(i18n.Tr("Replace…"))
+    made.ReplaceEntry().SetHexpand(true)
+    const owner5 = made.Clone()
+    discard made.ReplaceEntry().OnActivate(fn() void capture($owner5) { discard owner5.ReplaceCurrent() })
+    unported("find_bar:99", "function Singularity.Widgets.ContextMenu.attach_editable")
+    const replBtn = sit.NewButtonWithLabel(i18n.Tr("Replace"))
+    replBtn.AddCssClass("flat")
+    const owner6 = made.Clone()
+    discard replBtn.OnClicked(fn() void capture($owner6) { discard owner6.ReplaceCurrent() })
+    const replAllBtn = sit.NewButtonWithLabel(i18n.Tr("Replace All"))
+    replAllBtn.AddCssClass("flat")
+    const owner7 = made.Clone()
+    discard replAllBtn.OnClicked(fn() void capture($owner7) { discard owner7.ReplaceAll() })
+    made.ReplaceBox().Append(made.ReplaceEntry())
+    made.ReplaceBox().Append(replBtn)
+    made.ReplaceBox().Append(replAllBtn)
+    made.base().Append(made.ReplaceBox())
+    const owner8 = made.Clone()
+    discard made.CaseBtn().OnNotify("active", fn() void capture($owner8) { discard owner8.SyncSettings() })
+    const owner9 = made.Clone()
+    discard made.WordBtn().OnNotify("active", fn() void capture($owner9) { discard owner9.SyncSettings() })
+    const owner10 = made.Clone()
+    discard made.RegexBtn().OnNotify("active", fn() void capture($owner10) { discard owner10.SyncSettings() })
+    const owner11 = made.Clone()
+    discard made.WrapBtn().OnNotify("active", fn() void capture($owner11) { discard owner11.SyncSettings() })
+    const owner12 = made.Clone()
+    discard made.SearchEntry().OnNotify("text", fn() void capture($owner12) { discard owner12.OnSearchChanged() })
+    made
+}

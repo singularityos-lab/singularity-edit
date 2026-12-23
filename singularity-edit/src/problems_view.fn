@@ -1,0 +1,177 @@
+package main
+
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import sit
+import std.format
+
+struct problemsViewActivated {
+    tab EditorTab
+    line i32
+    colValue i32
+}
+
+struct problemsViewData {
+    list Option<sit.ListBox>
+    empty Option<sit.Label>
+    tabs cells.List<EditorTab>
+    activatedEvent cells.Signal<problemsViewActivated>
+}
+
+struct ProblemsView implements cells.Handle<ProblemsView> {
+    native Option<sit.Box>
+    cell cells.Cell<problemsViewData>
+
+    fn Clone(self) ProblemsView { ProblemsView { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other ProblemsView) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn List(self) sit.ListBox { cells.Read(self.cell, fn(data problemsViewData) sit.ListBox { values.Must(data.list) }) }
+
+    fn SetList(self, value sit.ListBox) void { self.cell.Edit(fn(&data problemsViewData) void capture(value) { data.list = .Some(value) }) }
+
+    fn Empty(self) sit.Label { cells.Read(self.cell, fn(data problemsViewData) sit.Label { values.Must(data.empty) }) }
+
+    fn SetEmpty(self, value sit.Label) void { self.cell.Edit(fn(&data problemsViewData) void capture(value) { data.empty = .Some(value) }) }
+
+    fn Tabs(self) cells.List<EditorTab> { cells.Read(self.cell, fn(data problemsViewData) cells.List<EditorTab> { data.tabs.Clone() }) }
+
+    fn SetTabs(self, value cells.List<EditorTab>) void { self.cell.Edit(fn(&data problemsViewData) void capture(value) { data.tabs = value.Clone() }) }
+
+    fn OnActivated(self, $handler fn(EditorTab, i32, i32) void) u64 { cells.Read(self.cell, fn(data problemsViewData) cells.Signal<problemsViewActivated> { data.activatedEvent.Clone() }).Connect(fn(value problemsViewActivated) void capture($handler) { handler(value.tab, value.line, value.colValue) }) }
+
+    fn EmitActivated(self, tab EditorTab, line i32, colValue i32) void { cells.Read(self.cell, fn(data problemsViewData) cells.Signal<problemsViewActivated> { data.activatedEvent.Clone() }).Emit(problemsViewActivated { tab = tab.Clone() line = line colValue = colValue }) }
+
+    fn ForgetActivated(self, id u64) void { cells.Read(self.cell, fn(data problemsViewData) cells.Signal<problemsViewActivated> { data.activatedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data problemsViewData) cells.Signal<problemsViewActivated> { data.activatedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Track(self, tab EditorTab) void {
+        if unported("lsp_problems_view:33", "call GLib.GenericArray.find on GLib.GenericArray<Singularity.Apps.EditorTab>") return
+        self.Tabs().Add(tab.Clone())
+        self.Refresh()
+    }
+
+    fn Untrack(self, tab EditorTab) void {
+        discard self.Tabs().Remove(tab)
+        self.Refresh()
+    }
+
+    fn Counts(self, &errors i32, &warnings i32) void {
+        errors = 0
+        warnings = 0
+        for tab in self.Tabs().Items() {
+            if tab.Lsp().IsNull() continue
+            for d in tab.Lsp().Diagnostics().Items() {
+                if d.Severity() == 1 {
+                    errors += 1
+                } else {
+                    if d.Severity() == 2 {
+                        warnings += 1
+                    }
+                }
+            }
+        }
+    }
+
+    fn Refresh(self) void {
+        var child Option<sit.WidgetRef> = .None
+        while true {
+            child = self.List().GetFirstChild()
+            if !(!child.IsNone()) break
+            self.List().Remove(values.Must(child))
+        }
+        var rows = 0
+        for tab in self.Tabs().Items() {
+            if tab.Lsp().IsNull() continue
+            for d in tab.Lsp().Diagnostics().Items() {
+                self.List().Append(self.ProblemRow(tab, d))
+                rows += 1
+            }
+        }
+        self.Empty().SetVisible(rows == 0)
+    }
+
+    fn ProblemRow(self, tab EditorTab, d LspDiagnostic) sit.WidgetRef {
+        const row = sit.NewListBoxRow()
+        unported("lsp_problems_view:71", "call GLib.Object.set_data on Sit.ListBoxRow")
+        unported("lsp_problems_view:72", "call GLib.Object.set_data on Sit.ListBoxRow")
+        unported("lsp_problems_view:73", "call GLib.Object.set_data on Sit.ListBoxRow")
+        const box = sit.NewBox(sit.Orientation.Horizontal, 10)
+        box.SetMarginStart(12)
+        box.SetMarginEnd(12)
+        box.SetMarginTop(5)
+        box.SetMarginBottom(5)
+        const icon = "edit-diagnostic-error" if d.Severity() == 1 else ("edit-diagnostic-warning" if d.Severity() == 2 else "edit-diagnostic-info")
+        const img = sit.NewImageFromIconName(icon)
+        img.SetPixelSize(16)
+        box.Append(img)
+        const msg = sit.NewLabel(cells.Split(d.Message(), "\n", 0).At(0))
+        msg.SetXalign(0)
+        msg.SetHexpand(true)
+        msg.SetEllipsize(sit.EllipsizeMode.End)
+        box.Append(msg)
+        const where = sit.NewLabel(cells.OrEmpty(tab.File().GetBasename() if !tab.File().IsNull() else .Some(tab.Title())) + ":" + format.I32(d.Line() + 1) + ":" + format.I32(d.Col() + 1) + " · " + d.Source() + (" " + d.Code() if d.Code() != "" else ""))
+        where.AddCssClass("dim-label")
+        where.AddCssClass("numeric")
+        box.Append(where)
+        row.SetChild(box)
+        return row.AsWidget()
+    }
+
+    fn OnRowActivated(self, row sit.ListBoxRow) void {
+        const tab = unported("lsp_problems_view:99", "call GLib.Object.get_data on Sit.ListBoxRow")
+        if tab.IsNull() return
+        self.EmitActivated(tab, unported("lsp_problems_view:101", "call GLib.Object.get_data on Sit.ListBoxRow"), unported("lsp_problems_view:101", "call GLib.Object.get_data on Sit.ListBoxRow"))
+    }
+}
+
+fn NoProblemsView() ProblemsView { ProblemsView { native = .None cell = cells.NullCell<problemsViewData>() } }
+
+fn problemsViewFields() problemsViewData {
+
+    problemsViewData {
+        list = .None
+        empty = .None
+        tabs = cells.Handles<EditorTab>()
+        activatedEvent = cells.NewSignal<problemsViewActivated>()
+    }
+}
+
+fn freshProblemsView() ProblemsView {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    ProblemsView { native = .Some(base) cell = cells.NewCell(problemsViewFields()) }
+}
+
+fn NewProblemsView() ProblemsView {
+    const made = freshProblemsView()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(0)
+    made.base().AddCssClass("edit-problems")
+    made.SetList(sit.NewListBox())
+    made.List().AddCssClass("edit-problems-list")
+    made.List().SetSelectionMode(sit.SelectionMode.Single)
+    const owner = made.Clone()
+    discard made.List().OnRowActivated(fn(value1 sit.ListBoxRow) void capture($owner) { discard owner.OnRowActivated(value1) })
+    const sw = sit.NewScrolledWindow()
+    const policy = sw.GetPolicy()
+    sw.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+    sw.SetVexpand(true)
+    sw.SetChild(made.List())
+    made.base().Append(sw)
+    made.SetEmpty(sit.NewLabel(i18n.Tr("No problems in open files")))
+    made.Empty().AddCssClass("dim-label")
+    made.Empty().SetMarginTop(24)
+    made.Empty().SetVisible(false)
+    made.base().Append(made.Empty())
+    made
+}

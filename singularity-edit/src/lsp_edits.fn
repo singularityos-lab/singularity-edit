@@ -1,0 +1,147 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.jsondoc
+import sinty.numeric
+import sinty.values
+import sit
+
+struct lspEditsData {
+    made bool
+}
+
+struct LspEdits implements cells.Handle<LspEdits> {
+    cell cells.Cell<lspEditsData>
+
+    fn Clone(self) LspEdits { LspEdits { cell = self.cell.Clone() } }
+
+    fn Same(self, other LspEdits) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoLspEdits() LspEdits { LspEdits { cell = cells.NullCell<lspEditsData>() } }
+
+fn lspEditsFields() lspEditsData {
+
+    lspEditsData {
+        made = true
+    }
+}
+
+fn freshLspEdits() LspEdits {
+
+    LspEdits { cell = cells.NewCell(lspEditsFields()) }
+}
+
+fn NewLspEdits() LspEdits {
+    const made = freshLspEdits()
+    made
+}
+
+fn LspEditsIterAt(buffer sit.TextBuffer, line i32, colValue i32, utf8 bool) sit.TextIter {
+    var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+    if line >= buffer.GetLineCount() {
+        it = sit.TextBufferIterAtOffset(buffer, -1)
+        return it
+    }
+    const step = sinty.TextBufferIterAtLine(buffer, line)
+    it = step.At
+    const end = it
+    if !sit.TextIterEndsLine(end) {
+        const step2 = sit.TextIterForwardToLineEnd(end)
+        end = step2.At
+    }
+    const text = sit.TextBufferRangeText(buffer, it, end, true)
+    var chars = 0
+    var units = 0
+    var i = 0
+    var c u32 = 0
+    while units < colValue && cells.NextChar(text, &i, &c) {
+        units = i if utf8 else units + (2 if c > 0xFFFF else 1)
+        chars += 1
+    }
+    it = sit.TextIterSetLineOffset(it, numeric.MinInt(chars, sinty.TextIterLineLength(it)))
+    return it
+}
+
+fn LspEditsApply(buffer sit.TextBuffer, edits jsondoc.Array, utf8 bool) void {
+    const marks = cells.NewList<sit.TextMark>(fn(value sit.TextMark) sit.TextMark { value }, fn(left sit.TextMark, right sit.TextMark) bool { false })
+    const textsValue = cells.Texts()
+    var i u32 = 0
+    while i < edits.GetLength() {
+        const e = edits.GetObjectElement(i)
+        const range = e.GetObjectMember("range")
+        const a = range.GetObjectMember("start")
+        const b = range.GetObjectMember("end")
+        const s = LspEditsIterAt(buffer, values.IntOfI64(a.GetIntMember("line")), values.IntOfI64(a.GetIntMember("character")), utf8)
+        const t = LspEditsIterAt(buffer, values.IntOfI64(b.GetIntMember("line")), values.IntOfI64(b.GetIntMember("character")), utf8)
+        marks.Add(sit.TextBufferCreateMark(buffer, s, true))
+        marks.Add(sit.TextBufferCreateMark(buffer, t, false))
+        textsValue.Add(e.GetStringMember("newText"))
+        i = values.AddU32(i, 1)
+    }
+    buffer.BeginUserAction()
+    var i2 u32 = 0
+    while i2 < values.UintOfI32(textsValue.Size()) {
+        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var t = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        s = sit.TextBufferIterAtMark(buffer, marks.At(values.IntOfU32(values.MulU32(i2, 2))))
+        t = sit.TextBufferIterAtMark(buffer, marks.At(values.IntOfU32(values.AddU32(values.MulU32(i2, 2), 1))))
+        const offset = sit.TextIterOffset(s)
+        sit.TextBufferDeleteRange(buffer, s, t)
+        s = sit.TextBufferIterAtOffset(buffer, offset)
+        t = sit.TextBufferIterAtOffset(buffer, offset)
+        const added = textsValue.At(values.IntOfU32(i2))
+        const offset2 = s.GetOffset()
+        sit.TextBufferInsertAt(buffer, s, added)
+        s = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(added))
+        i2 = values.AddU32(i2, 1)
+    }
+    buffer.EndUserAction()
+    for m in marks.Items() {
+        buffer.DeleteMark(m)
+    }
+}
+
+fn LspEditsByUri(editValue jsondoc.Object) cells.Map<String, jsondoc.Array> {
+    const map = cells.TextMap<jsondoc.Array>(fn(value jsondoc.Array) jsondoc.Array { value.Clone() })
+    if editValue.HasMember("documentChanges") {
+        const changes = editValue.GetArrayMember("documentChanges")
+        var i u32 = 0
+        while i < changes.GetLength() {
+            const c = changes.GetObjectElement(i)
+            if !c.HasMember("textDocument") || !c.HasMember("edits") {
+                i = values.AddU32(i, 1)
+                continue
+            }
+            const uri = c.GetObjectMember("textDocument").GetStringMember("uri")
+            LspEditsMerge(map, uri, c.GetArrayMember("edits"))
+            i = values.AddU32(i, 1)
+        }
+    } else {
+        if editValue.HasMember("changes") {
+            const changes = editValue.GetObjectMember("changes")
+            for uri in changes.GetMembers().Items() {
+                LspEditsMerge(map, uri, changes.GetArrayMember(uri))
+            }
+        }
+    }
+    return map
+}
+
+fn LspEditsMerge(map cells.Map<String, jsondoc.Array>, uri String, edits jsondoc.Array) void {
+    var list = values.ValueOr<jsondoc.Array>(map.Get(uri), jsondoc.NoArray())
+    if list.IsNull() {
+        list = jsondoc.NewArray()
+        map.Set(uri, list.Clone())
+    }
+    var i u32 = 0
+    while i < edits.GetLength() {
+        list.AddElement(edits.GetElement(i).Clone())
+        i = values.AddU32(i, 1)
+    }
+}

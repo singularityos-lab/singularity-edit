@@ -1,0 +1,574 @@
+package main
+
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.streams
+import sinty.values
+import sit
+import std.text as strings
+
+struct tasksViewOpenLocation {
+    path String
+    line i32
+    column i32
+}
+
+struct taskDefData {
+    label String
+    argv cells.List<String>
+    cwd String
+    build bool
+}
+
+struct TaskDef implements cells.Handle<TaskDef> {
+    cell cells.Cell<taskDefData>
+
+    fn Clone(self) TaskDef { TaskDef { cell = self.cell.Clone() } }
+
+    fn Same(self, other TaskDef) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Label(self) String { cells.Read(self.cell, fn(data taskDefData) String { strings.Copy(data.label) }) }
+
+    fn SetLabel(self, value String) void { self.cell.Edit(fn(&data taskDefData) void capture(value) { data.label = strings.Copy(value) }) }
+
+    fn Argv(self) cells.List<String> { cells.Read(self.cell, fn(data taskDefData) cells.List<String> { data.argv.Clone() }) }
+
+    fn SetArgv(self, value cells.List<String>) void { self.cell.Edit(fn(&data taskDefData) void capture(value) { data.argv = value.Clone() }) }
+
+    fn Cwd(self) String { cells.Read(self.cell, fn(data taskDefData) String { strings.Copy(data.cwd) }) }
+
+    fn SetCwd(self, value String) void { self.cell.Edit(fn(&data taskDefData) void capture(value) { data.cwd = strings.Copy(value) }) }
+
+    fn Build(self) bool { cells.Read(self.cell, fn(data taskDefData) bool { data.build }) }
+
+    fn SetBuild(self, value bool) void { self.cell.Edit(fn(&data taskDefData) void capture(value) { data.build = value }) }
+}
+
+fn NoTaskDef() TaskDef { TaskDef { cell = cells.NullCell<taskDefData>() } }
+
+fn taskDefFields() taskDefData {
+
+    taskDefData {
+        label = ""
+        argv = cells.NullList<String>()
+        cwd = ""
+        build = false
+    }
+}
+
+fn freshTaskDef() TaskDef {
+
+    TaskDef { cell = cells.NewCell(taskDefFields()) }
+}
+
+fn NewTaskDef(label String, argv cells.List<String>, cwd String, build bool) TaskDef {
+    const made = freshTaskDef()
+    made.SetLabel(strings.Copy(label))
+    made.SetArgv(argv.Copy())
+    made.SetCwd(strings.Copy(cwd))
+    made.SetBuild(build)
+    made
+}
+
+struct taskDetectorData {
+    made bool
+}
+
+struct TaskDetector implements cells.Handle<TaskDetector> {
+    cell cells.Cell<taskDetectorData>
+
+    fn Clone(self) TaskDetector { TaskDetector { cell = self.cell.Clone() } }
+
+    fn Same(self, other TaskDetector) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoTaskDetector() TaskDetector { TaskDetector { cell = cells.NullCell<taskDetectorData>() } }
+
+fn taskDetectorFields() taskDetectorData {
+
+    taskDetectorData {
+        made = true
+    }
+}
+
+fn freshTaskDetector() TaskDetector {
+
+    TaskDetector { cell = cells.NewCell(taskDetectorFields()) }
+}
+
+fn NewTaskDetector() TaskDetector {
+    const made = freshTaskDetector()
+    made
+}
+
+@threadlocal
+var taskDetectorDshKept Dsh = NoDsh()
+
+fn TaskDetectorDsh() Dsh { taskDetectorDshKept.With(fn(value Dsh) Dsh { value.Clone() }) }
+
+fn SetTaskDetectorDsh(fresh Dsh) void {
+    taskDetectorDshKept.Edit(fn(&value Dsh) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn TaskDetectorHas(dir String, name String) bool {
+    return values.FileExists(values.JoinPath([strings.Copy(dir), strings.Copy(name)]))
+}
+
+fn TaskDetectorTool(name String) bool {
+    return TaskDetectorDsh().HasProgram(name) if !TaskDetectorDsh().IsNull() else !unported("project_tasks:29", "function GLib.Environment.find_program_in_path").IsNone()
+}
+
+fn TaskDetectorDetect(root String) cells.List<TaskDef> {
+    SetTaskDetectorDsh(DshForPath(.Some(strings.Copy(root))))
+    var list = cells.Handles<TaskDef>()
+    for t in TaskDetectorFromVscode(root).Items() {
+        list.Add(t.Clone())
+    }
+    if TaskDetectorHas(root, "Cargo.toml") && TaskDetectorTool("cargo") {
+        list.Add(NewTaskDef("cargo build", cells.TextsOf(["cargo", "build"]), root, true))
+        list.Add(NewTaskDef("cargo test", cells.TextsOf(["cargo", "test"]), root, false))
+        list.Add(NewTaskDef("cargo run", cells.TextsOf(["cargo", "run"]), root, false))
+        list.Add(NewTaskDef("cargo clippy", cells.TextsOf(["cargo", "clippy"]), root, false))
+    }
+    if TaskDetectorHas(root, "meson.build") && TaskDetectorTool("meson") {
+        if TaskDetectorHas(root, "build") {
+            list.Add(NewTaskDef("meson compile", cells.TextsOf(["meson", "compile", "-C", "build"]), root, true))
+            list.Add(NewTaskDef("meson test", cells.TextsOf(["meson", "test", "-C", "build"]), root, false))
+        } else {
+            list.Add(NewTaskDef("meson setup", cells.TextsOf(["meson", "setup", "build"]), root, true))
+        }
+    }
+    if (TaskDetectorHas(root, "Makefile") || TaskDetectorHas(root, "makefile")) && TaskDetectorTool("make") {
+        list.Add(NewTaskDef("make", cells.TextsOf(["make"]), root, true))
+        list.Add(NewTaskDef("make test", cells.TextsOf(["make", "test"]), root, false))
+        list.Add(NewTaskDef("make clean", cells.TextsOf(["make", "clean"]), root, false))
+    }
+    if TaskDetectorHas(root, "go.mod") && TaskDetectorTool("go") {
+        list.Add(NewTaskDef("go build", cells.TextsOf(["go", "build", "./..."]), root, true))
+        list.Add(NewTaskDef("go test", cells.TextsOf(["go", "test", "./..."]), root, false))
+        list.Add(NewTaskDef("go run", cells.TextsOf(["go", "run", "."]), root, false))
+    }
+    if TaskDetectorHas(root, "package.json") {
+        const runner = "npm" if TaskDetectorTool("npm") else ("pnpm" if TaskDetectorTool("pnpm") else "")
+        if runner != "" {
+            var failure Option<values.Fault> = .None
+            while true {
+                const parser = jsondoc.NewParser()
+                const got = parser.LoadFromFile(values.JoinPath([strings.Copy(root), "package.json"])) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const obj = parser.GetRoot().GetObject()
+                if obj.HasMember("scripts") {
+                    for name in obj.GetObjectMember("scripts").GetMembers().Items() {
+                        list.Add(NewTaskDef(runner + " run " + name, cells.TextsOf([strings.Copy(runner), "run", strings.Copy(name)]), root, name == "build"))
+                    }
+                }
+                break
+            }
+        }
+    }
+    if (TaskDetectorHas(root, "pyproject.toml") || TaskDetectorHas(root, "setup.py") || TaskDetectorHas(root, "tests") || TaskDetectorHas(root, "pytest.ini")) && TaskDetectorTool("python3") {
+        list.Add(NewTaskDef("pytest", cells.TextsOf(["python3", "-m", "pytest"]), root, false))
+    }
+    return list.Copy()
+}
+
+fn TaskDetectorFromVscode(root String) cells.List<TaskDef> {
+    var list = cells.Handles<TaskDef>()
+    const path = values.JoinPath([strings.Copy(root), ".vscode", "tasks.json"])
+    if !values.FileExists(path) return list.Copy()
+    var failure Option<values.Fault> = .None
+    while true {
+        var text Option<String> = .None
+        const got = values.ReadFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        text = .Some(got.Text())
+        const clean = cells.NewWriter()
+        for line in cells.Split(cells.OrEmpty(text), "\n", 0).Items() {
+            if strings.StartsWith(cells.Strip(line), "//") continue
+            clean.Append(line)
+            clean.AppendChar(10)
+        }
+        const parser = jsondoc.NewParser()
+        const got2 = parser.LoadFromData(clean.Text()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const tasks = parser.GetRoot().GetObject().GetArrayMember("tasks")
+        var i u32 = 0
+        while i < tasks.GetLength() {
+            const t = tasks.GetObjectElement(i)
+            if !t.HasMember("command") {
+                i = values.AddU32(i, 1)
+                continue
+            }
+            const label = t.GetStringMember("label") if t.HasMember("label") else t.GetStringMember("command")
+            const cmd = cells.NewWriterWith(t.GetStringMember("command"))
+            if t.HasMember("args") {
+                const args = t.GetArrayMember("args")
+                var j u32 = 0
+                while j < args.GetLength() {
+                    cmd.AppendChar(32)
+                    cmd.Append(unported("project_tasks:105", "function GLib.Shell.quote"))
+                    j = values.AddU32(j, 1)
+                }
+            }
+            const command = values.Replaced(cmd.Text(), "${workspaceFolder}", root)
+            var build = false
+            if t.HasMember("group") {
+                const g = t.GetMember("group")
+                if g.GetNodeType() == jsondoc.NodeType.Value {
+                    build = cells.IsText(g.GetString(), "build")
+                } else {
+                    if g.GetNodeType() == jsondoc.NodeType.Object {
+                        build = g.GetObject().GetStringMember("kind") == "build"
+                    }
+                }
+            }
+            list.Add(NewTaskDef(label, cells.TextsOf(["sh", "-c", strings.Copy(command)]), root, build))
+            i = values.AddU32(i, 1)
+        }
+        break
+    }
+    return list.Copy()
+}
+
+struct tasksViewData {
+    text Option<sit.TextView>
+    title Option<sit.Label>
+    stopBtn Option<sit.Button>
+    proc streams.Subprocess
+    cwd String
+    location platform.Regex
+    openLocationEvent cells.Signal<tasksViewOpenLocation>
+}
+
+struct TasksView implements cells.Handle<TasksView> {
+    native Option<sit.Box>
+    cell cells.Cell<tasksViewData>
+
+    fn Clone(self) TasksView { TasksView { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other TasksView) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn Text(self) sit.TextView { cells.Read(self.cell, fn(data tasksViewData) sit.TextView { values.Must(data.text) }) }
+
+    fn SetText(self, value sit.TextView) void { self.cell.Edit(fn(&data tasksViewData) void capture(value) { data.text = .Some(value) }) }
+
+    fn Title(self) sit.Label { cells.Read(self.cell, fn(data tasksViewData) sit.Label { values.Must(data.title) }) }
+
+    fn SetTitle(self, value sit.Label) void { self.cell.Edit(fn(&data tasksViewData) void capture(value) { data.title = .Some(value) }) }
+
+    fn StopBtn(self) sit.Button { cells.Read(self.cell, fn(data tasksViewData) sit.Button { values.Must(data.stopBtn) }) }
+
+    fn SetStopBtn(self, value sit.Button) void { self.cell.Edit(fn(&data tasksViewData) void capture(value) { data.stopBtn = .Some(value) }) }
+
+    fn Proc(self) streams.Subprocess { cells.Read(self.cell, fn(data tasksViewData) streams.Subprocess { data.proc.Clone() }) }
+
+    fn SetProc(self, value streams.Subprocess) void { self.cell.Edit(fn(&data tasksViewData) void capture(value) { data.proc = value.Clone() }) }
+
+    fn Cwd(self) String { cells.Read(self.cell, fn(data tasksViewData) String { strings.Copy(data.cwd) }) }
+
+    fn SetCwd(self, value String) void { self.cell.Edit(fn(&data tasksViewData) void capture(value) { data.cwd = strings.Copy(value) }) }
+
+    fn Location(self) platform.Regex { cells.Read(self.cell, fn(data tasksViewData) platform.Regex { data.location.Clone() }) }
+
+    fn SetLocation(self, value platform.Regex) void { self.cell.Edit(fn(&data tasksViewData) void capture(value) { data.location = value.Clone() }) }
+
+    fn OnOpenLocation(self, $handler fn(String, i32, i32) void) u64 { cells.Read(self.cell, fn(data tasksViewData) cells.Signal<tasksViewOpenLocation> { data.openLocationEvent.Clone() }).Connect(fn(value tasksViewOpenLocation) void capture($handler) { handler(value.path, value.line, value.column) }) }
+
+    fn EmitOpenLocation(self, path String, line i32, column i32) void { cells.Read(self.cell, fn(data tasksViewData) cells.Signal<tasksViewOpenLocation> { data.openLocationEvent.Clone() }).Emit(tasksViewOpenLocation { path = strings.Copy(path) line = line column = column }) }
+
+    fn ForgetOpenLocation(self, id u64) void { cells.Read(self.cell, fn(data tasksViewData) cells.Signal<tasksViewOpenLocation> { data.openLocationEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data tasksViewData) cells.Signal<tasksViewOpenLocation> { data.openLocationEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Running(self) bool {
+        return !self.Proc().IsNull()
+    }
+
+    fn Run(self, taskValue TaskDef) void {
+        if !self.Proc().IsNull() {
+            self.Proc().ForceExit()
+        }
+        self.SetCwd(taskValue.Cwd())
+        self.Text().GetBuffer().SetText("", -1)
+        self.AppendLine("$ " + cells.Join(" ", taskValue.Argv()), .None)
+        self.Title().SetLabel(taskValue.Label())
+        self.Title().RemoveCssClass("dim-label")
+        self.StopBtn().SetSensitive(true)
+        var failure Option<values.Fault> = .None
+        while true {
+            const launcher = streams.NewSubprocessLauncher(4 | 64)
+            launcher.SetCwd(taskValue.Cwd())
+            launcher.Setenv("TERM", "dumb", true)
+            launcher.Setenv("CARGO_TERM_COLOR", "never", true)
+            const dsh = DshForPath(.Some(taskValue.Cwd()))
+            const got = launcher.Spawnv(dsh.Wrap(taskValue.Argv(), .Some(taskValue.Cwd()), cells.TextsOf(["TERM=dumb", "CARGO_TERM_COLOR=never"])) if !dsh.IsNull() else taskValue.Argv().Copy()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const p = got.Clone()
+            self.SetProc(p.Clone())
+            const owner = self.Clone()
+            const p2 = p.Clone()
+            const taskValue2 = taskValue.Clone()
+            fibers.Start(fn() void capture($owner, $p2, $taskValue2) {
+                owner.Read(p2, taskValue2)
+            })
+            break
+        }
+        match failure {
+            Some(e): {
+                self.AppendLine(e.Message, .Some("error"))
+                self.Finish(false, taskValue)
+            }
+            None: {}
+        }
+    }
+
+    fn Read(self, p streams.Subprocess, taskValue TaskDef) void {
+        const stream = p.StdoutPipe().Clone()
+        var failure Option<values.Fault> = .None
+        while true {
+            while true {
+                var len u64 = 0
+                const got = stream.ReadLine(streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const line = cells.CopyOption(got)
+                if line.IsNone() break
+                const bad = strings.StartsWith(cells.OrEmpty(line), "error") || unported("project_tasks:217", "in on string") || unported("project_tasks:217", "in on string?")
+                self.AppendLine(cells.OrEmpty(line), .Some("error") if bad else .None)
+            }
+            if !failure.IsNone() break
+            const got = p.Wait(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+        if self.Proc().Same(p) {
+            self.SetProc(streams.NoSubprocess())
+            self.Finish(p.IfExited() && p.ExitStatus() == 0, taskValue)
+        }
+    }
+
+    fn Finish(self, ok bool, taskValue TaskDef) void {
+        self.StopBtn().SetSensitive(false)
+        self.Title().SetLabel(i18n.Fill1(i18n.Tr("%s finished"), taskValue.Label()) if ok else i18n.Fill1(i18n.Tr("%s failed"), taskValue.Label()))
+        self.AppendLine(i18n.Tr("Task finished") if ok else i18n.Tr("Task failed"), .Some("ok") if ok else .Some("error"))
+    }
+
+    fn AppendLine(self, line String, tag Option<String>) void {
+        var end = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), -1)
+        const startOffset = sit.TextIterOffset(end)
+        if !tag.IsNone() {
+            unported("project_tasks:239", "call Sit.TextBuffer.insert_with_tags_by_name on Sit.TextBuffer")
+        } else {
+            const added = line + "\n"
+            const offset = end.GetOffset()
+            sit.TextBufferInsertAt(self.Text().GetBuffer(), end, added)
+            end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), offset + cells.CharCount(added))
+        }
+        var info = platform.NoMatchInfo()
+        var holds = !self.Location().IsNull()
+        if holds {
+            const found = self.Location().Match(line)
+            info = found.Clone()
+            holds = found.Matches()
+        }
+        if holds && !info.IsNull() {
+            while true {
+                var s = 0
+                var e = 0
+                discard info.FetchPos(0, &s, &e)
+                var a = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+                var b = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+                a = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), startOffset + cells.CharCount(cells.Substring(line, 0, s)))
+                b = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), startOffset + cells.CharCount(cells.Substring(line, 0, e)))
+                sit.TextBufferApplyTagByName(self.Text().GetBuffer(), "link", a, b)
+                if !info.Next() break
+            }
+        }
+        end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), -1)
+        const mark = sit.TextBufferCreateMark(self.Text().GetBuffer(), end, false)
+        self.Text().ScrollToMark(mark, 0.0, false, 0.0, 1.0)
+        self.Text().GetBuffer().DeleteMark(mark)
+    }
+
+    fn OnClick(self, x f64, y f64) void {
+        var bx = 0
+        var by = 0
+        const found = self.Text().WindowToBufferCoords(sit.TextWindowType.Widget, values.IntOfF64(x), values.IntOfF64(y))
+        bx = found.BufferX
+        by = found.BufferY
+        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        if !unported("project_tasks:262", "call Sit.TextView.get_iter_at_location on Sit.TextView") return
+        const ls = it
+        const le = it
+        ls = sit.TextIterSetLineOffset(ls, 0)
+        if !sit.TextIterEndsLine(le) {
+            const step = sit.TextIterForwardToLineEnd(le)
+            le = step.At
+        }
+        const line = sit.TextBufferRangeText(self.Text().GetBuffer(), ls, le, false)
+        if self.Location().IsNull() return
+        var info = platform.NoMatchInfo()
+        const found2 = self.Location().Match(line)
+        info = found2.Clone()
+        if !found2.Matches() return
+        while true {
+            var s = 0
+            var e = 0
+            discard info.FetchPos(0, &s, &e)
+            const cs = cells.CharCount(cells.Substring(line, 0, s))
+            const ce = cells.CharCount(cells.Substring(line, 0, e))
+            if sit.TextIterLineOffset(it) < cs || sit.TextIterLineOffset(it) > ce {
+                if !info.Next() break
+                continue
+            }
+            var path = info.Fetch(1)
+            const dsh = DshForPath(.Some(self.Cwd()))
+            if !dsh.IsNull() && strings.StartsWith(cells.OrEmpty(path), "/") {
+                path = .Some(dsh.ToHost(cells.OrEmpty(path)))
+            }
+            if !strings.StartsWith(cells.OrEmpty(path), "/") {
+                path = .Some(values.JoinPath([self.Cwd(), cells.OrEmpty(path)]))
+            }
+            if !values.FileExists(cells.OrEmpty(path)) return
+            const colValue = info.Fetch(3)
+            self.EmitOpenLocation(cells.OrEmpty(path), numeric.ParseInt(cells.OrEmpty(info.Fetch(2))) - 1, numeric.ParseInt(cells.OrEmpty(colValue)) - 1 if !colValue.IsNone() && !cells.IsText(colValue, "") else 0)
+            return
+        }
+    }
+}
+
+fn NoTasksView() TasksView { TasksView { native = .None cell = cells.NullCell<tasksViewData>() } }
+
+fn tasksViewFields() tasksViewData {
+
+    tasksViewData {
+        text = .None
+        title = .None
+        stopBtn = .None
+        proc = streams.NoSubprocess()
+        cwd = ""
+        location = platform.NoRegex()
+        openLocationEvent = cells.NewSignal<tasksViewOpenLocation>()
+    }
+}
+
+fn freshTasksView() TasksView {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    TasksView { native = .Some(base) cell = cells.NewCell(tasksViewFields()) }
+}
+
+fn NewTasksView() TasksView {
+    const made = freshTasksView()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(0)
+    made.base().AddCssClass("edit-tasks-view")
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.NewRegex("([A-Za-z0-9_./\\-]+\\.[A-Za-z0-9]+):(\\d+)(?::(\\d+))?", 0) else fault {
+            failure = .Some(fault)
+            break
+        }
+        made.SetLocation(got.Clone())
+        break
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("GLib.RegexError") {
+            } else {
+            }
+        }
+        None: {}
+    }
+    const bar = sit.NewBox(sit.Orientation.Horizontal, 6)
+    bar.SetMarginStart(12)
+    bar.SetMarginEnd(8)
+    bar.SetMarginTop(4)
+    made.SetTitle(sit.NewLabel(i18n.Tr("No task is running")))
+    made.Title().SetXalign(0)
+    made.Title().SetHexpand(true)
+    made.Title().AddCssClass("dim-label")
+    bar.Append(made.Title())
+    made.SetStopBtn(sit.NewButtonFromIconName("media-playback-stop-symbolic"))
+    made.StopBtn().AddCssClass("flat")
+    made.StopBtn().SetTooltipText(i18n.Tr("Stop Task"))
+    made.StopBtn().SetSensitive(false)
+    const owner = made.Clone()
+    discard made.StopBtn().OnClicked(fn() void capture($owner) {
+        if !owner.Proc().IsNull() {
+            owner.Proc().ForceExit()
+        }
+    })
+    bar.Append(made.StopBtn())
+    made.base().Append(bar)
+    made.SetText(sit.NewTextView())
+    made.Text().SetEditable(false)
+    made.Text().SetCursorVisible(false)
+    made.Text().SetMonospace(true)
+    made.Text().SetWrapMode(sit.WrapMode.WordChar)
+    made.Text().SetLeftMargin(12)
+    made.Text().SetRightMargin(12)
+    made.Text().AddCssClass("singularity-sourceview")
+    const link = made.Text().GetBuffer().CreateTag("link")
+    link.SetNumberProperty("underline", "single")
+    const err = made.Text().GetBuffer().CreateTag("error")
+    const red = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+    const parsed = sit.ParseRgba("#e5534b")
+    match parsed {
+        Some(color): { red = color }
+        None: {}
+    }
+    discard parsed.IsSome()
+    err.SetNumberProperty("foreground-rgba", red)
+    const ok = made.Text().GetBuffer().CreateTag("ok")
+    const green = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+    const parsed2 = sit.ParseRgba("#2ea043")
+    match parsed2 {
+        Some(color2): { green = color2 }
+        None: {}
+    }
+    discard parsed2.IsSome()
+    ok.SetNumberProperty("foreground-rgba", green)
+    const click = sit.NewGestureClick()
+    const owner2 = made.Clone()
+    discard click.OnReleased(fn(n i32, x f64, y f64) void capture($owner2) {
+        owner2.OnClick(x, y)
+    })
+    made.Text().AddController(click)
+    const sw = sit.NewScrolledWindow()
+    sw.SetVexpand(true)
+    sw.SetChild(made.Text())
+    made.base().Append(sw)
+    made
+}

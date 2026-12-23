@@ -1,0 +1,372 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sit
+import std.format
+
+struct debugControllerData {
+    win weakEditWindow
+    session DebugSession
+    strip Option<sit.Box>
+    ribbon sinty.ContextRibbon
+    continueBtn sinty.RibbonButton
+    stepOverBtn sinty.RibbonButton
+    stepIntoBtn sinty.RibbonButton
+    stepOutBtn sinty.RibbonButton
+    where Option<sit.Label>
+    vars DebugVariablesView
+    stack DebugStackView
+    console DebugConsoleView
+    viewsRegistered bool
+    markedTab EditorTab
+}
+
+struct DebugController implements cells.Handle<DebugController> {
+    cell cells.Cell<debugControllerData>
+
+    fn Clone(self) DebugController { DebugController { cell = self.cell.Clone() } }
+
+    fn Same(self, other DebugController) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Win(self) EditWindow { cells.Read(self.cell, fn(data debugControllerData) EditWindow { data.win.Get() }) }
+
+    fn SetWin(self, value EditWindow) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.win = value.Weak() }) }
+
+    fn Session(self) DebugSession { cells.Read(self.cell, fn(data debugControllerData) DebugSession { data.session.Clone() }) }
+
+    fn SetSession(self, value DebugSession) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.session = value.Clone() }) }
+
+    fn Strip(self) sit.Box { cells.Read(self.cell, fn(data debugControllerData) sit.Box { values.Must(data.strip) }) }
+
+    fn SetStrip(self, value sit.Box) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.strip = .Some(value) }) }
+
+    fn Ribbon(self) sinty.ContextRibbon { cells.Read(self.cell, fn(data debugControllerData) sinty.ContextRibbon { data.ribbon }) }
+
+    fn SetRibbon(self, value sinty.ContextRibbon) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.ribbon = value }) }
+
+    fn ContinueBtn(self) sinty.RibbonButton { cells.Read(self.cell, fn(data debugControllerData) sinty.RibbonButton { data.continueBtn }) }
+
+    fn SetContinueBtn(self, value sinty.RibbonButton) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.continueBtn = value }) }
+
+    fn StepOverBtn(self) sinty.RibbonButton { cells.Read(self.cell, fn(data debugControllerData) sinty.RibbonButton { data.stepOverBtn }) }
+
+    fn SetStepOverBtn(self, value sinty.RibbonButton) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.stepOverBtn = value }) }
+
+    fn StepIntoBtn(self) sinty.RibbonButton { cells.Read(self.cell, fn(data debugControllerData) sinty.RibbonButton { data.stepIntoBtn }) }
+
+    fn SetStepIntoBtn(self, value sinty.RibbonButton) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.stepIntoBtn = value }) }
+
+    fn StepOutBtn(self) sinty.RibbonButton { cells.Read(self.cell, fn(data debugControllerData) sinty.RibbonButton { data.stepOutBtn }) }
+
+    fn SetStepOutBtn(self, value sinty.RibbonButton) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.stepOutBtn = value }) }
+
+    fn Where(self) sit.Label { cells.Read(self.cell, fn(data debugControllerData) sit.Label { values.Must(data.where) }) }
+
+    fn SetWhere(self, value sit.Label) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.where = .Some(value) }) }
+
+    fn Vars(self) DebugVariablesView { cells.Read(self.cell, fn(data debugControllerData) DebugVariablesView { data.vars.Clone() }) }
+
+    fn SetVars(self, value DebugVariablesView) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.vars = value.Clone() }) }
+
+    fn Stack(self) DebugStackView { cells.Read(self.cell, fn(data debugControllerData) DebugStackView { data.stack.Clone() }) }
+
+    fn SetStack(self, value DebugStackView) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.stack = value.Clone() }) }
+
+    fn Console(self) DebugConsoleView { cells.Read(self.cell, fn(data debugControllerData) DebugConsoleView { data.console.Clone() }) }
+
+    fn SetConsole(self, value DebugConsoleView) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.console = value.Clone() }) }
+
+    fn ViewsRegistered(self) bool { cells.Read(self.cell, fn(data debugControllerData) bool { data.viewsRegistered }) }
+
+    fn SetViewsRegistered(self, value bool) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.viewsRegistered = value }) }
+
+    fn MarkedTab(self) EditorTab { cells.Read(self.cell, fn(data debugControllerData) EditorTab { data.markedTab.Clone() }) }
+
+    fn SetMarkedTab(self, value EditorTab) void { self.cell.Edit(fn(&data debugControllerData) void capture(value) { data.markedTab = value.Clone() }) }
+
+    fn Active(self) bool {
+        return !self.Session().IsNull() && self.Session().State() != State.Ended
+    }
+
+    fn BuildRibbon(self) void {
+        self.SetRibbon(sinty.NewContextRibbon("dev.sinty.edit"))
+        const ctx = self.Ribbon().AddContext("debug", i18n.Tr("Debug"), "edit-debug-symbolic")
+        self.SetContinueBtn(ctx.AddButton("media-playback-pause-symbolic", i18n.Tr("Pause"), i18n.Tr("Continue or Pause (F5)"), "", .None))
+        const owner = self.Clone()
+        discard self.ContinueBtn().Item.OnActivated(fn() void capture($owner) {
+            owner.StartOrContinue()
+        })
+        self.SetStepOverBtn(ctx.AddButton("edit-redo-symbolic", i18n.Tr("Step Over"), i18n.Tr("Step Over (F10)"), "", .None))
+        const owner2 = self.Clone()
+        discard self.StepOverBtn().Item.OnActivated(fn() void capture($owner2) {
+            owner2.Step("next")
+        })
+        self.SetStepIntoBtn(ctx.AddButton("go-down-symbolic", i18n.Tr("Step Into"), i18n.Tr("Step Into (F11)"), "", .None))
+        const owner3 = self.Clone()
+        discard self.StepIntoBtn().Item.OnActivated(fn() void capture($owner3) {
+            owner3.Step("stepIn")
+        })
+        self.SetStepOutBtn(ctx.AddButton("go-up-symbolic", i18n.Tr("Step Out"), i18n.Tr("Step Out (Shift+F11)"), "", .None))
+        const owner4 = self.Clone()
+        discard self.StepOutBtn().Item.OnActivated(fn() void capture($owner4) {
+            owner4.Step("stepOut")
+        })
+        discard ctx.AddSeparator()
+        const restart = ctx.AddButton("view-refresh-symbolic", i18n.Tr("Restart"), i18n.Tr("Restart (Ctrl+Shift+F5)"), "", .None)
+        const owner5 = self.Clone()
+        discard restart.Item.OnActivated(fn() void capture($owner5) {
+            owner5.Restart()
+        })
+        const stopBtn = ctx.AddButton("media-playback-stop-symbolic", i18n.Tr("Stop"), i18n.Tr("Stop (Shift+F5)"), "", .None)
+        const owner6 = self.Clone()
+        discard stopBtn.Item.OnActivated(fn() void capture($owner6) {
+            owner6.Stop()
+        })
+        discard ctx.AddSeparator()
+        self.SetWhere(sit.NewLabel(""))
+        self.Where().AddCssClass("dim-label")
+        self.Where().SetEllipsize(sit.EllipsizeMode.End)
+        unported("dap_debug_controller:54", "AddWidget wants widget sit.Widget, label String, icon String")
+        self.SetStrip(sit.NewBox(sit.Orientation.Vertical, 0))
+        self.Strip().AddCssClass("edit-debug-strip")
+        self.Strip().SetMarginEnd(320)
+        self.Strip().Append(self.Ribbon().Root)
+    }
+
+    fn SyncRibbon(self) void {
+        const stopped = !self.Session().IsNull() && self.Session().State() == State.Stopped
+        self.ContinueBtn().Item.SetIconName("media-playback-start-symbolic" if stopped else "media-playback-pause-symbolic")
+        self.ContinueBtn().Item.SetLabel(i18n.Tr("Continue") if stopped else i18n.Tr("Pause"))
+        self.StepOverBtn().Item.Widget.SetSensitive(stopped)
+        self.StepIntoBtn().Item.Widget.SetSensitive(stopped)
+        self.StepOutBtn().Item.Widget.SetSensitive(stopped)
+        self.Where().SetLabel(self.Session().Status() if !self.Session().IsNull() else "")
+        if stopped && self.Session().CurrentFrame() >= 0 && self.Session().CurrentFrame() < self.Session().Frames().Size() {
+            const f = self.Session().Frames().At(self.Session().CurrentFrame())
+            if !f.Path().IsNone() {
+                self.Where().SetLabel(self.Session().Status() + " · " + values.BaseName(cells.OrEmpty(f.Path())) + ":" + format.I32(f.Line()))
+            }
+        }
+    }
+
+    fn RegisterViews(self) void {
+        if self.ViewsRegistered() return
+        self.SetViewsRegistered(true)
+        const wb = self.Win().GetWorkbench()
+        wb.RegisterView(NewWorkbenchView("debug-console", i18n.Tr("Console"), WorkbenchRegion.Panel, self.Console().base().AsWidget(), 10))
+        wb.RegisterView(NewWorkbenchView("debug-variables", i18n.Tr("Variables"), WorkbenchRegion.Panel, self.Vars().base().AsWidget(), 11))
+        wb.RegisterView(NewWorkbenchView("debug-stack", i18n.Tr("Call Stack"), WorkbenchRegion.Panel, self.Stack().base().AsWidget(), 12))
+    }
+
+    fn StartOrContinue(self) void {
+        if !self.Session().IsNull() && self.Session().State() == State.Stopped {
+            self.Session().Resume()
+            return
+        }
+        if !self.Session().IsNull() && self.Session().State() == State.Running {
+            self.Session().Pause()
+            return
+        }
+        if self.Active() return
+        const tab = self.Win().GetCurrentTab()
+        if tab.IsNull() return
+        var target = NoDebugTarget()
+        var failure Option<values.Fault> = .None
+        while true {
+            for d in self.Win().Documents().Items() {
+                DebugManagerGetDefault().Capture(d)
+            }
+            if tab.Modified() {
+                tab.Save()
+            }
+            const got = DebugTargetsResolve(tab) else fault {
+                failure = .Some(fault)
+                break
+            }
+            target = got.Clone()
+            break
+        }
+        match failure {
+            Some(e): {
+                self.Win().NotifyUser(e.Message)
+                return
+            }
+            None: {}
+        }
+        self.Begin(target)
+    }
+
+    fn Begin(self, target DebugTarget) void {
+        self.SetSession(NewDebugSession(target))
+        DebugManagerGetDefault().BeginSession(self.Session())
+        self.RegisterViews()
+        self.Console().Bind(self.Session())
+        self.Vars().Bind(self.Session())
+        self.Stack().Bind(self.Session())
+        unported("dap_debug_controller:115", "signal GLib.Object.notify")
+        unported("dap_debug_controller:116", "signal GLib.Object.notify")
+        const owner = self.Clone()
+        discard self.Session().OnStoppedAt(fn(value1 DebugFrame) void capture($owner) { discard owner.OnStoppedAt(value1) })
+        const owner2 = self.Clone()
+        discard self.Session().OnFinished(fn() void capture($owner2) {
+            owner2.ClearMarker()
+            owner2.SyncRibbon()
+            const owner2 = owner2.Clone()
+            discard sit.AddTimeout(0, 1200, fn() bool capture($owner2) {
+                if !owner2.Active() {
+                    owner2.Win().SetOverlayStrip(.None)
+                }
+                return false
+            })
+        })
+        self.SyncRibbon()
+        self.Win().SetOverlayStrip(.Some(self.Strip().AsWidget()))
+        self.Win().GetWorkbench().ShowView("debug-console")
+        const owner3 = self.Clone()
+        fibers.Start(fn() void capture($owner3) {
+            discard owner3.Session().Start()
+        })
+    }
+
+    fn OnStoppedAt(self, frame DebugFrame) void {
+        self.ClearMarker()
+        self.SyncRibbon()
+        if frame.IsNull() || frame.Path().IsNone() return
+        const file = platform.FileForPath(cells.OrEmpty(frame.Path()))
+        if !file.QueryExists() return
+        const doc = self.Win().OpenFile(file, numeric.MaxInt(0, frame.Line() - 1), numeric.MaxInt(0, frame.Column() - 1))
+        if doc.IsNull() return
+        self.SetMarkedTab(doc.Clone())
+        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        const step = sinty.TextBufferIterAtLine(doc.Buffer(), numeric.MaxInt(0, frame.Line() - 1))
+        s = step.At
+        e = s
+        const step2 = sit.TextIterForwardLine(e)
+        e = step2.At
+        sit.TextBufferApplyTag(doc.Buffer(), self.CurrentTag(doc), s, e)
+        unported("dap_debug_controller:146", "call Sit.TextBuffer.create_source_mark on Sit.TextBuffer")
+        if self.Session().State() == State.Stopped && !self.Win().GetWorkbench().IsViewVisible("debug-stack") {
+            self.Win().GetWorkbench().ShowView("debug-variables")
+        }
+    }
+
+    fn CurrentTag(self, tab EditorTab) sit.TextTag {
+        var t = tab.Buffer().GetTagTable().Lookup("edit-debug-line")
+        if !t.IsNone() return values.Must(t)
+        t = .Some(tab.Buffer().CreateTag("edit-debug-line"))
+        const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        const parsed = sit.ParseRgba("rgba(212,167,44,0.24)")
+        match parsed {
+            Some(color): { c = color }
+            None: {}
+        }
+        discard parsed.IsSome()
+        values.Must(t).SetNumberProperty("paragraph-background-rgba", c)
+        return values.Must(t)
+    }
+
+    fn ClearMarker(self) void {
+        if self.MarkedTab().IsNull() return
+        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        s = sit.TextBufferIterAtOffset(self.MarkedTab().Buffer(), 0)
+        e = sit.TextBufferIterAtOffset(self.MarkedTab().Buffer(), -1)
+        const t = self.MarkedTab().Buffer().GetTagTable().Lookup("edit-debug-line")
+        if !t.IsNone() {
+            sit.TextBufferRemoveTag(self.MarkedTab().Buffer(), t, s, e)
+        }
+        unported("dap_debug_controller:167", "call Sit.TextBuffer.remove_source_marks on Sit.TextBuffer")
+        self.SetMarkedTab(NoEditorTab())
+    }
+
+    fn Step(self, command String) void {
+        if !self.Session().IsNull() {
+            self.Session().Step(command)
+        }
+    }
+
+    fn Stop(self) void {
+        if !self.Session().IsNull() {
+            self.Session().Terminate()
+        }
+    }
+
+    fn Restart(self) void {
+        if self.Session().IsNull() {
+            self.StartOrContinue()
+            return
+        }
+        const target = self.Session().Target()
+        if self.Active() {
+            const target2 = target.Clone()
+            const owner = self.Clone()
+            discard self.Session().OnFinished(fn() void capture($target2, $owner) {
+                const owner = owner.Clone()
+                const target2 = target2.Clone()
+                discard sit.AddIdle(200, fn() bool capture($owner, $target2) {
+                    owner.Begin(target2)
+                    return false
+                })
+            })
+            self.Session().Terminate()
+        } else {
+            self.Begin(target)
+        }
+    }
+
+    fn ToggleBreakpoint(self) void {
+        const tab = self.Win().GetCurrentTab()
+        if tab.IsNull() return
+        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        it = sit.TextBufferIterAtMark(tab.Buffer(), tab.Buffer().GetInsert())
+        DebugManagerGetDefault().Toggle(tab, sit.TextIterLine(it))
+    }
+}
+
+fn NoDebugController() DebugController { DebugController { cell = cells.NullCell<debugControllerData>() } }
+
+fn debugControllerFields() debugControllerData {
+
+    debugControllerData {
+        win = NoEditWindow().Weak()
+        session = NoDebugSession()
+        strip = .None
+        ribbon = sinty.ContextRibbon { Root = "" }
+        continueBtn = sinty.RibbonButton { Item = "" }
+        stepOverBtn = sinty.RibbonButton { Item = "" }
+        stepIntoBtn = sinty.RibbonButton { Item = "" }
+        stepOutBtn = sinty.RibbonButton { Item = "" }
+        where = .None
+        vars = NoDebugVariablesView()
+        stack = NoDebugStackView()
+        console = NoDebugConsoleView()
+        viewsRegistered = false
+        markedTab = NoEditorTab()
+    }
+}
+
+fn freshDebugController() DebugController {
+
+    DebugController { cell = cells.NewCell(debugControllerFields()) }
+}
+
+fn NewDebugController(win EditWindow) DebugController {
+    const made = freshDebugController()
+    made.SetWin(win.Clone())
+    made.SetVars(NewDebugVariablesView())
+    made.SetStack(NewDebugStackView())
+    made.SetConsole(NewDebugConsoleView())
+    made.BuildRibbon()
+    made
+}
