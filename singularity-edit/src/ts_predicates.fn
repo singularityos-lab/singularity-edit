@@ -174,15 +174,21 @@ fn TsNodeText(node treesitter.Capture, source String) String {
     cells.Substring(source, values.IntOfU32(node.StartByte), values.IntOfU32(node.EndByte - node.StartByte))
 }
 
+fn captureOf(predicate tsPredicate, index i32) u32 {
+    var found u32 = 0
+    predicate.captures.Visit(index, fn(capture0 u32) void capture(&found) { found = capture0 })
+    found
+}
+
 fn evaluatePredicate(predicate tsPredicate, cursor treesitter.QueryCursor, source String) bool {
     if predicate.captures.Len() == 0 return true
-    const subject = captureText(cursor, predicate.captures.At(0), source) else { return true }
+    const subject = captureText(cursor, captureOf(predicate, 0), source) else { return true }
     var result = false
     const op = strings.Copy(predicate.op)
     var known = false
     if op == "eq?" || op == "any-eq?" {
         known = true
-        const wanted = if predicate.captures.Len() > 1 { captureText(cursor, predicate.captures.At(1), source) } else { firstText(predicate.values) }
+        const wanted = if predicate.captures.Len() > 1 { captureText(cursor, captureOf(predicate, 1), source) } else { firstText(predicate.values) }
         const other = wanted else { return true }
         result = subject == other
     }

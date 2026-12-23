@@ -282,7 +282,7 @@ struct DapClient implements cells.Handle<DapClient> {
         const before = self.Seq()
         self.SetSeq(self.Seq() + 1)
         message.SetIntMember("seq", i64.From(before))
-        const root = jsondoc.NewNode(jsondoc.NodeType.Object)
+        var root = jsondoc.NewNode(jsondoc.NodeType.Object)
         root.SetObject(message)
         var body = jsondoc.ToString(root, false)
         if !self.Dsh().IsNull() {
@@ -344,10 +344,9 @@ struct DapClient implements cells.Handle<DapClient> {
         const command2 = strings.Copy(command)
         const arguments2 = arguments.Clone()
         fibers.Start(fn() void capture($owner, $command2, $arguments2) {
-            const outcome = owner.Request(command2, arguments2)
             var failure Option<values.Fault> = .None
             while true {
-                const got = outcome else fault {
+                const got = owner.Request(command2, arguments2) else fault {
                     failure = .Some(fault)
                     break
                 }

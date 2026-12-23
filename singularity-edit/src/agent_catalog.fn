@@ -224,7 +224,7 @@ struct AgentCatalog implements cells.Handle<AgentCatalog> {
                     const local = NewAgentEntry()
                     local.SetIdValue("ollama")
                     local.SetName("Ollama")
-                    local.SetDescription(i18n.Tr("Local models through Ollama, run by OpenCode"))
+                    local.SetDescription(i18n.TrIn("singularity-edit", "Local models through Ollama, run by OpenCode"))
                     local.SetDistribution(a.Distribution())
                     local.SetHosts(AgentCatalogHostsFor(local.IdValue()))
                     list.Add(local.Clone())
@@ -299,7 +299,7 @@ struct AgentCatalog implements cells.Handle<AgentCatalog> {
         const a = NewAgentEntry()
         a.SetIdValue("sinty-ai")
         a.SetName("Sinty AI")
-        a.SetDescription(i18n.Tr("The assistant of this computer, with the provider chosen in Settings"))
+        a.SetDescription(i18n.TrIn("singularity-edit", "The assistant of this computer, with the provider chosen in Settings"))
         const cmd = jsondoc.NewObject()
         cmd.SetStringMember("command", cells.OrEmpty(program))
         const args = jsondoc.NewArray()
@@ -333,9 +333,9 @@ struct AgentCatalog implements cells.Handle<AgentCatalog> {
 
     fn Requirement(self, a AgentEntry) String {
         const d = a.Distribution()
-        if d.HasMember("npx") return i18n.Tr("Needs Node.js (npx)")
-        if d.HasMember("uvx") return i18n.Tr("Needs uv (uvx)")
-        return i18n.Tr("Not available for this computer")
+        if d.HasMember("npx") return i18n.TrIn("singularity-edit", "Needs Node.js (npx)")
+        if d.HasMember("uvx") return i18n.TrIn("singularity-edit", "Needs uv (uvx)")
+        return i18n.TrIn("singularity-edit", "Not available for this computer")
     }
 
     fn LaunchFor(self, a AgentEntry, cancel streams.Cancellable) Result<AgentLaunch, values.Fault> {
@@ -392,7 +392,7 @@ struct AgentCatalog implements cells.Handle<AgentCatalog> {
         session.SetTimeout(4)
         const msg = appcore.NewHttpMessage("GET", url + "/api/tags")
         if msg.IsNull() {
-            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", i18n.Fill1(i18n.Tr("The Ollama address %s is not valid: change it in Settings, Edit"), url)))
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", i18n.Fill1(i18n.TrIn("singularity-edit", "The Ollama address %s is not valid: change it in Settings, Edit"), url)))
         }
         var bytes = values.NoOctets()
         var failure Option<values.Fault> = .None
@@ -406,12 +406,12 @@ struct AgentCatalog implements cells.Handle<AgentCatalog> {
         }
         match failure {
             Some(e): {
-                return .Err(values.NewFault("GLib.IOError.CONNECTION_REFUSED", i18n.Fill1(i18n.Tr("Ollama is not running at %s. Start it with ollama serve, or change the address in Settings, Edit"), url)))
+                return .Err(values.NewFault("GLib.IOError.CONNECTION_REFUSED", i18n.Fill1(i18n.TrIn("singularity-edit", "Ollama is not running at %s. Start it with ollama serve, or change the address in Settings, Edit"), url)))
             }
             None: {}
         }
         if msg.StatusCode() != 200 {
-            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Fill2(i18n.Tr("Ollama at %s answered %u"), url, format.U32(msg.StatusCode()))))
+            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Fill2(i18n.TrIn("singularity-edit", "Ollama at %s answered %u"), url, format.U32(msg.StatusCode()))))
         }
         const parser = jsondoc.NewParser()
         const got = parser.LoadFromData(bytes.Text()) else fault { return .Err(fault) }
@@ -438,7 +438,7 @@ struct AgentCatalog implements cells.Handle<AgentCatalog> {
             }
         }
         if first == "" {
-            return .Err(values.NewFault("GLib.IOError.NOT_FOUND", i18n.Tr("Ollama has no models. Run ollama pull, for example ollama pull qwen2.5-coder")))
+            return .Err(values.NewFault("GLib.IOError.NOT_FOUND", i18n.TrIn("singularity-edit", "Ollama has no models. Run ollama pull, for example ollama pull qwen2.5-coder")))
         }
         const options = jsondoc.NewObject()
         options.SetStringMember("baseURL", url + "/v1")
@@ -453,7 +453,7 @@ struct AgentCatalog implements cells.Handle<AgentCatalog> {
         config.SetStringMember("$schema", "https://opencode.ai/config.json")
         config.SetObjectMember("provider", providers)
         config.SetStringMember("model", "ollama/" + first)
-        const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+        var node = jsondoc.NewNode(jsondoc.NodeType.Object)
         node.SetObject(config)
         return .Ok(jsondoc.ToString(node, false))
     }
@@ -469,12 +469,12 @@ struct AgentCatalog implements cells.Handle<AgentCatalog> {
         const got = session.SendAndRead(msg, cancel) else fault { return .Err(fault) }
         const bytes = got.Clone()
         if msg.StatusCode() != 200 {
-            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Fill1(i18n.Tr("Download failed (%u)"), format.U32(msg.StatusCode()))))
+            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Fill1(i18n.TrIn("singularity-edit", "Download failed (%u)"), format.U32(msg.StatusCode()))))
         }
         if spec.HasMember("sha256") {
             const sum = platform.ComputeForOctets(platform.ChecksumType.Sha256, bytes)
             if sum != spec.GetStringMember("sha256") {
-                return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Tr("The downloaded agent does not match its checksum")))
+                return .Err(values.NewFault("GLib.IOError.FAILED", i18n.TrIn("singularity-edit", "The downloaded agent does not match its checksum")))
             }
         }
         const name = values.BaseName(cells.Split(url, "?", 0).At(0))
@@ -486,7 +486,7 @@ struct AgentCatalog implements cells.Handle<AgentCatalog> {
         const proc = got2.Clone()
         const got3 = proc.Wait(cancel) else fault { return .Err(fault) }
         if !proc.Successful() {
-            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Tr("Can't unpack the agent")))
+            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.TrIn("singularity-edit", "Can't unpack the agent")))
         }
         discard values.RemoveFile(archive)
         const done2 = values.WriteFile(values.JoinPath([strings.Copy(dir), ".ready"]), values.OctetsOfText(url)) else fault { return .Err(fault) }

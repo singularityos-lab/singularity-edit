@@ -467,12 +467,12 @@ struct DebugSession implements cells.Handle<DebugSession> {
     }
 
     fn Start(self) bool {
-        self.SetStatus(i18n.Fill1(i18n.Tr("Starting %s"), self.Target().Label()))
+        self.SetStatus(i18n.Fill1(i18n.TrIn("singularity-edit", "Starting %s"), self.Target().Label()))
         if !self.Target().Build().IsNull() {
-            self.SetStatus(i18n.Tr("Building"))
+            self.SetStatus(i18n.TrIn("singularity-edit", "Building"))
             self.EmitOutput("$ " + cells.Join(" ", self.Target().Build()) + "\n", "console")
             if !self.RunBuild() {
-                self.End(i18n.Tr("Build failed"))
+                self.End(i18n.TrIn("singularity-edit", "Build failed"))
                 return false
             }
         }
@@ -499,10 +499,9 @@ struct DebugSession implements cells.Handle<DebugSession> {
             discard done
             const owner = self.Clone()
             fibers.Start(fn() void capture($owner) {
-                const outcome = owner.Client().Request("launch", owner.Target().Launch())
                 var failure2 Option<values.Fault> = .None
                 while true {
-                    const got = outcome else fault {
+                    const got = owner.Client().Request("launch", owner.Target().Launch()) else fault {
                         failure2 = .Some(fault)
                         break
                     }
@@ -557,7 +556,7 @@ struct DebugSession implements cells.Handle<DebugSession> {
             }
             if self.State() == State.Starting {
                 self.SetState(State.Running)
-                self.SetStatus(i18n.Tr("Running"))
+                self.SetStatus(i18n.TrIn("singularity-edit", "Running"))
             }
             return true
         }
@@ -671,12 +670,12 @@ struct DebugSession implements cells.Handle<DebugSession> {
             const reason = body.GetStringMember("reason") if body.HasMember("reason") else "pause"
             var text Option<String> = .None
             if reason == "breakpoint" {
-                text = .Some(i18n.Tr("Paused on breakpoint"))
+                text = .Some(i18n.TrIn("singularity-edit", "Paused on breakpoint"))
             } else {
                 if reason == "step" {
-                    text = .Some(i18n.Tr("Paused"))
+                    text = .Some(i18n.TrIn("singularity-edit", "Paused"))
                 } else {
-                    text = .Some(i18n.Fill1(i18n.Tr("Paused (%s)"), reason))
+                    text = .Some(i18n.Fill1(i18n.TrIn("singularity-edit", "Paused (%s)"), reason))
                 }
             }
             self.SetState(State.Stopped)
@@ -688,15 +687,15 @@ struct DebugSession implements cells.Handle<DebugSession> {
         }
         if name == "continued" {
             self.SetState(State.Running)
-            self.SetStatus(i18n.Tr("Running"))
+            self.SetStatus(i18n.TrIn("singularity-edit", "Running"))
             self.EmitStoppedAt(NoDebugFrame())
         }
         if name == "terminated" || name == "exited" {
             if name == "exited" && body.HasMember("exitCode") {
-                self.EmitOutput(i18n.Fill1(i18n.Tr("Program exited with code %d\n"), format.I32(values.IntOfI64(body.GetIntMember("exitCode")))), "console")
+                self.EmitOutput(i18n.Fill1(i18n.TrIn("singularity-edit", "Program exited with code %d\n"), format.I32(values.IntOfI64(body.GetIntMember("exitCode")))), "console")
             }
             if name == "terminated" {
-                self.End(i18n.Tr("Finished"))
+                self.End(i18n.TrIn("singularity-edit", "Finished"))
             }
         }
     }
@@ -858,7 +857,7 @@ struct DebugSession implements cells.Handle<DebugSession> {
         if self.State() != State.Stopped return
         self.Client().Fire("continue", self.ThreadArgs())
         self.SetState(State.Running)
-        self.SetStatus(i18n.Tr("Running"))
+        self.SetStatus(i18n.TrIn("singularity-edit", "Running"))
         self.EmitStoppedAt(NoDebugFrame())
     }
 
@@ -871,13 +870,13 @@ struct DebugSession implements cells.Handle<DebugSession> {
         if self.State() != State.Stopped return
         self.Client().Fire(command, self.ThreadArgs())
         self.SetState(State.Running)
-        self.SetStatus(i18n.Tr("Running"))
+        self.SetStatus(i18n.TrIn("singularity-edit", "Running"))
     }
 
     fn Terminate(self) void {
         if self.State() == State.Ended return
         if !self.Client().Alive() {
-            self.End(i18n.Tr("Stopped"))
+            self.End(i18n.TrIn("singularity-edit", "Stopped"))
             return
         }
         const args = jsondoc.NewObject()
@@ -885,10 +884,9 @@ struct DebugSession implements cells.Handle<DebugSession> {
         const owner = self.Clone()
         const args2 = args.Clone()
         fibers.Start(fn() void capture($owner, $args2) {
-            const outcome = owner.Client().Request("disconnect", args2)
             var failure Option<values.Fault> = .None
             while true {
-                const got = outcome else fault {
+                const got = owner.Client().Request("disconnect", args2) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -896,12 +894,12 @@ struct DebugSession implements cells.Handle<DebugSession> {
                 break
             }
             owner.Client().Stop()
-            owner.End(i18n.Tr("Stopped"))
+            owner.End(i18n.TrIn("singularity-edit", "Stopped"))
         })
         const owner2 = self.Clone()
         discard sit.AddTimeoutSeconds(0, 3, fn() bool capture($owner2) {
             owner2.Client().Stop()
-            owner2.End(i18n.Tr("Stopped"))
+            owner2.End(i18n.TrIn("singularity-edit", "Stopped"))
             return false
         })
     }
@@ -954,7 +952,7 @@ fn NewDebugSession(target DebugTarget) DebugSession {
     discard made.Client().OnEventReceived(fn(value1 String, value2 jsondoc.Object) void capture($owner2) { discard owner2.OnEvent(value1, value2) })
     const owner3 = made.Clone()
     discard made.Client().OnExited(fn() void capture($owner3) {
-        owner3.End(i18n.Tr("Debugger exited"))
+        owner3.End(i18n.TrIn("singularity-edit", "Debugger exited"))
     })
     made
 }

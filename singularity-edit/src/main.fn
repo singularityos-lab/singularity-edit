@@ -12,5 +12,5 @@ fn localeDirectory() String {
 
 fn main(args [String]) i32 {
     i18n.SetLocale("singularity-edit", localeDirectory())
-    sinty.RunApp<editState>("dev.sinty.edit", "singularity-edit", i18n.Tr("Edit"), true, args, newEditState)
+    sinty.RunApp<editState>("dev.sinty.edit", "singularity-edit", i18n.TrIn("singularity-edit", "Edit"), true, args, newEditState)
 }

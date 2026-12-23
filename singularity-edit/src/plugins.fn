@@ -2,6 +2,7 @@ package main
 
 import sinty
 import sinty.cells
+import std.text as strings
 
 @threadlocal
 var activePlugins cells.Map<String, EditPlugin> = cells.TextMap<EditPlugin>(fn(value EditPlugin) EditPlugin { value.Clone() })
@@ -21,9 +22,10 @@ fn LoadEditPlugins(app EditApp) void {
 
 fn linkPlugin(host sinty.AppPluginHost, app EditApp, module String) void {
     const owner = app.Clone()
-    host.AddLinked(module, fn() void capture($owner, $module) {
-        const plugin = newEditPlugin(module)
-        activePlugins.With(fn(all cells.Map<String, EditPlugin>) void capture(module, plugin) { all.Set(module, plugin) })
+    const name = strings.Copy(module)
+    host.AddLinked(module, fn() void capture($owner, $name) {
+        const plugin = newEditPlugin(name)
+        activePlugins.With(fn(all cells.Map<String, EditPlugin>) void capture(name, plugin) { all.Set(strings.Copy(name), plugin.Clone()) })
         plugin.Activate(owner)
     })
 }

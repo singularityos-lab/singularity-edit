@@ -325,7 +325,7 @@ struct AcpClient implements cells.Handle<AcpClient> {
     fn Write(self, message jsondoc.Object) void {
         if !self.Alive() return
         message.SetStringMember("jsonrpc", "2.0")
-        const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+        var node = jsondoc.NewNode(jsondoc.NodeType.Object)
         node.SetObject(message)
         var line = jsondoc.ToString(node, false) + "\n"
         if !self.Dsh().IsNull() {

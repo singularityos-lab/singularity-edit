@@ -249,7 +249,7 @@ struct CollabDocument implements cells.Handle<CollabDocument> {
         if p.IsNull() {
             p = NewCollabPeer()
             p.SetName(strings.Copy(name))
-            self.Peers().Set(name, p.Clone())
+            self.Peers().Set(strings.Copy(name), p.Clone())
             self.EmitPeopleChanged()
         }
         p.SetLine(values.IntOfI64(stateValue.GetIntMember("line")))
@@ -259,7 +259,7 @@ struct CollabDocument implements cells.Handle<CollabDocument> {
             var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
             const step = sinty.TextBufferIterAtLine(self.Tab().Buffer(), numeric.MinInt(p.Line(), self.Tab().Buffer().GetLineCount() - 1))
             it = step.At
-            discard self.Tab().View().ScrollToIter(it, 0.25, false, 0.0, 0.0)
+            discard sit.TextViewScrollToIter(self.Tab().View(), it, 0.25, false, 0.0, 0.0)
         }
     }
 
@@ -268,7 +268,7 @@ struct CollabDocument implements cells.Handle<CollabDocument> {
         var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         const step = sinty.TextBufferIterAtLine(self.Tab().Buffer(), numeric.MinInt(numeric.MaxInt(0, p.Line()), self.Tab().Buffer().GetLineCount() - 1))
         it = step.At
-        const colValue = it
+        var colValue = it
         if !sit.TextIterEndsLine(colValue) {
             const step2 = sinty.TextIterMoved(colValue, numeric.MinInt(p.Column(), sinty.TextIterLineLength(colValue)))
             colValue = step2.At
@@ -292,7 +292,7 @@ struct CollabDocument implements cells.Handle<CollabDocument> {
             ShapePaint(caret.AsWidget(), cssText)
             p.SetFlag(.Some(box.AsWidget()))
         }
-        if p.View().Same(viewValue) && values.Must(p.Flag()).GetParent().Same(viewValue) {
+        if !p.View().IsNone() && ShapeIs(.Some(values.Must(p.View()).AsWidget()), viewValue) && ShapeIs(values.Must(p.Flag()).GetParent(), viewValue) {
             viewValue.MoveOverlay(values.Must(p.Flag()), r.X, r.Y - 16)
         } else {
             self.DropFlag(p)
@@ -302,7 +302,7 @@ struct CollabDocument implements cells.Handle<CollabDocument> {
     }
 
     fn DropFlag(self, p CollabPeer) void {
-        if !p.Flag().IsNone() && !p.View().IsNone() && values.Must(p.Flag()).GetParent().Same(p.View()) {
+        if !p.Flag().IsNone() && !p.View().IsNone() && ShapeIs(values.Must(p.Flag()).GetParent(), values.Must(p.View())) {
             values.Must(p.View()).Remove(values.Must(p.Flag()))
         }
         p.SetView(.None)
@@ -368,7 +368,7 @@ fn NewCollabDocument(tab EditorTab, text SharedText, title String) CollabDocumen
     const tab2 = tab.Clone()
     const owner4 = made.Clone()
     made.SetMarkId(KeepHandler(tab.Buffer().OnMarkSet(fn(it sit.TextIter, mark sit.TextMark) void capture($tab2, $owner4) {
-        if mark.Same(tab2.Buffer().GetInsert()) {
+        if mark.Identity() == tab2.Buffer().GetInsert().Identity() {
             owner4.SchedulePresence()
         }
     })))
@@ -478,7 +478,7 @@ struct EditCollab implements cells.Handle<EditCollab> {
         const d2 = d.Clone()
         const owner = self.Clone()
         d.Session().PickAndShare(anchor, NewPersonTaken(fn(person String) void capture($win2, $d2, $owner) {
-            win2.NotifyUser(i18n.Fill1(i18n.Tr("Invitation sent to %s"), person))
+            win2.NotifyUser(i18n.Fill1(i18n.TrIn("singularity-edit", "Invitation sent to %s"), person))
             d2.SendPresence()
             owner.EmitChanged()
         }))
@@ -492,19 +492,10 @@ struct EditCollab implements cells.Handle<EditCollab> {
     }
 
     fn WindowOf(self, app EditApp) EditWindow {
-        const w = EditWindowOf(app.base().Native.GetActiveWindow())
-        if !w.IsNull() return w
-        const found = app.base().Native.GetWindows()
-        const each = cells.NewList<sit.Window>(fn(value sit.Window) sit.Window { value })
-        for at in range(0, found.Len()) {
-            const taken = found.At(at, fn(value sit.Window) sit.Window { value }) else { break }
-            each.Add(taken)
-        }
-        for x in each.Items() {
-            if !EditWindowOf(.Some(x.AsWidget())).IsNull() return EditWindowOf(.Some(x.AsWidget()))
-        }
+        const known = app.ActiveEditWindow()
+        if !known.IsNull() return known
         app.ShowFirstWindow()
-        return EditWindowOf(app.base().Native.GetActiveWindow())
+        app.ActiveEditWindow()
     }
 
     fn Receive(self, app EditApp, title String, payload String, from String) Result<bool, values.Fault> {
@@ -517,7 +508,7 @@ struct EditCollab implements cells.Handle<EditCollab> {
         if win.IsNull() return .Ok(true)
         discard win.OpenFile(file, -1, -1)
         win.base().Present()
-        win.NotifyUser(i18n.Fill2(i18n.Tr("%s sent you %s"), from, title))
+        win.NotifyUser(i18n.Fill2(i18n.TrIn("singularity-edit", "%s sent you %s"), from, title))
         .Ok(true)
     }
 
@@ -540,7 +531,7 @@ struct EditCollab implements cells.Handle<EditCollab> {
         d.SetFollowing(.Some(strings.Copy(from)))
         d.SendPresence()
         win.base().Present()
-        win.NotifyUser(i18n.Fill2(i18n.Tr("You are editing %s with %s"), title, from))
+        win.NotifyUser(i18n.Fill2(i18n.TrIn("singularity-edit", "You are editing %s with %s"), title, from))
         .Ok(true)
     }
 }

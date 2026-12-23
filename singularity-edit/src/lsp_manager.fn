@@ -203,7 +203,7 @@ struct LspManager implements cells.Handle<LspManager> {
             var list = values.ValueOr<cells.List<LspServerSpec>>(self.ByLanguage().Get(id), cells.NullList<LspServerSpec>())
             if list.IsNull() {
                 list = cells.Handles<LspServerSpec>()
-                self.ByLanguage().Set(id, list.Clone())
+                self.ByLanguage().Set(strings.Copy(id), list.Clone())
             }
             list.Add(spec.Clone())
         }
@@ -263,10 +263,10 @@ struct LspManager implements cells.Handle<LspManager> {
             const c = values.ValueOr<LspClient>(self.Clients().Get(key), NoLspClient())
             return c.Clone() if !c.IsNull() && c.Alive() else NoLspClient()
         }
-        self.Starting().Set(key, cells.Handles<LspWaiter>())
+        self.Starting().Set(strings.Copy(key), cells.Handles<LspWaiter>())
         const client = values.NewVar<LspClient>(NewLspClient(spec.Name(), root), fn(value LspClient) LspClient { value.Clone() })
         client.Get().SetDsh(dsh.Clone())
-        self.Clients().Set(key, client.Get())
+        self.Clients().Set(strings.Copy(key), client.Get())
         const owner = self.Clone()
         const client2 = client.Clone()
         discard client.Get().OnNotification(fn(method String, prm jsondoc.Node) void capture($owner, $client2) {

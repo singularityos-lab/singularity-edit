@@ -299,9 +299,9 @@ struct OutlinePanel implements cells.Handle<OutlinePanel> {
 
     fn SetTitleSuffix(self, suffix Option<String>) void {
         if suffix.IsNone() || cells.IsText(suffix, "") {
-            self.HeaderLbl().SetLabel(i18n.Tr("<small><b>OUTLINE</b></small>"))
+            self.HeaderLbl().SetLabel(i18n.TrIn("singularity-edit", "<small><b>OUTLINE</b></small>"))
         } else {
-            self.HeaderLbl().SetLabel(i18n.Fill1(i18n.Tr("<small><b>OUTLINE</b> · %s</small>"), cells.EscapeMarkup(cells.OrEmpty(suffix))))
+            self.HeaderLbl().SetLabel(i18n.Fill1(i18n.TrIn("singularity-edit", "<small><b>OUTLINE</b> · %s</small>"), cells.EscapeMarkup(cells.OrEmpty(suffix))))
         }
     }
 
@@ -329,7 +329,7 @@ struct OutlinePanel implements cells.Handle<OutlinePanel> {
             nameLbl.SetEllipsize(sit.EllipsizeMode.End)
             nameLbl.SetHexpand(true)
             rowBox.Append(nameLbl)
-            const lineLbl = sit.NewLabel(i18n.Fill1(i18n.Tr("L%d"), format.I32(e.Line() + 1)))
+            const lineLbl = sit.NewLabel(i18n.Fill1(i18n.TrIn("singularity-edit", "L%d"), format.I32(e.Line() + 1)))
             lineLbl.AddCssClass("dim-label")
             lineLbl.AddCssClass("caption")
             rowBox.Append(lineLbl)
@@ -379,7 +379,7 @@ fn NewOutlinePanel() OutlinePanel {
     header.SetMarginStart(12)
     header.SetMarginEnd(6)
     header.AddCssClass("edit-outline-header")
-    made.SetHeaderLbl(sit.NewLabel(i18n.Tr("<small><b>OUTLINE</b></small>")))
+    made.SetHeaderLbl(sit.NewLabel(i18n.TrIn("singularity-edit", "<small><b>OUTLINE</b></small>")))
     made.HeaderLbl().SetUseMarkup(true)
     made.HeaderLbl().SetXalign(0)
     made.HeaderLbl().SetHexpand(true)
@@ -387,7 +387,7 @@ fn NewOutlinePanel() OutlinePanel {
     header.Append(made.HeaderLbl())
     const closeBtn = sit.NewButtonFromIconName("window-close-symbolic")
     closeBtn.AddCssClass("flat")
-    closeBtn.SetTooltipText(i18n.Tr("Close panel"))
+    closeBtn.SetTooltipText(i18n.TrIn("singularity-edit", "Close panel"))
     const owner = made.Clone()
     discard closeBtn.OnClicked(fn() void capture($owner) {
         owner.EmitCloseRequested()
@@ -401,7 +401,7 @@ fn NewOutlinePanel() OutlinePanel {
     made.Stack().SetVexpand(true)
     const place = made.Stack()
     place.SetSizeRequest(place.GetSizeRequest()[0], 180)
-    made.SetEmptyLabel(sit.NewLabel(i18n.Tr("No symbols in this file")))
+    made.SetEmptyLabel(sit.NewLabel(i18n.TrIn("singularity-edit", "No symbols in this file")))
     made.EmptyLabel().AddCssClass("dim-label")
     made.EmptyLabel().SetValign(sit.Align.Center)
     made.EmptyLabel().SetHalign(sit.Align.Center)

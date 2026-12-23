@@ -84,7 +84,7 @@ struct EditApp implements cells.Handle<EditApp> {
         while true {
             const window = windows.PopFront() else { break }
             const found = EditWindowOf(.Some(window.AsWidget()))
-            if !found.IsNull() { all.Add(found) }
+            if !found.IsNull() { all.Add(found.Clone()) }
         }
         all
     }
@@ -234,78 +234,78 @@ struct EditApp implements cells.Handle<EditApp> {
         const menu = sit.NewMenu()
         const file = sit.NewMenu()
         const f1 = sit.NewMenu()
-        f1.Append(.Some(i18n.Tr("New File")), .Some("app.new-file"))
-        f1.Append(.Some(i18n.Tr("Open…")), .Some("app.open"))
-        f1.Append(.Some(i18n.Tr("Open Folder…")), .Some("app.open-folder"))
-        f1.Append(.Some(i18n.Tr("Open from Online Account…")), .Some("app.open-online"))
+        f1.Append(.Some(i18n.TrIn("singularity-edit", "New File")), .Some("app.new-file"))
+        f1.Append(.Some(i18n.TrIn("singularity-edit", "Open…")), .Some("app.open"))
+        f1.Append(.Some(i18n.TrIn("singularity-edit", "Open Folder…")), .Some("app.open-folder"))
+        f1.Append(.Some(i18n.TrIn("singularity-edit", "Open from Online Account…")), .Some("app.open-online"))
         file.AppendSection(.None, f1)
         const f2 = sit.NewMenu()
-        f2.Append(.Some(i18n.Tr("Save")), .Some("app.save"))
-        f2.Append(.Some(i18n.Tr("Save As…")), .Some("app.save-as"))
-        f2.Append(.Some(i18n.Tr("Save to Online Account…")), .Some("app.save-online"))
-        f2.Append(.Some(i18n.Tr("Share…")), .Some("app.share"))
-        f2.Append(.Some(i18n.Tr("Revert")), .Some("app.revert"))
+        f2.Append(.Some(i18n.TrIn("singularity-edit", "Save")), .Some("app.save"))
+        f2.Append(.Some(i18n.TrIn("singularity-edit", "Save As…")), .Some("app.save-as"))
+        f2.Append(.Some(i18n.TrIn("singularity-edit", "Save to Online Account…")), .Some("app.save-online"))
+        f2.Append(.Some(i18n.TrIn("singularity-edit", "Share…")), .Some("app.share"))
+        f2.Append(.Some(i18n.TrIn("singularity-edit", "Revert")), .Some("app.revert"))
         file.AppendSection(.None, f2)
         const f3 = sit.NewMenu()
-        f3.Append(.Some(i18n.Tr("Close Tab")), .Some("app.close-tab"))
-        f3.Append(.Some(i18n.Tr("Close Other Tabs")), .Some("app.close-other-tabs"))
-        f3.Append(.Some(i18n.Tr("Close All Tabs")), .Some("app.close-all-tabs"))
+        f3.Append(.Some(i18n.TrIn("singularity-edit", "Close Tab")), .Some("app.close-tab"))
+        f3.Append(.Some(i18n.TrIn("singularity-edit", "Close Other Tabs")), .Some("app.close-other-tabs"))
+        f3.Append(.Some(i18n.TrIn("singularity-edit", "Close All Tabs")), .Some("app.close-all-tabs"))
         file.AppendSection(.None, f3)
         const f4 = sit.NewMenu()
-        f4.Append(.Some(i18n.Tr("Close Window")), .Some("win.close"))
-        f4.Append(.Some(i18n.Tr("Quit")), .Some("app.quit"))
+        f4.Append(.Some(i18n.TrIn("singularity-edit", "Close Window")), .Some("win.close"))
+        f4.Append(.Some(i18n.TrIn("singularity-edit", "Quit")), .Some("app.quit"))
         file.AppendSection(.None, f4)
-        menu.AppendSubmenu(.Some(i18n.Tr("File")), file)
+        menu.AppendSubmenu(.Some(i18n.TrIn("singularity-edit", "File")), file)
         const editValue = sit.NewMenu()
         const e1 = sit.NewMenu()
-        e1.Append(.Some(i18n.Tr("Undo")), .Some("app.undo"))
-        e1.Append(.Some(i18n.Tr("Redo")), .Some("app.redo"))
+        e1.Append(.Some(i18n.TrIn("singularity-edit", "Undo")), .Some("app.undo"))
+        e1.Append(.Some(i18n.TrIn("singularity-edit", "Redo")), .Some("app.redo"))
         editValue.AppendSection(.None, e1)
         const e2 = sit.NewMenu()
-        e2.Append(.Some(i18n.Tr("Cut")), .Some("app.cut"))
-        e2.Append(.Some(i18n.Tr("Copy")), .Some("app.copy"))
-        e2.Append(.Some(i18n.Tr("Paste")), .Some("app.paste"))
-        e2.Append(.Some(i18n.Tr("Select All")), .Some("app.select-all"))
+        e2.Append(.Some(i18n.TrIn("singularity-edit", "Cut")), .Some("app.cut"))
+        e2.Append(.Some(i18n.TrIn("singularity-edit", "Copy")), .Some("app.copy"))
+        e2.Append(.Some(i18n.TrIn("singularity-edit", "Paste")), .Some("app.paste"))
+        e2.Append(.Some(i18n.TrIn("singularity-edit", "Select All")), .Some("app.select-all"))
         editValue.AppendSection(.None, e2)
         const e3 = sit.NewMenu()
-        e3.Append(.Some(i18n.Tr("Find")), .Some("app.find"))
-        e3.Append(.Some(i18n.Tr("Find and Replace")), .Some("app.find-replace"))
-        e3.Append(.Some(i18n.Tr("Go to Line…")), .Some("app.goto-line"))
+        e3.Append(.Some(i18n.TrIn("singularity-edit", "Find")), .Some("app.find"))
+        e3.Append(.Some(i18n.TrIn("singularity-edit", "Find and Replace")), .Some("app.find-replace"))
+        e3.Append(.Some(i18n.TrIn("singularity-edit", "Go to Line…")), .Some("app.goto-line"))
         editValue.AppendSection(.None, e3)
         const e4 = sit.NewMenu()
-        e4.Append(.Some(i18n.Tr("Duplicate Line")), .Some("app.duplicate-line"))
-        e4.Append(.Some(i18n.Tr("Delete Line")), .Some("app.delete-line"))
-        e4.Append(.Some(i18n.Tr("Move Line Up")), .Some("app.move-line-up"))
-        e4.Append(.Some(i18n.Tr("Move Line Down")), .Some("app.move-line-down"))
-        e4.Append(.Some(i18n.Tr("Toggle Comment")), .Some("app.comment-toggle"))
+        e4.Append(.Some(i18n.TrIn("singularity-edit", "Duplicate Line")), .Some("app.duplicate-line"))
+        e4.Append(.Some(i18n.TrIn("singularity-edit", "Delete Line")), .Some("app.delete-line"))
+        e4.Append(.Some(i18n.TrIn("singularity-edit", "Move Line Up")), .Some("app.move-line-up"))
+        e4.Append(.Some(i18n.TrIn("singularity-edit", "Move Line Down")), .Some("app.move-line-down"))
+        e4.Append(.Some(i18n.TrIn("singularity-edit", "Toggle Comment")), .Some("app.comment-toggle"))
         editValue.AppendSection(.None, e4)
         const e5 = sit.NewMenu()
-        e5.Append(.Some(i18n.Tr("Settings")), .Some("app.settings"))
+        e5.Append(.Some(i18n.TrIn("singularity-edit", "Settings")), .Some("app.settings"))
         editValue.AppendSection(.None, e5)
-        menu.AppendSubmenu(.Some(i18n.Tr("Edit")), editValue)
+        menu.AppendSubmenu(.Some(i18n.TrIn("singularity-edit", "Edit")), editValue)
         const viewValue = sit.NewMenu()
         const v1 = sit.NewMenu()
-        v1.Append(.Some(i18n.Tr("Command Palette")), .Some("app.command-palette"))
+        v1.Append(.Some(i18n.TrIn("singularity-edit", "Command Palette")), .Some("app.command-palette"))
         viewValue.AppendSection(.None, v1)
         const v2 = sit.NewMenu()
-        v2.Append(.Some(i18n.Tr("Sidebar")), .Some("app.toggle-sidebar"))
-        v2.Append(.Some(i18n.Tr("Outline")), .Some("app.toggle-outline"))
-        v2.Append(.Some(i18n.Tr("Minimap")), .Some("app.toggle-minimap"))
-        v2.Append(.Some(i18n.Tr("Markdown Preview")), .Some("app.toggle-md-preview"))
+        v2.Append(.Some(i18n.TrIn("singularity-edit", "Sidebar")), .Some("app.toggle-sidebar"))
+        v2.Append(.Some(i18n.TrIn("singularity-edit", "Outline")), .Some("app.toggle-outline"))
+        v2.Append(.Some(i18n.TrIn("singularity-edit", "Minimap")), .Some("app.toggle-minimap"))
+        v2.Append(.Some(i18n.TrIn("singularity-edit", "Markdown Preview")), .Some("app.toggle-md-preview"))
         viewValue.AppendSection(.None, v2)
         const v3 = sit.NewMenu()
-        v3.Append(.Some(i18n.Tr("Zoom In")), .Some("app.zoom-in"))
-        v3.Append(.Some(i18n.Tr("Zoom Out")), .Some("app.zoom-out"))
-        v3.Append(.Some(i18n.Tr("Reset Zoom")), .Some("app.zoom-reset"))
+        v3.Append(.Some(i18n.TrIn("singularity-edit", "Zoom In")), .Some("app.zoom-in"))
+        v3.Append(.Some(i18n.TrIn("singularity-edit", "Zoom Out")), .Some("app.zoom-out"))
+        v3.Append(.Some(i18n.TrIn("singularity-edit", "Reset Zoom")), .Some("app.zoom-reset"))
         viewValue.AppendSection(.None, v3)
         const v4 = sit.NewMenu()
-        v4.Append(.Some(i18n.Tr("Fullscreen")), .Some("app.fullscreen"))
+        v4.Append(.Some(i18n.TrIn("singularity-edit", "Fullscreen")), .Some("app.fullscreen"))
         viewValue.AppendSection(.None, v4)
-        menu.AppendSubmenu(.Some(i18n.Tr("View")), viewValue)
+        menu.AppendSubmenu(.Some(i18n.TrIn("singularity-edit", "View")), viewValue)
         const go = sit.NewMenu()
-        go.Append(.Some(i18n.Tr("Next Tab")), .Some("app.next-tab"))
-        go.Append(.Some(i18n.Tr("Previous Tab")), .Some("app.previous-tab"))
-        menu.AppendSubmenu(.Some(i18n.Tr("Go")), go)
+        go.Append(.Some(i18n.TrIn("singularity-edit", "Next Tab")), .Some("app.next-tab"))
+        go.Append(.Some(i18n.TrIn("singularity-edit", "Previous Tab")), .Some("app.previous-tab"))
+        menu.AppendSubmenu(.Some(i18n.TrIn("singularity-edit", "Go")), go)
         return menu
     }
 
@@ -393,7 +393,7 @@ struct EditApp implements cells.Handle<EditApp> {
             if tab.IsNull() || tab.File().IsNull() return
             const path = tab.File().GetPath() else { return }
             var files = texts.NewList()
-            files.Append(path)
+            files.Append(strings.Copy(path))
             discard services.ShareFiles(window.base().Window, files)
         })
         self.addWindowAction("close-tab", fn(window EditWindow) void { window.CloseCurrentTab() })
@@ -550,10 +550,11 @@ struct EditApp implements cells.Handle<EditApp> {
         if first { self.SetEditWin(window) }
         const native = window.base().Window
         const key = sinty.WidgetKey(native)
-        self.restoring().Set(key, 0)
+        self.restoring().Set(strings.Copy(key), 0)
         const owner = self.Clone()
-        fibers.Start(fn() void capture($owner, $window, $data, $key) {
-            window.RestoreMigration(data)
+        const saved = data.Clone()
+        fibers.Start(fn() void capture($owner, $window, $saved, $key) {
+            window.RestoreMigration(saved)
             const code = values.ValueOr<u64>(owner.restoring().Get(key), 0)
             discard owner.restoring().Unset(key)
             if code != 0 { owner.Host().Emitter().Emit(code) }
@@ -565,7 +566,7 @@ struct EditApp implements cells.Handle<EditApp> {
     fn WaitForWindow(self, window sit.Window, code u64) bool {
         const key = sinty.WidgetKey(window)
         if !self.restoring().Has(key) return false
-        self.restoring().Set(key, code)
+        self.restoring().Set(strings.Copy(key), code)
         true
     }
 
@@ -582,7 +583,7 @@ fn sameBuffer(left Option<sit.TextBuffer>, right Option<sit.TextBuffer>) bool {
     match left {
         Some(first): {
             const second = right else { return false }
-            return first.Same(second)
+            return first.Identity() == second.Identity()
         }
         None: { return right.IsNone() }
     }
@@ -622,7 +623,7 @@ struct editState implements sinty.AppState<editState> {
     app EditApp
 
     fn Startup(&self, host sinty.AppHost) void {
-        discard host
+        host.AddIcons("singularity-edit/icons")
         self.app.Startup()
     }
 

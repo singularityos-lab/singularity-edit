@@ -1,0 +1,8 @@
+format foundation.package/v1
+name singularity-edit-mcp
+version 0.2.0
+language 1
+fcs strict
+target linux
+source src
+test_source tests

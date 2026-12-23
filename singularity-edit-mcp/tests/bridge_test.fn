@@ -1,0 +1,17 @@
+package main
+
+test "/edit/mcp/reads-the-socket-argument" {
+    assert socketPath(["singularity-edit-mcp"]).IsNone()
+    assert socketPath(["singularity-edit-mcp", "--socket"]).IsNone()
+    const path = socketPath(["singularity-edit-mcp", "--socket", "/run/edit"]) else { panic("no path") }
+    assert path == "/run/edit"
+}
+
+test "/edit/mcp/reports-a-missing-socket" {
+    const link = connectTo("/nonexistent/edit") else problem {
+        assert problem == "Could not connect to /nonexistent/edit: No such file or directory"
+        return
+    }
+    discard link
+    panic("connected to nothing")
+}

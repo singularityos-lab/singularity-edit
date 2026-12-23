@@ -243,13 +243,13 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
             owner.FillPopover()
         }))
         self.Button().SetPopover(self.Popover())
-        discard self.Workspace().GetWorkbench().AddStatusItem(self.Button().AsWidget(), StatusAlign.Start, .Some(i18n.Tr("Source Control")))
+        discard self.Workspace().GetWorkbench().AddStatusItem(self.Button().AsWidget(), StatusAlign.Start, .Some(i18n.TrIn("singularity-edit", "Source Control")))
     }
 
     fn AddDoc(self, d EditorTab) void {
         if self.Docs().Has(d) return
         const g = NewGitDocument(d, self)
-        self.Docs().Set(d, g.Clone())
+        self.Docs().Set(d.Clone(), g.Clone())
         const owner = self.Clone()
         g.SetSavedId(d.OnSaved(fn() void capture($owner) { discard owner.QueueRefresh() }))
     }
@@ -298,7 +298,7 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
         self.BranchLabel().SetLabel(self.Report().Branch())
         self.CountsLabel().SetVisible(changed > 0)
         self.CountsLabel().SetMarkup("<span foreground=\"#d4a72c\">" + format.I32(changed) + "</span>")
-        self.Button().SetTooltipText(i18n.Fill1(i18n.TrN("%d changed file", "%d changed files", changed), format.I32(changed)) if changed > 0 else i18n.Tr("No changes"))
+        self.Button().SetTooltipText(i18n.Fill1(i18n.TrNIn("singularity-edit", "%d changed file", "%d changed files", changed), format.I32(changed)) if changed > 0 else i18n.TrIn("singularity-edit", "No changes"))
         self.Button().SetVisible(true)
         for gKey in self.Docs().Keys().Items() {
             const g = values.ValueOr<GitDocument>(self.Docs().Get(gKey), NoGitDocument())
@@ -343,7 +343,7 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
         head.Append(title)
         const open = sit.NewButtonFromIconName("dev.sinty.git")
         open.AddCssClass("flat")
-        open.SetTooltipText(i18n.Tr("Open in Git"))
+        open.SetTooltipText(i18n.TrIn("singularity-edit", "Open in Git"))
         const owner = self.Clone()
         discard open.OnClicked(fn() void capture($owner) {
             owner.Popover().Popdown()
@@ -352,13 +352,13 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
         head.Append(open)
         box.Append(head)
         if !GitAppInstalled() {
-            const hint = sit.NewLabel(i18n.Tr("Install the Git app to commit, browse history and resolve conflicts."))
+            const hint = sit.NewLabel(i18n.TrIn("singularity-edit", "Install the Git app to commit, browse history and resolve conflicts."))
             hint.SetWrap(true)
             hint.SetXalign(0)
             hint.SetMaxWidthChars(40)
             hint.AddCssClass("dim-label")
             box.Append(hint)
-            const get = sit.NewButtonWithLabel(i18n.Tr("Get Git"))
+            const get = sit.NewButtonWithLabel(i18n.TrIn("singularity-edit", "Get Git"))
             get.AddCssClass("suggested-action")
             get.AddCssClass("pill")
             get.SetHalign(sit.Align.Start)
@@ -433,7 +433,7 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
             list.Append(row)
         }
         if all.Size() == 0 {
-            const none = sit.NewLabel(i18n.Tr("No changes"))
+            const none = sit.NewLabel(i18n.TrIn("singularity-edit", "No changes"))
             none.AddCssClass("dim-label")
             none.SetXalign(0)
             list.Append(none)
@@ -441,9 +441,9 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
         box.Append(list)
         if all.Size() > 0 {
             const message = sit.NewEntry()
-            message.SetPlaceholderText(i18n.Tr("Commit message"))
+            message.SetPlaceholderText(i18n.TrIn("singularity-edit", "Commit message"))
             box.Append(message)
-            const commit = sit.NewButtonWithLabel(i18n.Tr("Commit All"))
+            const commit = sit.NewButtonWithLabel(i18n.TrIn("singularity-edit", "Commit All"))
             commit.AddCssClass("suggested-action")
             commit.AddCssClass("pill")
             commit.SetHalign(sit.Align.End)
@@ -482,7 +482,7 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
 
     fn CommitText(self, text String) void {
         const problem = self.Repo().CommitAll(text)
-        self.Workspace().NotifyUser(i18n.Fill1(i18n.Tr("Committed to %s"), self.Report().Branch()) if problem.IsNone() else cells.Strip(cells.OrEmpty(problem)))
+        self.Workspace().NotifyUser(i18n.Fill1(i18n.TrIn("singularity-edit", "Committed to %s"), self.Report().Branch()) if problem.IsNone() else cells.Strip(cells.OrEmpty(problem)))
         self.QueueRefresh()
     }
 
@@ -518,7 +518,7 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
                 }
                 discard done
             } else {
-                self.Workspace().NotifyUser(i18n.Tr("Install Singularity Git to manage this repository"))
+                self.Workspace().NotifyUser(i18n.TrIn("singularity-edit", "Install Singularity Git to manage this repository"))
             }
             break
         }
@@ -572,7 +572,7 @@ fn NewGitWorkspace(ws EditWindow) GitWorkspace {
     const owner3 = made.Clone()
     made.SetDocActive(ws.OnActiveDocumentChanged(fn() void capture($owner3) { discard owner3.QueueRefresh() }))
     const owner5 = made.Clone()
-    made.SetCommitCmd(NewPaletteCommand("singularity-git-branch-symbolic", i18n.Tr("Git: Commit All Changes"), .None, .None, .Some(i18n.Tr("Git")), NewPaletteAction(fn() void capture($owner5) {
+    made.SetCommitCmd(NewPaletteCommand("singularity-git-branch-symbolic", i18n.TrIn("singularity-edit", "Git: Commit All Changes"), .None, .None, .Some(i18n.TrIn("singularity-edit", "Git")), NewPaletteAction(fn() void capture($owner5) {
         const owner4 = owner5.Clone()
         discard sit.AddTimeout(0, 150, fn() bool capture($owner4) {
             if owner4.Button().GetVisible() {
@@ -582,7 +582,7 @@ fn NewGitWorkspace(ws EditWindow) GitWorkspace {
         })
     })))
     const owner6 = made.Clone()
-    made.SetOpenCmd(NewPaletteCommand("dev.sinty.git", i18n.Tr("Git: Open Repository in Git"), .None, .None, .Some(i18n.Tr("Git")), NewPaletteAction(fn() void capture($owner6) {
+    made.SetOpenCmd(NewPaletteCommand("dev.sinty.git", i18n.TrIn("singularity-edit", "Git: Open Repository in Git"), .None, .None, .Some(i18n.TrIn("singularity-edit", "Git")), NewPaletteAction(fn() void capture($owner6) {
         owner6.OpenInGit()
     })))
     ws.GetWorkbench().RegisterCommand(made.CommitCmd())
@@ -801,7 +801,7 @@ struct GitDocument implements cells.Handle<GitDocument> {
         }
         diff.ShowDiff(text.Text())
         box.Append(diff.Root)
-        const revert = sit.NewButtonWithLabel(i18n.Tr("Revert Change"))
+        const revert = sit.NewButtonWithLabel(i18n.TrIn("singularity-edit", "Revert Change"))
         revert.AddCssClass("pill")
         revert.SetHalign(sit.Align.End)
         const owner = self.Clone()

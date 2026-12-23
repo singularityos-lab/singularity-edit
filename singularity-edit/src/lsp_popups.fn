@@ -68,7 +68,7 @@ struct LspCompletion implements cells.Handle<LspCompletion> {
         for node in items.GetElements().Items() {
             if found.Len() >= 200 break
             const item = lspProposal(node.GetObject())
-            if word == "" || strings.Contains(values.Down(item.Filter), word) { found.Push(item) }
+            if word == "" || strings.Contains(values.Down(item.Filter), word) { found.Push($item) }
         }
         found
     }

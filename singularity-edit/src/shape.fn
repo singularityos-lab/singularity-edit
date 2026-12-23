@@ -102,8 +102,9 @@ fn KeepHandlers(first sit.Subscription, second sit.Subscription) u64 { keepHandl
 
 fn keepHandler(held keptHandler) u64 {
     const id = handlerCount.Edit(fn(&count u64) u64 {
-        count += 1
-        count
+        const next = count + 1
+        count = next
+        next
     })
     handlers().Set(id, held)
     id
@@ -133,4 +134,10 @@ fn NoticeWarning(child sit.WidgetRef, labels cells.List<String>, run AnswerTaken
     for index in range(0, labels.Size(), 1) { discard bar.AddButton(labels.At(index), index) }
     bar.OnResponse(fn(answer i32) void capture($held) { held.Call(answer) })
     bar.Root
+}
+
+/// Tells whether an optional widget is a given one.
+fn ShapeIs(found Option<sit.WidgetRef>, widget sit.Widget) bool {
+    const other = found else { return false }
+    sinty.WidgetKey(other) == sinty.WidgetKey(widget)
 }

@@ -140,7 +140,7 @@ struct Dsh implements cells.Handle<Dsh> {
     fn HasProgram(self, name String) bool {
         if self.Programs().Has(name) return values.ValueOr<bool>(self.Programs().Get(name), false)
         const found = ProgramsStatus(cells.TextsOf([self.Program(), "-c", "command -v " + DshQuote(name)])) == 0
-        self.Programs().Set(name, found)
+        self.Programs().Set(strings.Copy(name), found)
         return found
     }
 }

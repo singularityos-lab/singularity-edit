@@ -3,6 +3,7 @@ package main
 import sinty
 import sinty.cells
 import sit
+import std.text as strings
 
 @threadlocal
 var knownTabs cells.Map<String, EditorTab> = cells.TextMap<EditorTab>(fn(value EditorTab) EditorTab { value.Clone() })
@@ -13,7 +14,7 @@ var knownWindows cells.Map<String, EditWindow> = cells.TextMap<EditWindow>(fn(va
 /// Remembers which tab a widget belongs to, until the widget goes away.
 fn KeepEditorTab(tab EditorTab) void {
     const key = sinty.WidgetKey(tab.base())
-    knownTabs.With(fn(all cells.Map<String, EditorTab>) void capture(key, tab) { all.Set(key, tab) })
+    knownTabs.With(fn(all cells.Map<String, EditorTab>) void capture(key, tab) { all.Set(strings.Copy(key), tab.Clone()) })
     discard tab.base().OnDestroy(fn() void capture($key) {
         knownTabs.With(fn(all cells.Map<String, EditorTab>) void capture(key) { discard all.Unset(key) })
     })
@@ -29,10 +30,16 @@ fn EditorTabOf(widget Option<sit.WidgetRef>) EditorTab {
     })
 }
 
+/// Returns the editor window that shows a widget, or the null window.
+fn EditWindowAround(widget sit.Widget) EditWindow {
+    const root = widget.AsWidget().GetRoot() else { return NoEditWindow() }
+    EditWindowOf(.Some(root.AsWidget()))
+}
+
 /// Remembers which editor window a window belongs to, until it goes away.
 fn KeepEditWindow(window EditWindow) void {
     const key = sinty.WidgetKey(window.base().Window)
-    knownWindows.With(fn(all cells.Map<String, EditWindow>) void capture(key, window) { all.Set(key, window) })
+    knownWindows.With(fn(all cells.Map<String, EditWindow>) void capture(key, window) { all.Set(strings.Copy(key), window.Clone()) })
     discard window.base().Window.OnDestroy(fn() void capture($key) {
         knownWindows.With(fn(all cells.Map<String, EditWindow>) void capture(key) { discard all.Unset(key) })
     })

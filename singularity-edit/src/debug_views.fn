@@ -224,7 +224,7 @@ fn NewDebugVariablesView() DebugVariablesView {
     content.SetMarginBottom(6)
     content.SetMarginTop(content.GetMarginBottom())
     const add = sit.NewEntry()
-    add.SetPlaceholderText(i18n.Tr("Watch an expression"))
+    add.SetPlaceholderText(i18n.TrIn("singularity-edit", "Watch an expression"))
     add.AddCssClass("edit-debug-watch-entry")
     const owner2 = made.Clone()
     discard add.OnActivate(fn() void capture(add, $owner2) {
@@ -420,7 +420,7 @@ struct DebugConsoleView implements cells.Handle<DebugConsoleView> {
             SourceTextInsertTagged(self.Text().GetBuffer(), t, cells.OrEmpty(tag))
         } else {
             const offset = sit.TextIterOffset(end)
-            const inserted = t
+            const inserted = strings.Copy(t)
             sit.TextBufferInsertAt(self.Text().GetBuffer(), end, inserted)
             end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), offset + cells.CharCount(inserted))
         }
@@ -462,22 +462,15 @@ fn NewDebugConsoleView() DebugConsoleView {
     made.Text().SetTopMargin(6)
     made.Text().AddCssClass("singularity-sourceview")
     const err = made.Text().GetBuffer().CreateTag("stderr")
-    const red = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
-    const parsed = sit.ParseRgba("#e5534b")
-    match parsed {
-        Some(color): { red = color }
-        None: {}
-    }
-    discard parsed.IsSome()
-    err.SetNumberProperty("foreground-rgba", red)
+    err.SetForeground("#e5534b")
     const dim = made.Text().GetBuffer().CreateTag("dim")
-    dim.SetNumberProperty("foreground-rgba", sit.Rgba { Red = 0.5 Green = 0.5 Blue = 0.5 Alpha = 1.0 })
+    dim.SetForeground("rgb(128,128,128)")
     const sw = sit.NewScrolledWindow()
     sw.SetVexpand(true)
     sw.SetChild(made.Text())
     made.base().Append(sw)
     made.SetPrompt(sit.NewEntry())
-    made.Prompt().SetPlaceholderText(i18n.Tr("Evaluate in the paused program"))
+    made.Prompt().SetPlaceholderText(i18n.TrIn("singularity-edit", "Evaluate in the paused program"))
     made.Prompt().AddCssClass("edit-debug-prompt")
     made.Prompt().SetMarginEnd(8)
     made.Prompt().SetMarginStart(made.Prompt().GetMarginEnd())

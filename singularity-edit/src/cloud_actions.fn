@@ -24,8 +24,10 @@ fn onlineKinds() texts.List {
 fn openOnlineFile(window EditWindow) void {
     const owner = window.Clone()
     services.OpenCloudFile(window.base().Window, onlineKinds(), fn(found Option<services.CloudFile>) void capture($owner) {
-        const file = found else { return }
-        discard owner.OpenFile(platform.FileForPath(file.Local), -1, -1)
+        match found {
+            Some(file): { discard owner.OpenFile(platform.FileForPath(file.Local), -1, -1) }
+            None: {}
+        }
     })
 }
 
@@ -37,13 +39,13 @@ fn saveTabOnline(window EditWindow) void {
     const folder = values.JoinPath([gio.GetTmpDir(), "singularity-edit-" + format.U32(values.RandomUint())])
     const made = fs.CreateDirectory(folder)
     match made {
-        Ok(_): {}
+        Ok: {}
         Err(_): {
             window.NotifyUser(folder)
             return
         }
     }
-    const source = values.JoinPath([folder, name])
+    const source = values.JoinPath([strings.Copy(folder), strings.Copy(name)])
     const written = values.WriteFile(source, values.OctetsOfText(sit.TextBufferText(tab.Buffer())))
     match written {
         Ok(_): {}
@@ -54,13 +56,19 @@ fn saveTabOnline(window EditWindow) void {
         }
     }
     const owner = window.Clone()
-    services.SaveCloudFile(window.base().Window, source, name, fn(saved Option<services.CloudFile>) void capture($owner, $tab, $source, $folder) {
-        discard fs.RemoveFile(source)
+    const held = tab.Clone()
+    const copy = strings.Copy(source)
+    services.SaveCloudFile(window.base().Window, source, name, fn(saved Option<services.CloudFile>) void capture($owner, $held, $copy, $folder) {
+        discard fs.RemoveFile(copy)
         discard fs.RemoveEmptyDirectory(folder)
-        const file = saved else { return }
-        tab.SetFile(platform.FileForPath(file.Local))
-        tab.Revert()
-        owner.NotifyUser(i18n.Fill1(i18n.Tr("Saved to %s"), onlineAccountName(file.Local)))
+        match saved {
+            Some(file): {
+                held.SetFile(platform.FileForPath(file.Local))
+                held.Revert()
+                owner.NotifyUser(i18n.Fill1(i18n.TrIn("singularity-edit", "Saved to %s"), onlineAccountName(file.Local)))
+            }
+            None: {}
+        }
     })
 }
 
@@ -71,14 +79,14 @@ fn CloudActionsSyncBack(window EditWindow, file platform.File) void {
     const local = strings.Copy(path)
     services.SyncCloudFileBack(path, fn(sent bool, problem Option<services.CloudError>) void capture($owner, $local) {
         match problem {
-            Some(found): { owner.NotifyUser(i18n.Fill2(i18n.Tr("Not saved to %s: %s"), onlineAccountName(local), found.Message)) }
-            None: { if sent { owner.NotifyUser(i18n.Fill1(i18n.Tr("Saved to %s"), onlineAccountName(local))) } }
+            Some(found): { owner.NotifyUser(i18n.Fill2(i18n.TrIn("singularity-edit", "Not saved to %s: %s"), onlineAccountName(local), found.Message)) }
+            None: { if sent { owner.NotifyUser(i18n.Fill1(i18n.TrIn("singularity-edit", "Saved to %s"), onlineAccountName(local))) } }
         }
     })
 }
 
 fn onlineAccountName(local String) String {
-    const file = services.CloudFileFor(local) else { return i18n.Tr("Online Account") }
-    const account = sinty.AccountsManagerDefault().GetAccount(file.AccountId) else { return i18n.Tr("Online Account") }
+    const file = services.CloudFileFor(local) else { return i18n.TrIn("singularity-edit", "Online Account") }
+    const account = sinty.AccountsManagerDefault().GetAccount(file.AccountId) else { return i18n.TrIn("singularity-edit", "Online Account") }
     account.DisplayName()
 }

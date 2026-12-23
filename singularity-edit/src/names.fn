@@ -23,7 +23,7 @@ struct Names implements cells.Handle<Names> {
     fn SetEntries(self, value cells.Map<String, bool>) void { self.cell.Edit(fn(&data namesData) void capture(value) { data.entries = value.Clone() }) }
 
     fn Add(self, name String) void {
-        self.Entries().Set(name, true)
+        self.Entries().Set(strings.Copy(name), true)
     }
 
     fn Contains(self, name String) bool {

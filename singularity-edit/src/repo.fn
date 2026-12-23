@@ -98,7 +98,7 @@ fn addRepoFiles(state RepoState, group String, changes col.Vec<sinty.GitFileChan
         file.SetPath(strings.Copy(change.Path))
         file.SetGroup(strings.Copy(group))
         file.SetState(repoFileState(change.State))
-        files.Add(file)
+        files.Add($file)
     })
 }
 
@@ -128,7 +128,7 @@ fn RepoCompare(before String, after String) cells.List<TextChange> {
         change.SetCount(found.Count)
         change.SetOldStart(found.OldStart)
         change.SetOldLines(linesOf(found.OldLines))
-        changes.Add(change)
+        changes.Add($change)
     })
     changes
 }

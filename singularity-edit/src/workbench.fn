@@ -50,29 +50,6 @@ fn StatusAlignOf(value i32) StatusAlign {
     StatusAlign.Start
 }
 
-struct paletteActionData {
-    run fn() void
-}
-
-struct PaletteAction implements cells.Handle<PaletteAction> {
-    cell cells.Cell<paletteActionData>
-
-    fn Clone(self) PaletteAction { PaletteAction { cell = self.cell.Clone() } }
-
-    fn Same(self, other PaletteAction) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
-
-    fn Call(self) void { self.cell.With(fn(data paletteActionData) void { runPaletteAction(data.run) }) }
-}
-
-fn NoPaletteAction() PaletteAction { PaletteAction { cell = cells.NullCell<paletteActionData>() } }
-
-fn NewPaletteAction($run fn() void) PaletteAction { PaletteAction { cell = cells.NewCell<paletteActionData>(paletteActionData { run = run }) } }
-
-fn runPaletteAction(call fn() void) void { call() }
 
 struct workbenchViewData {
     id String
@@ -241,7 +218,7 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
             if self.Views().Size() == 1 {
                 values.Must(self.Inspector()).SetPage(viewValue.IdValue())
             }
-            ShapeShow(values.Must(self.Inspector()).Switcher, self.Views().Size() > 1)
+            ShapeShow(values.Must(self.Inspector()).Switcher.Switcher.Root.AsWidget(), self.Views().Size() > 1)
             return
         }
         discard self.Stack().AddNamed(viewValue.WidgetValue(), viewValue.IdValue())
@@ -267,7 +244,7 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
             break
         }
         if !self.Inspector().IsNone() {
-            ShapeShow(values.Must(self.Inspector()).Switcher, self.Views().Size() > 1)
+            ShapeShow(values.Must(self.Inspector()).Switcher.Switcher.Root.AsWidget(), self.Views().Size() > 1)
         } else {
             self.RebuildTabs()
         }
@@ -275,7 +252,7 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
 
     fn RebuildTabs(self) void {
         if !self.Tabs().IsNone() {
-            self.Header().Remove(values.Must(self.Tabs()).Root)
+            self.Header().Remove(values.Must(self.Tabs()).Switcher.Root)
         }
         self.cell.Edit(fn(&data workbenchRegionHostData) void { data.tabs = .None })
         const many = self.Views().Size() > 1
@@ -301,7 +278,7 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
         discard values.Must(self.Tabs()).Switcher.OnSelected(fn(name String) void capture($owner) {
             owner.Stack().SetVisibleChildName(name)
         })
-        self.Header().Prepend(values.Must(self.Tabs()).Root)
+        self.Header().Prepend(values.Must(self.Tabs()).Switcher.Root)
     }
 
     fn ShowView(self, id String) void {
@@ -367,7 +344,7 @@ fn NewWorkbenchRegionHost(region WorkbenchRegion) WorkbenchRegionHost {
         const close = sit.NewButtonFromIconName("window-close-symbolic")
         close.AddCssClass("flat")
         close.SetValign(sit.Align.Center)
-        close.SetTooltipText(i18n.Tr("Hide Panel"))
+        close.SetTooltipText(i18n.TrIn("singularity-edit", "Hide Panel"))
         const owner = made.Clone()
         discard close.OnClicked(fn() void capture($owner) {
             owner.EmitCloseRequested()
@@ -618,10 +595,10 @@ struct Workbench implements cells.Handle<Workbench> {
 
     fn RemoveStatusItem(self, item sit.WidgetRef) void {
         const parent = item.GetParent()
-        if parent.Same(self.StatusStart()) {
+        if ShapeIs(parent, self.StatusStart()) {
             self.StatusStart().Remove(item)
         } else {
-            if parent.Same(self.StatusEnd()) {
+            if ShapeIs(parent, self.StatusEnd()) {
                 self.StatusEnd().Remove(item)
             }
         }

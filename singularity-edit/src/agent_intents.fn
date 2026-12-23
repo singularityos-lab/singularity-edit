@@ -99,7 +99,7 @@ fn installEditIntents(app EditApp) void {
             const tab = intentTab(owner) else problem { return .Err($problem) }
             tab.Buffer().BeginUserAction()
             discard tab.Buffer().DeleteSelection(true, true)
-            tab.Buffer().InsertAtCursor(given.GetStringMember("text"))
+            tab.Buffer().InsertAtCursor(given.GetStringMember("text"), -1)
             tab.Buffer().EndUserAction()
             .Ok(objectText(tabBrief(tab)))
         })

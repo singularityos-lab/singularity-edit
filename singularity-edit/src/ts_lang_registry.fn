@@ -155,7 +155,7 @@ fn TsQueryRoots() cells.List<String> {
 fn ReadTsQuery(name String, kind String, depth i32) Option<String> {
     if depth > 4 return .None
     for root in TsQueryRoots().Items() {
-        const path = values.JoinPath([root, name, kind + ".scm"])
+        const path = values.JoinPath([strings.Copy(root), strings.Copy(name), kind + ".scm"])
         if !values.FileExists(path) continue
         const read = values.ReadFile(path) else problem {
             values.Warn("ts: read " + path + " failed: " + problem.Message)

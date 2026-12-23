@@ -1,13 +1,13 @@
 # List of source files containing translatable strings.
-src/app.vala
-src/editor_tab.vala
-src/file_browser_pane.vala
-src/find_bar.vala
-src/main.vala
-src/markdown.vala
-src/status_bar.vala
-src/ts_folding.vala
-src/ts_highlighter.vala
-src/ts_lang_registry.vala
-src/ts_outline.vala
-src/window.vala
+legacy/src/app.vala
+legacy/src/editor_tab.vala
+legacy/src/file_browser_pane.vala
+legacy/src/find_bar.vala
+legacy/src/main.vala
+legacy/src/markdown.vala
+legacy/src/status_bar.vala
+legacy/src/ts_folding.vala
+legacy/src/ts_highlighter.vala
+legacy/src/ts_lang_registry.vala
+legacy/src/ts_outline.vala
+legacy/src/window.vala

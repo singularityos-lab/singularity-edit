@@ -118,34 +118,34 @@ struct DebugController implements cells.Handle<DebugController> {
 
     fn BuildRibbon(self) void {
         self.SetRibbon(sinty.NewContextRibbon("dev.sinty.edit"))
-        const ctx = self.Ribbon().AddContext("debug", i18n.Tr("Debug"), "edit-debug-symbolic")
-        self.SetContinueBtn(ctx.AddButton("media-playback-pause-symbolic", i18n.Tr("Pause"), i18n.Tr("Continue or Pause (F5)"), "", .None))
+        const ctx = self.Ribbon().AddContext("debug", i18n.TrIn("singularity-edit", "Debug"), "edit-debug-symbolic")
+        self.SetContinueBtn(ctx.AddButton("media-playback-pause-symbolic", i18n.TrIn("singularity-edit", "Pause"), i18n.TrIn("singularity-edit", "Continue or Pause (F5)"), "", .None))
         const owner = self.Clone()
         discard self.ContinueBtn().Item.OnActivated(fn() void capture($owner) {
             owner.StartOrContinue()
         })
-        self.SetStepOverBtn(ctx.AddButton("edit-redo-symbolic", i18n.Tr("Step Over"), i18n.Tr("Step Over (F10)"), "", .None))
+        self.SetStepOverBtn(ctx.AddButton("edit-redo-symbolic", i18n.TrIn("singularity-edit", "Step Over"), i18n.TrIn("singularity-edit", "Step Over (F10)"), "", .None))
         const owner2 = self.Clone()
         discard self.StepOverBtn().Item.OnActivated(fn() void capture($owner2) {
             owner2.Step("next")
         })
-        self.SetStepIntoBtn(ctx.AddButton("go-down-symbolic", i18n.Tr("Step Into"), i18n.Tr("Step Into (F11)"), "", .None))
+        self.SetStepIntoBtn(ctx.AddButton("go-down-symbolic", i18n.TrIn("singularity-edit", "Step Into"), i18n.TrIn("singularity-edit", "Step Into (F11)"), "", .None))
         const owner3 = self.Clone()
         discard self.StepIntoBtn().Item.OnActivated(fn() void capture($owner3) {
             owner3.Step("stepIn")
         })
-        self.SetStepOutBtn(ctx.AddButton("go-up-symbolic", i18n.Tr("Step Out"), i18n.Tr("Step Out (Shift+F11)"), "", .None))
+        self.SetStepOutBtn(ctx.AddButton("go-up-symbolic", i18n.TrIn("singularity-edit", "Step Out"), i18n.TrIn("singularity-edit", "Step Out (Shift+F11)"), "", .None))
         const owner4 = self.Clone()
         discard self.StepOutBtn().Item.OnActivated(fn() void capture($owner4) {
             owner4.Step("stepOut")
         })
         discard ctx.AddSeparator()
-        const restart = ctx.AddButton("view-refresh-symbolic", i18n.Tr("Restart"), i18n.Tr("Restart (Ctrl+Shift+F5)"), "", .None)
+        const restart = ctx.AddButton("view-refresh-symbolic", i18n.TrIn("singularity-edit", "Restart"), i18n.TrIn("singularity-edit", "Restart (Ctrl+Shift+F5)"), "", .None)
         const owner5 = self.Clone()
         discard restart.Item.OnActivated(fn() void capture($owner5) {
             owner5.Restart()
         })
-        const stopBtn = ctx.AddButton("media-playback-stop-symbolic", i18n.Tr("Stop"), i18n.Tr("Stop (Shift+F5)"), "", .None)
+        const stopBtn = ctx.AddButton("media-playback-stop-symbolic", i18n.TrIn("singularity-edit", "Stop"), i18n.TrIn("singularity-edit", "Stop (Shift+F5)"), "", .None)
         const owner6 = self.Clone()
         discard stopBtn.Item.OnActivated(fn() void capture($owner6) {
             owner6.Stop()
@@ -164,7 +164,7 @@ struct DebugController implements cells.Handle<DebugController> {
     fn SyncRibbon(self) void {
         const stopped = !self.Session().IsNull() && self.Session().State() == State.Stopped
         self.ContinueBtn().Item.SetIconName("media-playback-start-symbolic" if stopped else "media-playback-pause-symbolic")
-        self.ContinueBtn().Item.SetLabel(i18n.Tr("Continue") if stopped else i18n.Tr("Pause"))
+        self.ContinueBtn().Item.SetLabel(i18n.TrIn("singularity-edit", "Continue") if stopped else i18n.TrIn("singularity-edit", "Pause"))
         self.StepOverBtn().Item.Widget.SetSensitive(stopped)
         self.StepIntoBtn().Item.Widget.SetSensitive(stopped)
         self.StepOutBtn().Item.Widget.SetSensitive(stopped)
@@ -181,9 +181,9 @@ struct DebugController implements cells.Handle<DebugController> {
         if self.ViewsRegistered() return
         self.SetViewsRegistered(true)
         const wb = self.Win().GetWorkbench()
-        wb.RegisterView(NewWorkbenchView("debug-console", i18n.Tr("Console"), WorkbenchRegion.Panel, self.Console().base().AsWidget(), 10))
-        wb.RegisterView(NewWorkbenchView("debug-variables", i18n.Tr("Variables"), WorkbenchRegion.Panel, self.Vars().base().AsWidget(), 11))
-        wb.RegisterView(NewWorkbenchView("debug-stack", i18n.Tr("Call Stack"), WorkbenchRegion.Panel, self.Stack().base().AsWidget(), 12))
+        wb.RegisterView(NewWorkbenchView("debug-console", i18n.TrIn("singularity-edit", "Console"), WorkbenchRegion.Panel, self.Console().base().AsWidget(), 10))
+        wb.RegisterView(NewWorkbenchView("debug-variables", i18n.TrIn("singularity-edit", "Variables"), WorkbenchRegion.Panel, self.Vars().base().AsWidget(), 11))
+        wb.RegisterView(NewWorkbenchView("debug-stack", i18n.TrIn("singularity-edit", "Call Stack"), WorkbenchRegion.Panel, self.Stack().base().AsWidget(), 12))
     }
 
     fn StartOrContinue(self) void {
@@ -232,11 +232,11 @@ struct DebugController implements cells.Handle<DebugController> {
         self.Vars().Bind(self.Session())
         self.Stack().Bind(self.Session())
         const owner = self.Clone()
-        discard values.Must(self.Session()).OnNotify("status", fn() void capture($owner) {
+        discard self.Session().OnNotify("status", fn() void capture($owner) {
             owner.SyncRibbon()
         })
         const owner2 = self.Clone()
-        discard values.Must(self.Session()).OnNotify("state", fn() void capture($owner2) {
+        discard self.Session().OnNotify("state", fn() void capture($owner2) {
             owner2.SyncRibbon()
         })
         const owner3 = self.Clone()
@@ -289,14 +289,7 @@ struct DebugController implements cells.Handle<DebugController> {
         var t = tab.Buffer().GetTagTable().Lookup("edit-debug-line")
         if !t.IsNone() return values.Must(t)
         t = .Some(tab.Buffer().CreateTag("edit-debug-line"))
-        const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
-        const parsed = sit.ParseRgba("rgba(212,167,44,0.24)")
-        match parsed {
-            Some(color): { c = color }
-            None: {}
-        }
-        discard parsed.IsSome()
-        values.Must(t).SetNumberProperty("paragraph-background-rgba", c)
+        values.Must(t).SetParagraphBackground("rgba(212,167,44,0.24)")
         return values.Must(t)
     }
 
@@ -308,7 +301,7 @@ struct DebugController implements cells.Handle<DebugController> {
         e = sit.TextBufferIterAtOffset(self.MarkedTab().Buffer(), -1)
         const t = self.MarkedTab().Buffer().GetTagTable().Lookup("edit-debug-line")
         if !t.IsNone() {
-            sit.TextBufferRemoveTag(self.MarkedTab().Buffer(), t, s, e)
+            sit.TextBufferRemoveTag(self.MarkedTab().Buffer(), values.Must(t), s, e)
         }
         LineMarksRemove(self.MarkedTab().Buffer(), DebugManagerCurrent())
         self.SetMarkedTab(NoEditorTab())

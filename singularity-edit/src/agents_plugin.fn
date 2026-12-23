@@ -230,7 +230,7 @@ fn NewAgentWorkspace(ws EditWindow) AgentWorkspace {
     made.SetMcp(NewMcpServer(ws))
     made.SetPanel(NewAgentPanel(ws))
     made.Panel().SetMcp(made.Mcp())
-    ws.GetWorkbench().RegisterView(NewWorkbenchView("agent", i18n.Tr("Agent"), WorkbenchRegion.Inspector, made.Panel().base().AsWidget(), 0))
+    ws.GetWorkbench().RegisterView(NewWorkbenchView("agent", i18n.TrIn("singularity-edit", "Agent"), WorkbenchRegion.Inspector, made.Panel().base().AsWidget(), 0))
     made.SetButton(sit.NewButton())
     made.Button().AddCssClass("flat")
     const icon = sit.NewImageFromIconName("singularity-agents-symbolic")
@@ -240,9 +240,9 @@ fn NewAgentWorkspace(ws EditWindow) AgentWorkspace {
     discard made.Button().OnClicked(fn() void capture($owner) {
         owner.Toggle()
     })
-    discard ws.GetWorkbench().AddStatusItem(made.Button().AsWidget(), StatusAlign.End, .Some(i18n.Tr("Agent")))
+    discard ws.GetWorkbench().AddStatusItem(made.Button().AsWidget(), StatusAlign.End, .Some(i18n.TrIn("singularity-edit", "Agent")))
     const owner2 = made.Clone()
-    made.SetOpenCmd(NewPaletteCommand("singularity-agents-symbolic", i18n.Tr("Agent: Open Panel"), .None, .Some("Ctrl+I"), .Some(i18n.Tr("Agent")), NewPaletteAction(fn() void capture($owner2) {
+    made.SetOpenCmd(NewPaletteCommand("singularity-agents-symbolic", i18n.TrIn("singularity-edit", "Agent: Open Panel"), .None, .Some("Ctrl+I"), .Some(i18n.TrIn("singularity-edit", "Agent")), NewPaletteAction(fn() void capture($owner2) {
         owner2.Toggle()
     })))
     ws.GetWorkbench().RegisterCommand(made.OpenCmd())

@@ -289,9 +289,9 @@ struct ProjectSearchView implements cells.Handle<ProjectSearchView> {
             values.Must(group).Append(btn)
         }
         if self.Hits().Size() == 0 {
-            self.Summary().SetLabel(i18n.Tr("No results"))
+            self.Summary().SetLabel(i18n.TrIn("singularity-edit", "No results"))
         } else {
-            self.Summary().SetLabel(i18n.Fill1(i18n.TrN("%d result", "%d results", self.Hits().Size()), format.I32(self.Hits().Size())) + " · " + i18n.Fill1(i18n.TrN("%d file", "%d files", files), format.I32(files)))
+            self.Summary().SetLabel(i18n.Fill1(i18n.TrNIn("singularity-edit", "%d result", "%d results", self.Hits().Size()), format.I32(self.Hits().Size())) + " · " + i18n.Fill1(i18n.TrNIn("singularity-edit", "%d file", "%d files", files), format.I32(files)))
         }
         self.ReplaceBtn().SetSensitive(self.Hits().Size() > 0)
     }
@@ -412,7 +412,7 @@ struct ProjectSearchView implements cells.Handle<ProjectSearchView> {
                 None: {}
             }
         }
-        self.Win().NotifyUser(i18n.Fill1(i18n.TrN("Replaced in %d file", "Replaced in %d files", changed), format.I32(changed)))
+        self.Win().NotifyUser(i18n.Fill1(i18n.TrNIn("singularity-edit", "Replaced in %d file", "Replaced in %d files", changed), format.I32(changed)))
         self.RunSearch()
     }
 }
@@ -451,7 +451,7 @@ fn NewProjectSearchView(win EditWindow) ProjectSearchView {
     made.base().SetMarginStart(8)
     made.base().SetMarginEnd(8)
     made.SetQuery(sit.NewEntry())
-    made.Query().SetPlaceholderText(i18n.Tr("Search in project"))
+    made.Query().SetPlaceholderText(i18n.TrIn("singularity-edit", "Search in project"))
     made.Query().SetIconFromIconName(sit.EntryIconPosition.Primary, "system-search-symbolic")
     const owner = made.Clone()
     discard made.Query().OnChanged(fn() void capture($owner) { discard owner.Schedule() })
@@ -465,11 +465,11 @@ fn NewProjectSearchView(win EditWindow) ProjectSearchView {
     made.base().Append(made.Query())
     const row = sit.NewBox(sit.Orientation.Horizontal, 4)
     made.SetReplacement(sit.NewEntry())
-    made.Replacement().SetPlaceholderText(i18n.Tr("Replace with"))
+    made.Replacement().SetPlaceholderText(i18n.TrIn("singularity-edit", "Replace with"))
     made.Replacement().SetHexpand(true)
     row.Append(made.Replacement())
     made.SetReplaceBtn(sit.NewButtonFromIconName("edit-find-replace-symbolic"))
-    made.ReplaceBtn().SetTooltipText(i18n.Tr("Replace All"))
+    made.ReplaceBtn().SetTooltipText(i18n.TrIn("singularity-edit", "Replace All"))
     made.ReplaceBtn().AddCssClass("flat")
     made.ReplaceBtn().SetSensitive(false)
     const owner5 = made.Clone()
@@ -483,13 +483,13 @@ fn NewProjectSearchView(win EditWindow) ProjectSearchView {
     made.base().Append(row)
     const opts = sit.NewBox(sit.Orientation.Horizontal, 4)
     made.SetCaseBtn(sit.NewToggleButtonWithLabel("Aa"))
-    made.CaseBtn().SetTooltipText(i18n.Tr("Match Case"))
+    made.CaseBtn().SetTooltipText(i18n.TrIn("singularity-edit", "Match Case"))
     made.CaseBtn().AddCssClass("flat")
     const owner6 = made.Clone()
     discard made.CaseBtn().OnToggled(fn() void capture($owner6) { discard owner6.Schedule() })
     opts.Append(made.CaseBtn())
     made.SetRegexBtn(sit.NewToggleButtonWithLabel(".*"))
-    made.RegexBtn().SetTooltipText(i18n.Tr("Regular Expression"))
+    made.RegexBtn().SetTooltipText(i18n.TrIn("singularity-edit", "Regular Expression"))
     made.RegexBtn().AddCssClass("flat")
     const owner7 = made.Clone()
     discard made.RegexBtn().OnToggled(fn() void capture($owner7) { discard owner7.Schedule() })

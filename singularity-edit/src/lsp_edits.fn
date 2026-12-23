@@ -6,6 +6,7 @@ import sinty.jsondoc
 import sinty.numeric
 import sinty.values
 import sit
+import std.text as strings
 
 struct lspEditsData {
     made bool
@@ -50,7 +51,7 @@ fn LspEditsIterAt(buffer sit.TextBuffer, line i32, colValue i32, utf8 bool) sit.
     }
     const step = sinty.TextBufferIterAtLine(buffer, line)
     it = step.At
-    const end = it
+    var end = it
     if !sit.TextIterEndsLine(end) {
         const step2 = sit.TextIterForwardToLineEnd(end)
         end = step2.At
@@ -137,7 +138,7 @@ fn LspEditsMerge(map cells.Map<String, jsondoc.Array>, uri String, edits jsondoc
     var list = values.ValueOr<jsondoc.Array>(map.Get(uri), jsondoc.NoArray())
     if list.IsNull() {
         list = jsondoc.NewArray()
-        map.Set(uri, list.Clone())
+        map.Set(strings.Copy(uri), list.Clone())
     }
     var i u32 = 0
     while i < edits.GetLength() {

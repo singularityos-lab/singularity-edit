@@ -346,7 +346,7 @@ struct LspDocument implements cells.Handle<LspDocument> {
     }
 
     fn ColumnToLsp(self, it sit.TextIter) i32 {
-        const start = it
+        var start = it
         start = sit.TextIterSetLineOffset(start, 0)
         const text = sit.TextBufferRangeText(self.Tab().Buffer(), start, it, true)
         if !self.Client().IsNull() && self.Client().Utf8Positions() return cells.Length(text)
@@ -403,21 +403,13 @@ struct LspDocument implements cells.Handle<LspDocument> {
         var t = self.Tab().Buffer().GetTagTable().Lookup(name)
         if !t.IsNone() return values.Must(t)
         t = .Some(self.Tab().Buffer().CreateTag(name))
-        values.Must(t).SetNumberProperty("underline", "error")
-        const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
-        const parsed = sit.ParseRgba("#e5534b" if severity == 1 else ("#d4a72c" if severity == 2 else "#2a78d6"))
-        match parsed {
-            Some(color): { c = color }
-            None: {}
-        }
-        discard parsed.IsSome()
-        values.Must(t).SetNumberProperty("underline-rgba", c)
-        if severity <= 2 {
-            const bg = c
-            bg.Alpha = 0.12999999523162842
-            values.Must(t).SetNumberProperty("background-rgba", bg)
-        }
-        return values.Must(t)
+        const tag = values.Must(t)
+        const color = if severity == 1 { "#e5534b" } else { if severity == 2 { "#d4a72c" } else { "#2a78d6" } }
+        const wash = if severity == 1 { "rgba(229,83,75,0.13)" } else { "rgba(212,167,44,0.13)" }
+        tag.SetStringProperty("underline", "error")
+        tag.SetStringProperty("underline-rgba", color)
+        if severity <= 2 { tag.SetBackground(wash) }
+        return tag
     }
 
     fn ClearDecorations(self) void {
@@ -428,7 +420,7 @@ struct LspDocument implements cells.Handle<LspDocument> {
         for name in cells.TextsOf(["lsp-error", "lsp-warning", "lsp-info"]).Items() {
             const t = self.Tab().Buffer().GetTagTable().Lookup(name)
             if !t.IsNone() {
-                sit.TextBufferRemoveTag(self.Tab().Buffer(), t, s, e)
+                sit.TextBufferRemoveTag(self.Tab().Buffer(), values.Must(t), s, e)
             }
             LineMarksRemove(self.Tab().Buffer(), name)
         }
@@ -459,8 +451,8 @@ struct LspDocument implements cells.Handle<LspDocument> {
                 d.SetCode(cells.OrEmpty(code.GetString() if code.GetValueKind() == jsondoc.ValueKind.Text else .Some(format.I64(code.GetInt()))))
             }
             self.Diagnostics().Add(d.Clone())
-            const start = self.IterFromLsp(d.Line(), d.Col())
-            const end = self.IterFromLsp(d.EndLine(), d.EndCol())
+            var start = self.IterFromLsp(d.Line(), d.Col())
+            var end = self.IterFromLsp(d.EndLine(), d.EndCol())
             if sit.TextIterEqual(start, end) {
                 if !sit.TextIterEndsLine(end) {
                     const step = sit.TextIterForwardChar(end)
@@ -560,7 +552,7 @@ struct LspDocument implements cells.Handle<LspDocument> {
         s = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
         e = s
         while !sit.TextIterStartsLine(s) {
-            const p = s
+            var p = s
             const step = sit.TextIterBackwardChar(p)
             p = step.At
             const c = sit.TextIterChar(p)
@@ -740,7 +732,7 @@ fn NewLspDocument(tab EditorTab, language String) LspDocument {
 }
 
 fn LspDocumentObjNode(o jsondoc.Object) jsondoc.Node {
-    const n = jsondoc.NewNode(jsondoc.NodeType.Object)
+    var n = jsondoc.NewNode(jsondoc.NodeType.Object)
     n.SetObject(o)
     return n
 }

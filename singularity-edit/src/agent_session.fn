@@ -42,16 +42,16 @@ methods Mode {
     fn Label(self) String {
         match self {
             Plan: {
-                return i18n.Tr("Plan")
+                return i18n.TrIn("singularity-edit", "Plan")
             }
             AutoEdit: {
-                return i18n.Tr("Auto Edit")
+                return i18n.TrIn("singularity-edit", "Auto Edit")
             }
             Autopilot: {
-                return i18n.Tr("Autopilot")
+                return i18n.TrIn("singularity-edit", "Autopilot")
             }
             _: {
-                return i18n.Tr("Ask First")
+                return i18n.TrIn("singularity-edit", "Ask First")
             }
         }
     }
@@ -59,16 +59,16 @@ methods Mode {
     fn Summary(self) String {
         match self {
             Plan: {
-                return i18n.Tr("Reads and proposes, changes nothing")
+                return i18n.TrIn("singularity-edit", "Reads and proposes, changes nothing")
             }
             AutoEdit: {
-                return i18n.Tr("Edits project files, asks before commands")
+                return i18n.TrIn("singularity-edit", "Edits project files, asks before commands")
             }
             Autopilot: {
-                return i18n.Tr("Works until done inside the project, with a restore point")
+                return i18n.TrIn("singularity-edit", "Works until done inside the project, with a restore point")
             }
             _: {
-                return i18n.Tr("Asks before every change")
+                return i18n.TrIn("singularity-edit", "Asks before every change")
             }
         }
     }
@@ -678,7 +678,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
     }
 
     fn Start(self) bool {
-        self.SetStatus(i18n.Fill1(i18n.Tr("Starting %s"), self.Agent().Name()))
+        self.SetStatus(i18n.Fill1(i18n.TrIn("singularity-edit", "Starting %s"), self.Agent().Name()))
         var failure Option<values.Fault> = .None
         while true {
             const got = AgentCatalogGetDefault().LaunchFor(self.Agent(), self.Cancel()) else fault {
@@ -706,7 +706,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
             if self.Dsh().IsNull() && argv.Size() > 0 && !strings.StartsWith(argv.At(0), "/") && ProgramsFind(argv.At(0)).IsNone() {
                 const any = DshGetDefault()
                 if !any.IsNull() && any.HasProgram(argv.At(0)) {
-                    failure = .Some(values.NewFault("GLib.IOError.NOT_FOUND", i18n.Fill1(i18n.Tr("%s runs from the developer shell: open your project from Developer Files to use it"), self.Agent().Name())))
+                    failure = .Some(values.NewFault("GLib.IOError.NOT_FOUND", i18n.Fill1(i18n.TrIn("singularity-edit", "%s runs from the developer shell: open your project from Developer Files to use it"), self.Agent().Name())))
                     break
                 }
             }
@@ -740,7 +740,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
             init.SetIntMember("protocolVersion", 1)
             init.SetObjectMember("clientCapabilities", caps)
             init.SetObjectMember("clientInfo", info)
-            self.SetStatus(i18n.Fill1(i18n.Tr("Connecting to %s"), self.Agent().Name()))
+            self.SetStatus(i18n.Fill1(i18n.TrIn("singularity-edit", "Connecting to %s"), self.Agent().Name()))
             const got2 = self.Client().Call("initialize", init) else fault {
                 failure = .Some(fault)
                 break
@@ -752,7 +752,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
             if !self.AuthMethod().IsNone() {
                 const auth = jsondoc.NewObject()
                 auth.SetStringMember("methodId", cells.OrEmpty(self.AuthMethod()))
-                self.SetStatus(i18n.Fill1(i18n.Tr("Signing in to %s"), self.Agent().Name()))
+                self.SetStatus(i18n.Fill1(i18n.TrIn("singularity-edit", "Signing in to %s"), self.Agent().Name()))
                 const got3 = self.Client().Call("authenticate", auth) else fault {
                     failure = .Some(fault)
                     break
@@ -780,7 +780,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
                 Some(e2): {
                     if AgentSessionSaysAuth(values.Down(e2.Message)) {
                         self.SetNeedsAuth(true)
-                        self.End(i18n.Fill1(i18n.Tr("Sign in to %s to continue"), self.Agent().Name()))
+                        self.End(i18n.Fill1(i18n.TrIn("singularity-edit", "Sign in to %s to continue"), self.Agent().Name()))
                         return false
                     }
                     failure = .Some(e2.Clone())
@@ -801,11 +801,11 @@ struct AgentSession implements cells.Handle<AgentSession> {
                 self.SetDeadline(sit.AddTimeoutSeconds(0, values.MulU32(values.UintOfI32(self.AutopilotMinutes()), 60), fn() bool capture($owner) {
                     owner.SetDeadline(0)
                     owner.StopTurn()
-                    owner.End(i18n.Tr("Autopilot reached its time limit"))
+                    owner.End(i18n.TrIn("singularity-edit", "Autopilot reached its time limit"))
                     return false
                 }))
             }
-            self.SetStatus(i18n.Tr("Ready"))
+            self.SetStatus(i18n.TrIn("singularity-edit", "Ready"))
             return true
         }
         match failure {
@@ -857,12 +857,12 @@ struct AgentSession implements cells.Handle<AgentSession> {
     fn Prompt(self, text String, context EditorTab) void {
         if self.SessionId().IsNone() || self.Busy() return
         self.SetBusy(true)
-        self.SetStatus(i18n.Tr("Working"))
+        self.SetStatus(i18n.TrIn("singularity-edit", "Working"))
         self.EmitTextChunk("user", text)
         const blocks = jsondoc.NewArray()
         const t = jsondoc.NewObject()
         t.SetStringMember("type", "text")
-        const preface = i18n.Tr("Plan only: do not modify files or run commands.\n\n") if self.Mode() == Mode.Plan else ""
+        const preface = i18n.TrIn("singularity-edit", "Plan only: do not modify files or run commands.\n\n") if self.Mode() == Mode.Plan else ""
         t.SetStringMember("text", preface + text)
         blocks.AddObjectElement(t)
         if !context.IsNull() && !context.GetFile().IsNull() {
@@ -896,7 +896,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
             None: {}
         }
         self.SetBusy(false)
-        self.SetStatus(i18n.Tr("Stopped") if reason == "cancelled" else i18n.Tr("Ready"))
+        self.SetStatus(i18n.TrIn("singularity-edit", "Stopped") if reason == "cancelled" else i18n.TrIn("singularity-edit", "Ready"))
         self.EmitTurnFinished(reason)
     }
 
@@ -1040,7 +1040,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
         if req.Call().IsNull() {
             req.SetCall(NewToolCall())
             req.Call().SetIdValue(strings.Copy(id))
-            self.Calls().Set(id, req.Call())
+            self.Calls().Set(strings.Copy(id), req.Call())
         }
         req.Call().Update(tc)
         req.SetOptions(prm.GetArrayMember("options"))
@@ -1097,7 +1097,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
     fn HandleRead(self, prm jsondoc.Object, reply AcpReply) void {
         const path = prm.GetStringMember("path")
         if self.Mode() == Mode.Autopilot && !self.InsideRoot(path) {
-            reply.Error(-32602, i18n.Tr("Autopilot can only read inside the project"))
+            reply.Error(-32602, i18n.TrIn("singularity-edit", "Autopilot can only read inside the project"))
             return
         }
         var content Option<String> = .None
@@ -1146,11 +1146,11 @@ struct AgentSession implements cells.Handle<AgentSession> {
         const path = prm.GetStringMember("path")
         const content = prm.GetStringMember("content")
         if self.Mode() == Mode.Plan {
-            reply.Error(-32602, i18n.Tr("Plan mode does not change files"))
+            reply.Error(-32602, i18n.TrIn("singularity-edit", "Plan mode does not change files"))
             return
         }
         if self.Mode() == Mode.Autopilot && !self.InsideRoot(path) {
-            reply.Error(-32602, i18n.Tr("Autopilot can only write inside the project"))
+            reply.Error(-32602, i18n.TrIn("singularity-edit", "Autopilot can only write inside the project"))
             return
         }
         var doc = self.OpenDocument(path)
@@ -1204,7 +1204,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
                 s = sit.TextBufferIterAtOffset(buffer, offset)
                 e = sit.TextBufferIterAtOffset(buffer, offset)
                 const offset2 = sit.TextIterOffset(s)
-                const inserted = content
+                const inserted = strings.Copy(content)
                 sit.TextBufferInsertAt(buffer, s, inserted)
                 s = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(inserted))
                 buffer.EndUserAction()
@@ -1222,7 +1222,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
             c = NewChangedFile()
             c.SetPath(strings.Copy(path))
             c.SetOriginal(cells.CopyOption(before))
-            self.Changes().Set(path, c.Clone())
+            self.Changes().Set(strings.Copy(path), c.Clone())
         }
         c.SetAdded(0)
         c.SetRemoved(0)
@@ -1335,7 +1335,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
             if !failure.IsNone() break
             self.Changes().Clear()
             self.EmitChangesChanged()
-            self.Workspace().NotifyUser(i18n.Tr("Project restored to the point before Autopilot"))
+            self.Workspace().NotifyUser(i18n.TrIn("singularity-edit", "Project restored to the point before Autopilot"))
             break
         }
         match failure {
@@ -1348,7 +1348,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
 
     fn HandleTerminalCreate(self, prm jsondoc.Object, reply AcpReply) void {
         if self.Mode() == Mode.Plan {
-            reply.Error(-32602, i18n.Tr("Plan mode does not run commands"))
+            reply.Error(-32602, i18n.TrIn("singularity-edit", "Plan mode does not run commands"))
             return
         }
         var argv = cells.TextsOf([prm.GetStringMember("command")])
@@ -1415,7 +1415,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
             const before = self.NextTerminal()
             self.SetNextTerminal(self.NextTerminal() + 1)
             const id = "term-" + format.I32(before)
-            self.Terminals().Set(id, t.Clone())
+            self.Terminals().Set(strings.Copy(id), t.Clone())
             const owner = self.Clone()
             const t2 = t.Clone()
             fibers.Start(fn() void capture($owner, $t2) {
@@ -1568,7 +1568,7 @@ fn NewAgentSession(agent AgentEntry, ws EditWindow, root String, mode Mode) Agen
     discard made.Client().OnRequest(fn(value1 String, value2 jsondoc.Object, value3 AcpReply) void capture($owner2) { discard owner2.OnRequest(value1, value2, value3) })
     const owner3 = made.Clone()
     discard made.Client().OnExited(fn() void capture($owner3) {
-        owner3.End(i18n.Tr("The agent stopped"))
+        owner3.End(i18n.TrIn("singularity-edit", "The agent stopped"))
     })
     made
 }

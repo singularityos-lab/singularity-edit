@@ -4,25 +4,32 @@
 > Report bugs and request features in the
 > [Singularity Desktop tracker](https://github.com/singularityos-lab/singularity-desktop/issues/new/choose).
 
-A text and code editor for the Singularity Desktop and GtkSourceView.
+A text and code editor for the Singularity Desktop.
 
 ## Requirements
 
-- [Meson](https://mesonbuild.com/) ≥ 1.0
-- [Vala](https://vala.dev/) compiler
-- [Vetro](https://github.com/singularityos-lab/vetro/) compiler
-- GTK4
-- libgee-0.8
-- GtkSourceView 5 (`gtksourceview-5`)
-- webkitgtk-6.0 ≥ 6.0
-- [libsingularity](https://github.com/singularityos-lab/libsingularity)
+- Foundation SDK
+- Meson and Ninja
+- SIT and libsingularity
 
-## Build & Install
+## Build and install
 
 ```sh
 meson setup build
 meson compile -C build
 meson install -C build
+```
+
+The Foundation workspace is at the repository root. Meson builds the
+`singularity-edit` and `singularity-edit-mcp` members by default. Distributors can
+pass existing executables with `-Dfoundation_binary=/absolute/path/to/singularity-edit`
+and `-Dfoundation_mcp_binary=/absolute/path/to/singularity-edit-mcp`.
+
+## Tests
+
+```sh
+foundationc test singularity-edit --backend llvm
+foundationc test singularity-edit-mcp --backend llvm
 ```
 
 ## Third-party code

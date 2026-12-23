@@ -302,7 +302,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
 
     fn ShowCloseConfirmation(self) void {
         if !self.CloseConfirmBar().IsNone() return
-        const lbl = sit.NewLabel(i18n.Fill1(i18n.Tr("Save changes to \"%s\"?"), values.Replaced(self.Title(), "• ", "")))
+        const lbl = sit.NewLabel(i18n.Fill1(i18n.TrIn("singularity-edit", "Save changes to \"%s\"?"), values.Replaced(self.Title(), "• ", "")))
         lbl.SetXalign(0.0)
         const owner = self.Clone()
         self.SetCloseConfirmBar(.Some(NoticeWarning(lbl.AsWidget(), cells.TextsOf(["Save", "Discard", "Cancel"]), NewAnswerTaken(fn(answer i32) void capture($owner) {
@@ -440,7 +440,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
     }
 
     fn OnMarkSet(self, loc sit.TextIter, mark sit.TextMark) void {
-        if mark.Same(self.Buffer().GetInsert()) {
+        if mark.Identity() == self.Buffer().GetInsert().Identity() {
             self.EmitCursorChanged(self)
         }
     }
@@ -719,7 +719,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
                 self.Lsp().Saved()
             }
             self.EmitSaved()
-            const window = EditWindowOf(self.base().GetRoot())
+            const window = EditWindowAround(self.base())
             if !window.IsNull() {
                 CloudActionsSyncBack(window, self.File())
             }
@@ -771,7 +771,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
     fn DuplicateLine(self) void {
         var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         it = sit.TextBufferIterAtMark(self.Buffer(), self.Buffer().GetInsert())
-        const ls = it
+        var ls = it
         ls = sit.TextIterSetLineOffset(ls, 0)
         var le = it
         const step = sit.TextIterForwardToLineEnd(le)
@@ -931,7 +931,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
             const step = sinty.TextBufferIterAtLine(self.Buffer(), l)
             li = step.At
             if allCommented {
-                const le = li
+                var le = li
                 const step2 = sit.TextIterForwardToLineEnd(le)
                 le = step2.At
                 const lt = sit.TextBufferRangeText(self.Buffer(), li, le, false)
@@ -985,7 +985,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
         const step = sinty.TextBufferIterAtLine(self.Buffer(), n)
         it = step.At
         if column > 0 {
-            const end = it
+            var end = it
             if !sit.TextIterEndsLine(end) {
                 const step2 = sit.TextIterForwardToLineEnd(end)
                 end = step2.At
@@ -993,7 +993,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
             it = sit.TextIterSetLineOffset(it, numeric.MinInt(column, sit.TextIterLineOffset(end)))
         }
         sit.TextBufferPlaceCursor(self.Buffer(), it)
-        discard self.View().ScrollToIter(it, 0.2, false, 0.0, 0.0)
+        discard sit.TextViewScrollToIter(self.View(), it, 0.2, false, 0.0, 0.0)
         discard self.View().GrabFocus()
     }
 
@@ -1087,17 +1087,16 @@ struct EditorTab implements cells.Handle<EditorTab> {
 
     fn OnTsTreeUpdated(self) void {
         if self.TsHighlighter().IsNull() return
-        const tree = self.TsHighlighter().Tree()
-        if tree.IsNone() return
+        const found = self.TsHighlighter().Tree() else { return }
         var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         s = sit.TextBufferIterAtOffset(self.Buffer(), 0)
         e = sit.TextBufferIterAtOffset(self.Buffer(), -1)
         const text = sit.TextBufferRangeText(self.Buffer(), s, e, true)
-        self.SetOutlineEntries(TsOutlineExtract(self.TsHighlighter().Def(), values.Must(tree), text))
+        self.SetOutlineEntries(TsOutlineExtract(self.TsHighlighter().Def(), found, text))
         self.EmitOutlineChanged(self)
         if !self.TsFolding().IsNull() {
-            self.SetTsFolds(self.TsFolding().Compute(values.Must(tree)))
+            self.SetTsFolds(self.TsFolding().Compute(found))
             self.TsFolding().Reapply()
         }
     }
@@ -1107,7 +1106,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
         const step = sinty.TextBufferIterAtLine(self.Buffer(), entry.Line())
         target = step.At
         sit.TextBufferPlaceCursor(self.Buffer(), target)
-        discard self.View().ScrollToIter(target, 0.2, true, 0.0, 0.3)
+        discard sit.TextViewScrollToIter(self.View(), target, 0.2, true, 0.0, 0.3)
         discard self.View().GrabFocus()
     }
 }

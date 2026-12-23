@@ -46,7 +46,7 @@ fn NoLineServer() LineServer { LineServer { cell = cells.NullCell<lineServerData
 
 /// A server that sends back what the call answers to each line, or nothing.
 fn NewLineServer(answer LineAnswer) LineServer {
-    LineServer { cell = cells.NewCell<lineServerData>(lineServerData { answer = answer.Clone() listeners = cells.Handles<streams.SocketListener>() }) }
+    LineServer { cell = cells.NewCell<lineServerData>(lineServerData { answer = answer.Clone() listeners = cells.NewList<streams.SocketListener>(fn(value streams.SocketListener) streams.SocketListener { value.Clone() }, fn(_left streams.SocketListener, _right streams.SocketListener) bool { false }) }) }
 }
 
 fn serveLines(connection streams.IOStream, answer LineAnswer) void {
@@ -57,7 +57,8 @@ fn serveLines(connection streams.IOStream, answer LineAnswer) void {
         const read = input.ReadLine(streams.NoCancellable()) else { break }
         const line = read else { break }
         const reply = answer.Call(line) else { continue }
-        output.PutString(reply, streams.NoCancellable()) else { break }
+        const sent = output.PutString(reply + "\n", streams.NoCancellable()) else { break }
+        discard sent
     }
     discard connection.Close(streams.NoCancellable())
 }

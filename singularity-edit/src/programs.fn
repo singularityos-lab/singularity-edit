@@ -3,6 +3,7 @@ package main
 import sinty
 import sinty.appcore
 import sinty.cells
+import sinty.collections as col
 import sinty.fibers
 import sinty.platform
 import sinty.streams
@@ -35,10 +36,10 @@ fn ProgramsDesktopCommand(id String) Option<String> {
 /// Opens an installed app, with a file when there is one.
 fn ProgramsOpenWith(id String, file platform.File) Result<bool, values.Fault> {
     const info = gio.NewDesktopAppInfo(id + ".desktop") else { return .Err(values.NewFault("GLib.IOError.NOT_FOUND", id)) }
-    var files = sinty.NewTexts()
+    var files = col.NewVec<String>()
     if !file.IsNull() { files.Push(file.GetUri()) }
     match info.LaunchUris(files, gio.NewAppLaunchContext()) {
-        Ok(_): .Ok(true)
+        Ok: .Ok(true)
         Err(problem): .Err(values.NewFault("GLib.IOError.FAILED", problem.Message))
     }
 }
@@ -157,8 +158,8 @@ fn ProgramsEditSettings() appcore.Settings {
     if !gio.SchemaInstalled(id) {
         const program = gio.FileReadLink("/proc/self/exe") else { return appcore.NoSettings() }
         const folder = values.JoinPath([values.DirectoryName(program), "data"])
-        if !values.FileExists(values.JoinPath([folder, "gschemas.compiled"])) return appcore.NoSettings()
-        discard gio.Setenv("GSETTINGS_SCHEMA_DIR", folder, true)
+        if !values.FileExists(values.JoinPath([strings.Copy(folder), "gschemas.compiled"])) return appcore.NoSettings()
+        discard gio.Setenv("GSETTINGS_SCHEMA_DIR", strings.Copy(folder), true)
         if !gio.SchemaInstalled(id) return appcore.NoSettings()
     }
     appcore.NewSettings(id)

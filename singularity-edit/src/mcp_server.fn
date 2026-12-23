@@ -92,7 +92,7 @@ struct McpServer implements cells.Handle<McpServer> {
                 err.SetStringMember("message", "method not found")
                 reply.SetObjectMember("error", err)
             }
-            const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+            var node = jsondoc.NewNode(jsondoc.NodeType.Object)
             node.SetObject(reply)
             return .Some(jsondoc.ToString(node, false) + "\n")
         }

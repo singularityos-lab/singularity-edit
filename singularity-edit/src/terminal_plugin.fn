@@ -217,7 +217,7 @@ struct TerminalWorkspace implements cells.Handle<TerminalWorkspace> {
         bar.SetMarginEnd(8)
         const restart = sit.NewButtonFromIconName("view-refresh-symbolic")
         restart.AddCssClass("flat")
-        restart.SetTooltipText(i18n.Tr("New Shell"))
+        restart.SetTooltipText(i18n.TrIn("singularity-edit", "New Shell"))
         const owner = self.Clone()
         discard restart.OnClicked(fn() void capture($owner) {
             owner.Spawn()
@@ -225,7 +225,7 @@ struct TerminalWorkspace implements cells.Handle<TerminalWorkspace> {
         bar.Append(restart)
         const leafs = sit.NewButtonFromIconName("dev.sinty.leafs")
         leafs.AddCssClass("flat")
-        leafs.SetTooltipText(i18n.Tr("Open in Leafs"))
+        leafs.SetTooltipText(i18n.TrIn("singularity-edit", "Open in Leafs"))
         const owner2 = self.Clone()
         discard leafs.OnClicked(fn() void capture($owner2) {
             owner2.OpenInLeafs()
@@ -283,7 +283,7 @@ struct TerminalWorkspace implements cells.Handle<TerminalWorkspace> {
             }
         }))
         if started.IsNull() {
-            self.Workspace().NotifyUser(i18n.Fill1(i18n.Tr("Cannot start %s"), argv.At(0)))
+            self.Workspace().NotifyUser(i18n.Fill1(i18n.TrIn("singularity-edit", "Cannot start %s"), argv.At(0)))
             return
         }
         self.SetTerminal(started.Clone())
@@ -333,7 +333,7 @@ struct TerminalWorkspace implements cells.Handle<TerminalWorkspace> {
 
     fn OpenDevShell(self) void {
         if !LeafsInstalled() {
-            self.Workspace().NotifyUser(i18n.Tr("Install Leafs to open the Dev Shell"))
+            self.Workspace().NotifyUser(i18n.TrIn("singularity-edit", "Install Leafs to open the Dev Shell"))
             return
         }
         var failure Option<values.Fault> = .None
@@ -371,7 +371,7 @@ struct TerminalWorkspace implements cells.Handle<TerminalWorkspace> {
 
     fn OpenInLeafs(self) void {
         if !LeafsInstalled() {
-            self.Workspace().NotifyUser(i18n.Tr("Install Leafs to open a terminal"))
+            self.Workspace().NotifyUser(i18n.TrIn("singularity-edit", "Install Leafs to open a terminal"))
             return
         }
         var failure Option<values.Fault> = .None
@@ -448,20 +448,20 @@ fn NewTerminalWorkspace(ws EditWindow) TerminalWorkspace {
             return false
         })
     })
-    ws.GetWorkbench().RegisterView(NewWorkbenchView("terminal", i18n.Tr("Terminal"), WorkbenchRegion.Panel, made.Root().AsWidget(), 5))
+    ws.GetWorkbench().RegisterView(NewWorkbenchView("terminal", i18n.TrIn("singularity-edit", "Terminal"), WorkbenchRegion.Panel, made.Root().AsWidget(), 5))
     const owner3 = made.Clone()
-    made.SetToggleCmd(NewPaletteCommand("utilities-terminal-symbolic", i18n.Tr("Terminal: Show or Hide"), .None, .Some("Ctrl+`"), .Some(i18n.Tr("Terminal")), NewPaletteAction(fn() void capture($owner3) {
+    made.SetToggleCmd(NewPaletteCommand("utilities-terminal-symbolic", i18n.TrIn("singularity-edit", "Terminal: Show or Hide"), .None, .Some("Ctrl+`"), .Some(i18n.TrIn("singularity-edit", "Terminal")), NewPaletteAction(fn() void capture($owner3) {
         owner3.Toggle()
     })))
     const owner4 = made.Clone()
-    made.SetLeafsCmd(NewPaletteCommand("dev.sinty.leafs", i18n.Tr("Terminal: Open Project in Leafs"), .None, .None, .Some(i18n.Tr("Terminal")), NewPaletteAction(fn() void capture($owner4) {
+    made.SetLeafsCmd(NewPaletteCommand("dev.sinty.leafs", i18n.TrIn("singularity-edit", "Terminal: Open Project in Leafs"), .None, .None, .Some(i18n.TrIn("singularity-edit", "Terminal")), NewPaletteAction(fn() void capture($owner4) {
         owner4.OpenInLeafs()
     })))
     ws.GetWorkbench().RegisterCommand(made.ToggleCmd())
     ws.GetWorkbench().RegisterCommand(made.LeafsCmd())
     if TerminalWorkspaceOnSinty() && !ProgramsFind("dsh").IsNone() {
         const owner5 = made.Clone()
-        made.SetDevshellCmd(NewPaletteCommand("utilities-terminal-symbolic", i18n.Tr("Terminal: Open Project in Dev Shell"), .None, .None, .Some(i18n.Tr("Terminal")), NewPaletteAction(fn() void capture($owner5) {
+        made.SetDevshellCmd(NewPaletteCommand("utilities-terminal-symbolic", i18n.TrIn("singularity-edit", "Terminal: Open Project in Dev Shell"), .None, .None, .Some(i18n.TrIn("singularity-edit", "Terminal")), NewPaletteAction(fn() void capture($owner5) {
             owner5.OpenDevShell()
         })))
         ws.GetWorkbench().RegisterCommand(made.DevshellCmd())

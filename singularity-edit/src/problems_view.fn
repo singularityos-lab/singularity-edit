@@ -233,7 +233,7 @@ fn NewProblemsView() ProblemsView {
     sw.SetVexpand(true)
     sw.SetChild(made.List())
     made.base().Append(sw)
-    made.SetEmpty(sit.NewLabel(i18n.Tr("No problems in open files")))
+    made.SetEmpty(sit.NewLabel(i18n.TrIn("singularity-edit", "No problems in open files")))
     made.Empty().AddCssClass("dim-label")
     made.Empty().SetMarginTop(24)
     made.Empty().SetVisible(false)

@@ -97,7 +97,7 @@ struct FindBar implements cells.Handle<FindBar> {
     }
 
     fn SetBuffer(self, b sit.TextBuffer) void {
-        if self.Buf().Same(b) return
+        if !self.Buf().IsNone() && values.Must(self.Buf()).Identity() == b.Identity() return
         self.SetBuf(.Some(b))
         self.SetCtx(NewTextSearch(b))
         self.SyncSettings()
@@ -107,7 +107,7 @@ struct FindBar implements cells.Handle<FindBar> {
     fn UpdateCount(self) void {
         if self.Ctx().IsNull() return
         const n = self.Ctx().Count()
-        self.CountLbl().SetLabel("" if n < 0 else i18n.Fill1(i18n.Tr("%d matches"), format.I32(n)))
+        self.CountLbl().SetLabel("" if n < 0 else i18n.Fill1(i18n.TrIn("singularity-edit", "%d matches"), format.I32(n)))
     }
 
     fn ShowFind(self, replaceMode bool) void {
@@ -194,7 +194,7 @@ struct FindBar implements cells.Handle<FindBar> {
                 break
             }
             const n = got
-            self.CountLbl().SetLabel(i18n.Fill1(i18n.Tr("%u replaced"), format.U32(n)))
+            self.CountLbl().SetLabel(i18n.Fill1(i18n.TrIn("singularity-edit", "%u replaced"), format.U32(n)))
             break
         }
         match failure {
@@ -252,34 +252,34 @@ fn NewFindBar() FindBar {
     sr.SetMarginTop(4)
     sr.SetMarginBottom(4)
     made.SetSearchEntry(sit.NewEntry())
-    made.SearchEntry().SetPlaceholderText(i18n.Tr("Find…"))
+    made.SearchEntry().SetPlaceholderText(i18n.TrIn("singularity-edit", "Find…"))
     made.SearchEntry().SetHexpand(true)
     const owner = made.Clone()
     discard made.SearchEntry().OnActivate(fn() void capture($owner) { discard owner.FindNext() })
     const prevBtn = sit.NewButtonFromIconName("go-up-symbolic")
     prevBtn.AddCssClass("flat")
-    prevBtn.SetTooltipText(i18n.Tr("Previous match"))
+    prevBtn.SetTooltipText(i18n.TrIn("singularity-edit", "Previous match"))
     const owner2 = made.Clone()
     discard prevBtn.OnClicked(fn() void capture($owner2) { discard owner2.FindPrev() })
     const nextBtn = sit.NewButtonFromIconName("go-down-symbolic")
     nextBtn.AddCssClass("flat")
-    nextBtn.SetTooltipText(i18n.Tr("Next match"))
+    nextBtn.SetTooltipText(i18n.TrIn("singularity-edit", "Next match"))
     const owner3 = made.Clone()
     discard nextBtn.OnClicked(fn() void capture($owner3) { discard owner3.FindNext() })
     made.SetCountLbl(sit.NewLabel(""))
     made.CountLbl().SetMarginStart(6)
     made.CountLbl().SetMarginEnd(6)
-    made.SetCaseBtn(sit.NewCheckButtonWithLabel(i18n.Tr("Aa")))
-    made.CaseBtn().SetTooltipText(i18n.Tr("Case sensitive"))
+    made.SetCaseBtn(sit.NewCheckButtonWithLabel(i18n.TrIn("singularity-edit", "Aa")))
+    made.CaseBtn().SetTooltipText(i18n.TrIn("singularity-edit", "Case sensitive"))
     made.SetWordBtn(sit.NewCheckButtonWithLabel("\\b"))
-    made.WordBtn().SetTooltipText(i18n.Tr("Whole word"))
+    made.WordBtn().SetTooltipText(i18n.TrIn("singularity-edit", "Whole word"))
     made.SetRegexBtn(sit.NewCheckButtonWithLabel(".*"))
-    made.RegexBtn().SetTooltipText(i18n.Tr("Regular expression"))
+    made.RegexBtn().SetTooltipText(i18n.TrIn("singularity-edit", "Regular expression"))
     made.SetWrapBtn(sit.NewCheckButtonWithLabel("↩"))
-    made.WrapBtn().SetTooltipText(i18n.Tr("Wrap around"))
+    made.WrapBtn().SetTooltipText(i18n.TrIn("singularity-edit", "Wrap around"))
     made.WrapBtn().SetActive(true)
     const closeBtn = sit.NewButtonFromIconName("window-close-symbolic")
-    closeBtn.SetTooltipText(i18n.Tr("Close"))
+    closeBtn.SetTooltipText(i18n.TrIn("singularity-edit", "Close"))
     closeBtn.AddCssClass("flat")
     const owner4 = made.Clone()
     discard closeBtn.OnClicked(fn() void capture($owner4) {
@@ -301,15 +301,15 @@ fn NewFindBar() FindBar {
     made.ReplaceBox().SetMarginBottom(4)
     made.ReplaceBox().SetVisible(false)
     made.SetReplaceEntry(sit.NewEntry())
-    made.ReplaceEntry().SetPlaceholderText(i18n.Tr("Replace…"))
+    made.ReplaceEntry().SetPlaceholderText(i18n.TrIn("singularity-edit", "Replace…"))
     made.ReplaceEntry().SetHexpand(true)
     const owner5 = made.Clone()
     discard made.ReplaceEntry().OnActivate(fn() void capture($owner5) { discard owner5.ReplaceCurrent() })
-    const replBtn = sit.NewButtonWithLabel(i18n.Tr("Replace"))
+    const replBtn = sit.NewButtonWithLabel(i18n.TrIn("singularity-edit", "Replace"))
     replBtn.AddCssClass("flat")
     const owner6 = made.Clone()
     discard replBtn.OnClicked(fn() void capture($owner6) { discard owner6.ReplaceCurrent() })
-    const replAllBtn = sit.NewButtonWithLabel(i18n.Tr("Replace All"))
+    const replAllBtn = sit.NewButtonWithLabel(i18n.TrIn("singularity-edit", "Replace All"))
     replAllBtn.AddCssClass("flat")
     const owner7 = made.Clone()
     discard replAllBtn.OnClicked(fn() void capture($owner7) { discard owner7.ReplaceAll() })

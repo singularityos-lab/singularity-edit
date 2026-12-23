@@ -380,8 +380,8 @@ struct TasksView implements cells.Handle<TasksView> {
 
     fn Finish(self, ok bool, taskValue TaskDef) void {
         self.StopBtn().SetSensitive(false)
-        self.Title().SetLabel(i18n.Fill1(i18n.Tr("%s finished"), taskValue.Label()) if ok else i18n.Fill1(i18n.Tr("%s failed"), taskValue.Label()))
-        self.AppendLine(i18n.Tr("Task finished") if ok else i18n.Tr("Task failed"), .Some("ok") if ok else .Some("error"))
+        self.Title().SetLabel(i18n.Fill1(i18n.TrIn("singularity-edit", "%s finished"), taskValue.Label()) if ok else i18n.Fill1(i18n.TrIn("singularity-edit", "%s failed"), taskValue.Label()))
+        self.AppendLine(i18n.TrIn("singularity-edit", "Task finished") if ok else i18n.TrIn("singularity-edit", "Task failed"), .Some("ok") if ok else .Some("error"))
     }
 
     fn AppendLine(self, line String, tag Option<String>) void {
@@ -430,8 +430,8 @@ struct TasksView implements cells.Handle<TasksView> {
         by = found.BufferY
         var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         if !SourceTextPlaceAt(self.Text(), bx, by, &it) return
-        const ls = it
-        const le = it
+        var ls = it
+        var le = it
         ls = sit.TextIterSetLineOffset(ls, 0)
         if !sit.TextIterEndsLine(le) {
             const step = sit.TextIterForwardToLineEnd(le)
@@ -515,14 +515,14 @@ fn NewTasksView() TasksView {
     bar.SetMarginStart(12)
     bar.SetMarginEnd(8)
     bar.SetMarginTop(4)
-    made.SetTitle(sit.NewLabel(i18n.Tr("No task is running")))
+    made.SetTitle(sit.NewLabel(i18n.TrIn("singularity-edit", "No task is running")))
     made.Title().SetXalign(0)
     made.Title().SetHexpand(true)
     made.Title().AddCssClass("dim-label")
     bar.Append(made.Title())
     made.SetStopBtn(sit.NewButtonFromIconName("media-playback-stop-symbolic"))
     made.StopBtn().AddCssClass("flat")
-    made.StopBtn().SetTooltipText(i18n.Tr("Stop Task"))
+    made.StopBtn().SetTooltipText(i18n.TrIn("singularity-edit", "Stop Task"))
     made.StopBtn().SetSensitive(false)
     const owner = made.Clone()
     discard made.StopBtn().OnClicked(fn() void capture($owner) {
@@ -541,25 +541,11 @@ fn NewTasksView() TasksView {
     made.Text().SetRightMargin(12)
     made.Text().AddCssClass("singularity-sourceview")
     const link = made.Text().GetBuffer().CreateTag("link")
-    link.SetNumberProperty("underline", "single")
+    link.SetStringProperty("underline", "single")
     const err = made.Text().GetBuffer().CreateTag("error")
-    const red = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
-    const parsed = sit.ParseRgba("#e5534b")
-    match parsed {
-        Some(color): { red = color }
-        None: {}
-    }
-    discard parsed.IsSome()
-    err.SetNumberProperty("foreground-rgba", red)
+    err.SetForeground("#e5534b")
     const ok = made.Text().GetBuffer().CreateTag("ok")
-    const green = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
-    const parsed2 = sit.ParseRgba("#2ea043")
-    match parsed2 {
-        Some(color2): { green = color2 }
-        None: {}
-    }
-    discard parsed2.IsSome()
-    ok.SetNumberProperty("foreground-rgba", green)
+    ok.SetForeground("#2ea043")
     const click = sit.NewGestureClick()
     const owner2 = made.Clone()
     discard click.OnReleased(fn(n i32, x f64, y f64) void capture($owner2) {

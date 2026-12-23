@@ -53,7 +53,7 @@ struct gateRequest {
 }
 
 fn gatePort(value String) u16 {
-    values.UshortOfI32(values.IntOfI64(cells.ParseLong(value, 10)))
+    values.UshortOfI32(values.IntOfI64(values.ParseLong(value, 10)))
 }
 
 fn readGateRequest(first String, head String) Option<gateRequest> {
@@ -103,20 +103,20 @@ fn passThrough(connection streams.IOStream, allowed HostTest) Result<bool, value
     }
     const request = readGateRequest(first, head.Text()) else { return .Ok(false) }
     if !allowed.Call(request.host) {
-        output.PutString("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n", never) else fault { return .Err(fault) }
+        const _done1 = output.PutString("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n", never) else fault { return .Err(fault) }
         return connection.Close(never)
     }
     const upstream = streams.NewSocketClient().ConnectToHost(request.host, request.port, never) else fault { return .Err(fault) }
     if request.tunnel {
-        output.PutString("HTTP/1.1 200 Connection Established\r\n\r\n", never) else fault { return .Err(fault) }
+        const _done2 = output.PutString("HTTP/1.1 200 Connection Established\r\n\r\n", never) else fault { return .Err(fault) }
     } else {
-        upstream.Output().PutString(request.head, never) else fault { return .Err(fault) }
+        const _done3 = upstream.Output().PutString(request.head, never) else fault { return .Err(fault) }
     }
     const sending = upstream.Clone()
     fibers.Start(fn() void capture($sending, $input) {
         discard sending.Output().Splice(input, false, false, streams.NoCancellable())
     })
-    output.Splice(upstream.Input(), false, false, never) else fault { return .Err(fault) }
-    connection.Close(never) else fault { return .Err(fault) }
+    const _done4 = output.Splice(upstream.Input(), false, false, never) else fault { return .Err(fault) }
+    const _done5 = connection.Close(never) else fault { return .Err(fault) }
     upstream.Close(never)
 }

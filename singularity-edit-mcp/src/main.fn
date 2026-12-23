@@ -1,0 +1,25 @@
+package main
+
+/// Returns the last path that follows a --socket argument.
+fn socketPath(args [String]) Option<String> {
+    var path Option<String> = .None
+    var index usize = 0
+    while index + 1 < args.Len() {
+        if args[index] == "--socket" { path = .Some("" + args[index + 1]) }
+        index += 1
+    }
+    path
+}
+
+fn main(args [String]) i32 {
+    const path = socketPath(args) else {
+        say("usage: singularity-edit-mcp --socket PATH\n")
+        return 2
+    }
+    const link = connectTo(path) else problem {
+        say(problem + "\n")
+        return 1
+    }
+    joinStreams(link)
+    0
+}

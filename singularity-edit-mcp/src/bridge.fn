@@ -1,0 +1,148 @@
+package main
+
+import std.bytes
+import std.text
+
+extern c fn openSocket(domain i32, kind i32, protocol i32) i32 as socket
+
+extern c fn connectSocket(descriptor i32, address *const u8, length u32) i32 as connect
+
+extern c fn closeDescriptor(descriptor i32) i32 as close
+
+extern c fn waitFor(entries *pollEntry, count u64, milliseconds i32) i32 as poll
+
+extern c fn readInto(descriptor i32, buffer *u8, size usize) isize as read
+
+extern c fn writeFrom(descriptor i32, buffer *const u8, size usize) isize as write
+
+extern c fn errorPlace() *i32 as __errno_location
+
+extern c fn errorText(code i32) *const u8 as strerror
+
+extern c fn textLength(value *const u8) usize as strlen
+
+@layout(c)
+struct pollEntry {
+    descriptor i32
+    events i16
+    found i16
+}
+
+fn lastError() i32 {
+    // SAFETY: the C library always returns the live error number of this thread.
+    unsafe { return *errorPlace() }
+}
+
+fn describe(code i32) String {
+    // SAFETY: strerror returns a text that ends with a zero and lives until its next call.
+    unsafe {
+        const message = errorText(code)
+        const copied = bytes.CopyFromRaw(message, u64.From(textLength(message))) else { return "" }
+        const value = copied.Text() else { return "" }
+        return text.Copy(value)
+    }
+}
+
+/// Connects to a Unix socket and returns its descriptor.
+fn connectTo(path String) Result<i32, String> {
+    const length = text.ByteLen(path)
+    if length > 107 return .Err("Could not connect to " + path + ": " + describe(36))
+    const data = bytes.FromText(path)
+    var code i32 = 0
+    // SAFETY: the zeroed address holds the family, the path and its zero, and lives until connect returns.
+    unsafe {
+        const descriptor = openSocket(1, 524289, 0)
+        if descriptor < 0 return .Err(describe(lastError()))
+        const memory = allocate(110, 2)
+        if isNull(memory) { panic("cannot allocate a socket address") }
+        const address = pointerCast<*u8>(memory)
+        *pointerCast<*u16>(memory) = 1
+        data.CopyToRaw(address + 2, 108) else { panic("cannot copy a socket path") }
+        const status = connectSocket(descriptor, address, 110)
+        if status != 0 { code = lastError() }
+        release(memory)
+        if code == 0 return .Ok(descriptor)
+        discard closeDescriptor(descriptor)
+    }
+    .Err("Could not connect to " + path + ": " + describe(code))
+}
+
+/// Writes a message on the error stream.
+fn say(message String) void {
+    const data = bytes.FromText(message)
+    const size = text.ByteLen(message)
+    // SAFETY: the allocation holds the whole message until it is written.
+    unsafe {
+        const memory = allocate(usize.From(size + 1), 1)
+        if isNull(memory) return
+        const buffer = pointerCast<*u8>(memory)
+        const copied = data.CopyToRaw(buffer, size + 1)
+        if copied.IsOk() { discard sendAll(2, buffer, isize.From(size)) }
+        release(memory)
+    }
+}
+
+/// Carries the input to the socket and the socket to the output until one of them ends.
+fn joinStreams(link i32) void {
+    const size usize = 8192
+    // SAFETY: the buffer is used only until it is released, never beyond its size.
+    unsafe {
+        const memory = allocate(size, 1)
+        if isNull(memory) return
+        const buffer = pointerCast<*u8>(memory)
+        while true {
+            const ready = readyStreams(link)
+            if ready < 0 break
+            if (ready & 1) != 0 && !carry(0, link, buffer, size) break
+            if (ready & 2) != 0 && !carry(link, 1, buffer, size) break
+        }
+        release(memory)
+    }
+    // SAFETY: the descriptor is closed once, at the end of its use.
+    unsafe { discard closeDescriptor(link) }
+}
+
+/// Waits for data: 1 is the input, 2 the socket, a negative number a failure.
+fn readyStreams(link i32) i32 {
+    var entries [2]pollEntry = [
+        pollEntry { descriptor = 0 events = 1 found = 0 },
+        pollEntry { descriptor = link events = 1 found = 0 }
+    ]
+    // SAFETY: both entries live until poll returns.
+    unsafe {
+        while waitFor(addressOf(entries[0]), 2, -1) < 0 {
+            if lastError() != 4 return -1
+        }
+    }
+    const input = if entries[0].found != 0 { 1 } else { 0 }
+    const socket = if entries[1].found != 0 { 2 } else { 0 }
+    input | socket
+}
+
+/// Moves one piece of data; false when the source ended or a side failed.
+fn carry(from i32, target i32, buffer *u8, size usize) bool {
+    // SAFETY: the caller owns size bytes at buffer.
+    unsafe {
+        while true {
+            const count = readInto(from, buffer, size)
+            if count > 0 return sendAll(target, buffer, count)
+            if count == 0 || lastError() != 4 return false
+        }
+    }
+    false
+}
+
+fn sendAll(target i32, buffer *u8, size isize) bool {
+    var place isize = 0
+    while place < size {
+        const from = usize.From(place) else { return false }
+        const left = usize.From(size - place) else { return false }
+        // SAFETY: place and left stay inside the size bytes at buffer.
+        unsafe {
+            const sent = writeFrom(target, buffer + from, left)
+            if sent < 0 && lastError() != 4 return false
+            if sent > 0 { place += sent }
+        }
+    }
+    true
+}

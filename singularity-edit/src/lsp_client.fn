@@ -118,9 +118,7 @@ struct LspClient implements cells.Handle<LspClient> {
 
     fn SetPending(self, value cells.Map<i32, LspPending>) void { self.cell.Edit(fn(&data lspClientData) void capture(value) { data.pending = value.Clone() }) }
 
-    fn Background(self) Option<sinty.BackgroundWork> { cells.Read(self.cell, fn(data lspClientData) Option<sinty.BackgroundWork> { data.background }) }
-
-    fn SetBackground(self, value Option<sinty.BackgroundWork>) void { self.cell.Edit(fn(&data lspClientData) void capture(value) { data.background = value }) }
+    fn Background(self) Option<sinty.BackgroundWork> { cells.Read(self.cell, fn(data lspClientData) Option<sinty.BackgroundWork> { sinty.CloneOption<sinty.BackgroundWork>(data.background, fn(work sinty.BackgroundWork) sinty.BackgroundWork { work.Share() }) }) }
 
     fn Language(self) String { cells.Read(self.cell, fn(data lspClientData) String { strings.Copy(data.language) }) }
 
@@ -177,19 +175,20 @@ struct LspClient implements cells.Handle<LspClient> {
         cells.Read(self.cell, fn(data lspClientData) cells.Signal<jsondoc.Object> { data.applyEditRequestedEvent.Clone() }).Disconnect(id)
     }
 
-    fn FollowActiveWindow(self, work sinty.BackgroundWork) void {
-        self.SetBackground(.Some(work))
-        const app = ProgramsRunning()
-        if app.IsNone() return
-        if !values.Must(app).GetActiveWindow().IsNone() {
-            work.Follow(values.Must(values.Must(app).GetActiveWindow()))
-        }
+    fn followActiveWindow(self) void {
+        const app = ProgramsRunning() else { return }
+        const window = app.GetActiveWindow() else { return }
+        const work = self.Background() else { return }
+        work.Follow(window)
+    }
+
+    fn FollowActiveWindow(self, $work sinty.BackgroundWork) void {
+        var pending Option<sinty.BackgroundWork> = .Some($work)
+        self.cell.Edit(fn(&data lspClientData) void capture(&pending) { data.background = replace pending with .None })
+        self.followActiveWindow()
+        const app = ProgramsRunning() else { return }
         const owner = self.Clone()
-        discard values.Must(app).OnActiveWindowChanged(fn() void capture($owner, work, app) {
-            if owner.Background().Same(work) && !values.Must(app).GetActiveWindow().IsNone() {
-                work.Follow(values.Must(values.Must(app).GetActiveWindow()))
-            }
-        })
+        discard app.OnActiveWindowChanged(fn() void capture($owner) { if owner.Alive() { owner.followActiveWindow() } })
     }
 
     fn Start(self, argv cells.List<String>) Result<bool, values.Fault> {
@@ -227,7 +226,10 @@ struct LspClient implements cells.Handle<LspClient> {
             }
             break
         }
-        values.Must(self.Background()).Finish()
+        match self.Background() {
+            Some(work): work.Finish()
+            None: {}
+        }
         self.SetAlive(false)
         self.FailPending("language server exited")
         self.EmitExited()
@@ -253,7 +255,7 @@ struct LspClient implements cells.Handle<LspClient> {
     fn Send(self, message jsondoc.Object) void {
         if !self.Alive() return
         message.SetStringMember("jsonrpc", "2.0")
-        const root = jsondoc.NewNode(jsondoc.NodeType.Object)
+        var root = jsondoc.NewNode(jsondoc.NodeType.Object)
         root.SetObject(message)
         var body = jsondoc.ToString(root, false)
         if !self.Dsh().IsNull() {
@@ -287,7 +289,7 @@ struct LspClient implements cells.Handle<LspClient> {
         const msg = jsondoc.NewObject()
         msg.SetStringMember("method", method)
         if !prm.IsNull() {
-            msg.SetMember("params", prm)
+            msg.SetMember("params", prm.Clone())
         }
         self.Send(msg)
     }
@@ -311,7 +313,7 @@ struct LspClient implements cells.Handle<LspClient> {
         msg.SetIntMember("id", i64.From(id))
         msg.SetStringMember("method", method)
         if !prm.IsNull() {
-            msg.SetMember("params", prm)
+            msg.SetMember("params", prm.Clone())
         }
         self.Send(msg)
         fibers.Pause()
@@ -324,7 +326,7 @@ struct LspClient implements cells.Handle<LspClient> {
     fn CancelUnused(self, id i32) void {
         const prm = jsondoc.NewObject()
         prm.SetIntMember("id", i64.From(id))
-        const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+        var node = jsondoc.NewNode(jsondoc.NodeType.Object)
         node.SetObject(prm)
         self.NotifyServer("$/cancelRequest", node)
     }
@@ -348,7 +350,7 @@ struct LspClient implements cells.Handle<LspClient> {
                 arr.AddNullElement()
                 i = values.AddU32(i, 1)
             }
-            const node = jsondoc.NewNode(jsondoc.NodeType.Array)
+            var node = jsondoc.NewNode(jsondoc.NodeType.Array)
             node.SetArray(arr)
             self.Reply(id, node)
             return
@@ -366,7 +368,7 @@ struct LspClient implements cells.Handle<LspClient> {
         if method == "workspace/workspaceFolders" {
             const arr = jsondoc.NewArray()
             arr.AddObjectElement(self.FolderObject())
-            const node = jsondoc.NewNode(jsondoc.NodeType.Array)
+            var node = jsondoc.NewNode(jsondoc.NodeType.Array)
             node.SetArray(arr)
             self.Reply(id, node)
             return

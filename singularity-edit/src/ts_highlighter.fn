@@ -197,8 +197,9 @@ fn removeTsTags(buffer sit.TextBuffer) void {
     const start = sit.TextBufferStartIter(buffer)
     const end = sit.TextBufferEndIter(buffer)
     const found = cells.NewList<sit.TextTag>(fn(tag sit.TextTag) sit.TextTag { tag }, fn(left sit.TextTag, right sit.TextTag) bool { left.Identity() == right.Identity() })
-    buffer.GetTagTable().Foreach(fn(tag sit.TextTag) void capture(found) {
-        if strings.StartsWith(tag.GetName(), "ts:") { found.Add(tag) }
+    const gathered = found.Clone()
+    buffer.GetTagTable().Foreach(fn(tag sit.TextTag) void capture($gathered) {
+        if strings.StartsWith(tag.GetName(), "ts:") { gathered.Add(tag) }
     })
     for tag in found.Items() { sit.TextBufferRemoveTag(buffer, tag, start, end) }
 }

@@ -58,7 +58,7 @@ struct TerminalPane implements cells.Handle<TerminalPane> {
         const ink = packedColor(theme.Foreground)
         var palette [16]u32 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         for index in range(0, 16, 1) {
-            const place = u64.From(index) else { continue }
+            const place = usize.From(index) else { continue }
             palette[place] = packedColor(theme.Palette.At(index))
         }
         self.screen().SetColors(ink, packedColor(theme.Background), ink, palette)

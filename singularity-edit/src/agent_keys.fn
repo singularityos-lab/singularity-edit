@@ -54,7 +54,7 @@ fn AgentKeysLookup(agentId String) Option<String> {
 }
 
 fn AgentKeysStore(agent AgentEntry, variable String, valueValue String) Result<bool, values.Fault> {
-    const done = KeyVaultStore(agent.IdValue(), i18n.Fill1(i18n.Tr("Edit key for %s"), agent.Name()), variable + "=" + valueValue) else fault { return .Err(fault) }
+    const done = KeyVaultStore(agent.IdValue(), i18n.Fill1(i18n.TrIn("singularity-edit", "Edit key for %s"), agent.Name()), variable + "=" + valueValue) else fault { return .Err(fault) }
     discard done
     .Ok(true)
 }

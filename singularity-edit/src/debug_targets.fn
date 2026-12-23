@@ -54,7 +54,7 @@ fn SetDebugTargetsDsh(fresh Dsh) void {
 
 fn DebugTargetsResolve(tab EditorTab) Result<DebugTarget, values.Fault> {
     if tab.File().IsNull() || tab.File().GetPath().IsNone() {
-        return .Err(values.NewFault("Singularity.Apps.DebugError.UNSUPPORTED", i18n.Tr("Save the file before debugging")))
+        return .Err(values.NewFault("Singularity.Apps.DebugError.UNSUPPORTED", i18n.TrIn("singularity-edit", "Save the file before debugging")))
     }
     SetDebugTargetsDsh(DshForFile(tab.File()))
     const got = DebugTargetsResolveTarget(tab) else fault { return .Err(fault) }
@@ -89,7 +89,7 @@ fn DebugTargetsResolveTarget(tab EditorTab) Result<DebugTarget, values.Fault> {
         const got2 = DebugTargetsGo(cells.OrEmpty(path), DebugTargetsProjectRoot(tab.File(), cells.TextsOf(["go.mod"]))) else fault { return .Err(fault) }
         return .Ok(got2.Clone())
     }
-    return .Err(values.NewFault("Singularity.Apps.DebugError.UNSUPPORTED", i18n.Tr("No debugger is available for this language")))
+    return .Err(values.NewFault("Singularity.Apps.DebugError.UNSUPPORTED", i18n.TrIn("singularity-edit", "No debugger is available for this language")))
 }
 
 fn DebugTargetsProjectRoot(file platform.File, markers cells.List<String>) String {
@@ -98,7 +98,7 @@ fn DebugTargetsProjectRoot(file platform.File, markers cells.List<String>) Strin
 
 fn DebugTargetsNeed(program String) Result<bool, values.Fault> {
     if !DebugTargetsHas(program) {
-        return .Err(values.NewFault("Singularity.Apps.DebugError.MISSING", i18n.Fill1(i18n.Tr("%s is not installed"), program)))
+        return .Err(values.NewFault("Singularity.Apps.DebugError.MISSING", i18n.Fill1(i18n.TrIn("singularity-edit", "%s is not installed"), program)))
     }
     .Ok(true)
 }
@@ -119,7 +119,7 @@ fn DebugTargetsNativeAdapter(program String, cwd String) Result<DebugTarget, val
             t.SetAdapterId("gdb")
             t.SetArgv(cells.TextsOf(["gdb", "-q", "-i", "dap"]))
         } else {
-            return .Err(values.NewFault("Singularity.Apps.DebugError.MISSING", i18n.Tr("Install lldb or gdb to debug this program")))
+            return .Err(values.NewFault("Singularity.Apps.DebugError.MISSING", i18n.TrIn("singularity-edit", "Install lldb or gdb to debug this program")))
         }
     }
     return .Ok(t)
@@ -324,7 +324,7 @@ fn DebugTargetsFromLaunchJson(tab EditorTab, lang String) Result<DebugTarget, va
 }
 
 fn DebugTargetsSubstitute(config jsondoc.Object, file String, workspace String) jsondoc.Object {
-    const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+    var node = jsondoc.NewNode(jsondoc.NodeType.Object)
     node.SetObject(config)
     var text = jsondoc.ToString(node, false)
     var stem = values.BaseName(file)
