@@ -12,5 +12,11 @@ fn localeDirectory() String {
 
 fn main(args [String]) i32 {
     i18n.SetLocale("singularity-edit", localeDirectory())
+    var options = sinty.NewAppOptions("singularity-edit")
+    options.Add("new-document", "", i18n.TrIn("singularity-edit", "Open a new empty document"), "")
+    match options.Settle(args) {
+        Some(status): { return status }
+        None: {}
+    }
     sinty.RunApp<editState>("dev.sinty.edit", "singularity-edit", i18n.TrIn("singularity-edit", "Edit"), true, args, newEditState)
 }
