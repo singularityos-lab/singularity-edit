@@ -253,6 +253,7 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
     fn RebuildTabs(self) void {
         if !self.Tabs().IsNone() {
             self.Header().Remove(values.Must(self.Tabs()).Switcher.Root)
+            sit.ReleaseWidget(values.Must(self.Tabs()).Switcher.Root)
         }
         self.cell.Edit(fn(&data workbenchRegionHostData) void { data.tabs = .None })
         const many = self.Views().Size() > 1

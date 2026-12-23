@@ -318,6 +318,7 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
             c = self.HeaderAvatar().GetFirstChild()
             if !(!c.IsNone()) break
             self.HeaderAvatar().Remove(values.Must(c))
+            sit.ReleaseWidget(values.Must(c))
         }
         if self.Agent().IsNull() {
             self.HeaderName().SetLabel(i18n.TrIn("singularity-edit", "No agent available"))
@@ -632,6 +633,7 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
             c = self.Conv().GetFirstChild()
             if !(!c.IsNone()) break
             self.Conv().Remove(values.Must(c))
+            sit.ReleaseWidget(values.Must(c))
         }
         self.Cards().Clear()
         self.SetPlanCard(.None)
@@ -741,6 +743,7 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
             c = values.Must(self.PlanCard()).GetFirstChild()
             if !(!c.IsNone()) break
             values.Must(self.PlanCard()).Remove(values.Must(c))
+            sit.ReleaseWidget(values.Must(c))
         }
         const title = sit.NewLabel(i18n.TrIn("singularity-edit", "Plan"))
         title.SetXalign(0)
@@ -805,6 +808,7 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
         discard req.OnSettled(fn() void capture($owner, card, row) {
             owner.ScrollDown()
             card.Remove(row)
+            sit.ReleaseWidget(row)
             const done = sit.NewLabel(i18n.TrIn("singularity-edit", "Answered"))
             done.SetXalign(0)
             done.AddCssClass("dim-label")
@@ -860,6 +864,7 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
     fn DropSignIn(self) void {
         if !self.SignInCard().IsNone() && ShapeIs(values.Must(self.SignInCard()).GetParent(), self.Conv()) {
             self.Conv().Remove(values.Must(self.SignInCard()))
+            sit.ReleaseWidget(values.Must(self.SignInCard()))
         }
         self.SetSignInCard(.None)
     }
@@ -1028,6 +1033,7 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
             c = self.Review().GetFirstChild()
             if !(!c.IsNone()) break
             self.Review().Remove(values.Must(c))
+            sit.ReleaseWidget(values.Must(c))
         }
         const show = !self.Session().IsNull() && self.Session().ChangedCount() > 0 && (self.Mode() != Mode.Autopilot || !self.Session().Busy())
         const restore = !self.Session().IsNull() && self.Session().HasRestorePoint() && !self.Session().Busy()
@@ -1233,9 +1239,10 @@ fn NewAgentPanel(ws EditWindow) AgentPanel {
         made.SetAgent(featured.At(0))
     }
     const owner = made.Clone()
-    discard AgentCatalogGetDefault().OnChanged(fn() void capture($owner) {
+    const listed = AgentCatalogGetDefault().OnChanged(fn() void capture($owner) {
         owner.SyncHeader()
     })
+    discard ws.base().Window.OnDestroy(fn() void capture(listed) { AgentCatalogGetDefault().DisconnectHandler(listed) })
     made.SyncHeader()
     made.SyncMode()
     made
@@ -1330,6 +1337,7 @@ struct ToolCard implements cells.Handle<ToolCard> {
             c = self.Body().GetFirstChild()
             if !(!c.IsNone()) break
             self.Body().Remove(values.Must(c))
+            sit.ReleaseWidget(values.Must(c))
         }
         var any = false
         var i u32 = 0

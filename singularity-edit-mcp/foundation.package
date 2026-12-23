@@ -6,3 +6,4 @@ fcs strict
 target linux
 source src
 test_source tests
+dependency linux ^0.2.20 registry foundation

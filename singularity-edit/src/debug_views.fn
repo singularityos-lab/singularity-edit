@@ -253,6 +253,7 @@ fn DebugVariablesViewClear(box sit.Box) void {
         c = box.GetFirstChild()
         if !(!c.IsNone()) break
         box.Remove(values.Must(c))
+        sit.ReleaseWidget(values.Must(c))
     }
 }
 
@@ -300,6 +301,7 @@ struct DebugStackView implements cells.Handle<DebugStackView> {
             c = self.List().GetFirstChild()
             if !(!c.IsNone()) break
             self.List().Remove(values.Must(c))
+            sit.ReleaseWidget(values.Must(c))
         }
         if self.Session().IsNull() || self.Session().State() != State.Stopped return
         var i = 0

@@ -257,9 +257,11 @@ struct TerminalWorkspace implements cells.Handle<TerminalWorkspace> {
         self.Root().Append(values.Must(self.Holder()))
         if !self.LeafsSettings().IsNull() {
             const owner4 = self.Clone()
-            discard self.LeafsSettings().OnChanged("", fn(key String) void capture($owner4) {
+            const themed = self.LeafsSettings().OnChanged("", fn(key String) void capture($owner4) {
                 owner4.ApplyTheme()
             })
+            const watched = self.LeafsSettings()
+            discard self.Workspace().base().Window.OnDestroy(fn() void capture($watched, themed) { watched.Disconnect(themed) })
         }
         self.Spawn()
         if self.FocusPending() && !self.Terminal().IsNull() {

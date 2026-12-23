@@ -314,8 +314,10 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
 
     fn ClearRows(self) void {
         self.SetPlaces(cells.Handles<Place>())
-        while !self.ListBox().GetRowAtIndex(0).IsNone() {
-            self.ListBox().Remove(values.Must(self.ListBox().GetRowAtIndex(0)))
+        while true {
+            const row = self.ListBox().GetRowAtIndex(0) else { break }
+            self.ListBox().Remove(row)
+            sit.ReleaseWidget(row)
         }
     }
 

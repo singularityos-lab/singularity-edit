@@ -174,48 +174,40 @@ fn RestorePointSkipped(name String) bool {
 }
 
 fn RestorePointCopyTree(from String, to String, rel String, files cells.List<String>) Result<bool, values.Fault> {
-    const got = values.OpenFolder(values.JoinPath([strings.Copy(from), strings.Copy(rel)])) else fault { return .Err(fault) }
-    const dir = got.Clone()
-    var name Option<String> = .None
-    while true {
-        name = dir.ReadName()
-        if !(!name.IsNone()) break
-        if RestorePointSkipped(cells.OrEmpty(name)) continue
-        const child = cells.CopyOption(name) if rel == "" else .Some(values.JoinPath([strings.Copy(rel), cells.OrEmpty(name)]))
-        const src = values.JoinPath([strings.Copy(from), cells.OrEmpty(child)])
+    const names = values.ListDirectory(values.JoinPath([strings.Copy(from), strings.Copy(rel)])) else fault { return .Err(fault) }
+    for name in names.Items() {
+        if RestorePointSkipped(name) continue
+        const child = strings.Copy(name) if rel == "" else values.JoinPath([strings.Copy(rel), strings.Copy(name)])
+        const src = values.JoinPath([strings.Copy(from), strings.Copy(child)])
         if !ProgramsLinkTarget(src).IsNone() continue
         if values.IsDirectory(src) {
-            const done = RestorePointCopyTree(from, to, cells.OrEmpty(child), files) else fault { return .Err(fault) }
+            const done = RestorePointCopyTree(from, to, child, files) else fault { return .Err(fault) }
             discard done
             continue
         }
         const got2 = platform.QueryInfo(platform.FileForPath(src), true) else fault { return .Err(fault) }
         const info = got2.Clone()
         if info.GetSize() > i64.From(5 * 1024 * 1024) || files.Size() > 20000 continue
-        const dst = values.JoinPath([strings.Copy(to), cells.OrEmpty(child)])
+        const dst = values.JoinPath([strings.Copy(to), strings.Copy(child)])
         discard values.MakeDirectories(values.DirectoryName(dst))
         const got3 = platform.CopyFile(platform.FileForPath(src), platform.FileForPath(dst), 1) else fault { return .Err(fault) }
-        files.Add(cells.OrEmpty(child))
+        files.Add($child)
     }
     .Ok(true)
 }
 
 fn RestorePointListTree(root String, rel String, outFiles cells.List<String>) Result<bool, values.Fault> {
-    const got = values.OpenFolder(values.JoinPath([strings.Copy(root), strings.Copy(rel)])) else fault { return .Err(fault) }
-    const dir = got.Clone()
-    var name Option<String> = .None
-    while true {
-        name = dir.ReadName()
-        if !(!name.IsNone()) break
-        if RestorePointSkipped(cells.OrEmpty(name)) continue
-        const child = cells.CopyOption(name) if rel == "" else .Some(values.JoinPath([strings.Copy(rel), cells.OrEmpty(name)]))
-        const path = values.JoinPath([strings.Copy(root), cells.OrEmpty(child)])
+    const names = values.ListDirectory(values.JoinPath([strings.Copy(root), strings.Copy(rel)])) else fault { return .Err(fault) }
+    for name in names.Items() {
+        if RestorePointSkipped(name) continue
+        const child = strings.Copy(name) if rel == "" else values.JoinPath([strings.Copy(rel), strings.Copy(name)])
+        const path = values.JoinPath([strings.Copy(root), strings.Copy(child)])
         if !ProgramsLinkTarget(path).IsNone() continue
         if values.IsDirectory(path) {
-            const done = RestorePointListTree(root, cells.OrEmpty(child), outFiles) else fault { return .Err(fault) }
+            const done = RestorePointListTree(root, child, outFiles) else fault { return .Err(fault) }
             discard done
         } else {
-            outFiles.Add(cells.OrEmpty(child))
+            outFiles.Add($child)
         }
     }
     .Ok(true)

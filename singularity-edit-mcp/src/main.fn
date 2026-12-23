@@ -4,7 +4,7 @@ package main
 fn socketPath(args [String]) Option<String> {
     var path Option<String> = .None
     var index usize = 0
-    while index + 1 < args.Len() {
+    while index + 1 < len(args) {
         if args[index] == "--socket" { path = .Some("" + args[index + 1]) }
         index += 1
     }

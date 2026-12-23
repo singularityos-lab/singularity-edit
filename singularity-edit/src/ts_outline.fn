@@ -309,6 +309,7 @@ struct OutlinePanel implements cells.Handle<OutlinePanel> {
         while true {
             const row = self.List().GetRowAtIndex(0) else { break }
             self.List().Remove(row)
+            sit.ReleaseWidget(row)
         }
         self.shown().Clear()
         if entries.Size() == 0 {

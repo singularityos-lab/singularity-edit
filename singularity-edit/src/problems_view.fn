@@ -147,6 +147,7 @@ struct ProblemsView implements cells.Handle<ProblemsView> {
             child = self.List().GetFirstChild()
             if !(!child.IsNone()) break
             self.List().Remove(values.Must(child))
+            sit.ReleaseWidget(values.Must(child))
         }
         var rows = 0
         self.SetPlaces(cells.Handles<ProblemsViewPlace>())

@@ -329,6 +329,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
     fn HideCloseConfirmation(self) void {
         if self.CloseConfirmBar().IsNone() return
         self.base().Remove(values.Must(self.CloseConfirmBar()))
+        sit.ReleaseWidget(values.Must(self.CloseConfirmBar()))
         self.SetCloseConfirmBar(.None)
     }
 

@@ -187,6 +187,7 @@ struct ProjectSearchView implements cells.Handle<ProjectSearchView> {
             c = self.Results().GetFirstChild()
             if !(!c.IsNone()) break
             self.Results().Remove(values.Must(c))
+            sit.ReleaseWidget(values.Must(c))
         }
         self.SetHits(cells.Handles<SearchHit>())
         const q = self.Query().GetText()
