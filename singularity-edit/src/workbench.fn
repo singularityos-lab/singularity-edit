@@ -150,7 +150,7 @@ fn NewWorkbenchView(id String, title String, region WorkbenchRegion, widget sit.
 
 struct workbenchRegionHostData {
     header Option<sit.Box>
-    tabs sinty.SidebarTabs
+    tabs Option<sinty.SidebarTabs>
     singleTitle Option<sit.Label>
     stack Option<sit.Stack>
     inspector Option<sinty.InspectorPanel>
@@ -177,9 +177,9 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
 
     fn SetHeader(self, value sit.Box) void { self.cell.Edit(fn(&data workbenchRegionHostData) void capture(value) { data.header = .Some(value) }) }
 
-    fn Tabs(self) sinty.SidebarTabs { cells.Read(self.cell, fn(data workbenchRegionHostData) sinty.SidebarTabs { data.tabs.Clone() }) }
+    fn Tabs(self) Option<sinty.SidebarTabs> { cells.Read(self.cell, fn(data workbenchRegionHostData) Option<sinty.SidebarTabs> { data.tabs }) }
 
-    fn SetTabs(self, value sinty.SidebarTabs) void { self.cell.Edit(fn(&data workbenchRegionHostData) void capture(value) { data.tabs = value.Clone() }) }
+    fn SetTabs(self, value sinty.SidebarTabs) void { self.cell.Edit(fn(&data workbenchRegionHostData) void capture(value) { data.tabs = .Some(value) }) }
 
     fn SingleTitle(self) sit.Label { cells.Read(self.cell, fn(data workbenchRegionHostData) sit.Label { values.Must(data.singleTitle) }) }
 
@@ -274,10 +274,10 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
     }
 
     fn RebuildTabs(self) void {
-        if !self.Tabs().IsNull() {
-            self.Header().Remove(values.Must(self.Tabs()))
+        if !self.Tabs().IsNone() {
+            self.Header().Remove(values.Must(self.Tabs()).Root)
         }
-        self.SetTabs(unported("", "no empty value for Singularity.Widgets.SidebarTabs?"))
+        self.cell.Edit(fn(&data workbenchRegionHostData) void { data.tabs = .None })
         const many = self.Views().Size() > 1
         self.Header().SetVisible(many)
         self.SingleTitle().SetVisible(!many && self.Views().Size() == 1)
@@ -286,8 +286,10 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
         }
         if !many return
         self.SetTabs(sinty.NewSidebarTabs(.None))
-        ShapeChips(self.Tabs(), 8 if self.Region() == WorkbenchRegion.Sidebar else 0)
+        const switcher = values.Must(self.Tabs()).Switcher
+        switcher.Root.SetMarginBottom(if self.Region() == WorkbenchRegion.Sidebar { 8 } else { 0 })
         if self.Region() == WorkbenchRegion.Panel {
+            values.Must(self.Tabs()).SetCompact()
             self.SingleTitle().SetVisible(true)
             self.SingleTitle().SetLabel("")
         }
@@ -299,7 +301,7 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
         discard values.Must(self.Tabs()).Switcher.OnSelected(fn(name String) void capture($owner) {
             owner.Stack().SetVisibleChildName(name)
         })
-        self.Header().Prepend(values.Must(self.Tabs()))
+        self.Header().Prepend(values.Must(self.Tabs()).Root)
     }
 
     fn ShowView(self, id String) void {
@@ -309,7 +311,7 @@ struct WorkbenchRegionHost implements cells.Handle<WorkbenchRegionHost> {
         }
         if self.Stack().GetChildByName(id).IsNone() return
         self.Stack().SetVisibleChildName(id)
-        if !self.Tabs().IsNull() {
+        if !self.Tabs().IsNone() {
             values.Must(self.Tabs()).Switcher.SetActive(id)
         }
     }
@@ -321,7 +323,7 @@ fn workbenchRegionHostFields() workbenchRegionHostData {
 
     workbenchRegionHostData {
         header = .None
-        tabs = unported("", "no empty value for Singularity.Widgets.SidebarTabs?")
+        tabs = .None
         singleTitle = .None
         stack = .None
         inspector = .None

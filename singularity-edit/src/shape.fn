@@ -134,10 +134,3 @@ fn NoticeWarning(child sit.WidgetRef, labels cells.List<String>, run AnswerTaken
     bar.OnResponse(fn(answer i32) void capture($held) { held.Call(answer) })
     bar.Root
 }
-
-/// Lays the tabs of a side area out as a compact row at its start.
-fn ShapeChips(widget sit.WidgetRef, bottom i32) void {
-    widget.SetMarginBottom(bottom)
-    widget.SetHexpand(false)
-    widget.SetHalign(.Start)
-}

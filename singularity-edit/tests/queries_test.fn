@@ -1,0 +1,38 @@
+package main
+
+import sinty.cells
+import sinty.platform
+import sinty.values
+import sit.gio as gio
+import std.format
+
+fn queriesFolder() String { cells.Or(values.EnvironmentText("SINGULARITY_EDIT_TEST_QUERIES"), "../data/queries") }
+
+fn copyTree(source String, target String) void {
+    discard values.MakeDirectories(target)
+    for name in ["go", "rust", "python", "typescript", "tsx", "javascript", "ecma", "jsx", "c", "cpp", "vala"] {
+        const folder = values.JoinPath([source, name])
+        if !values.IsDirectory(folder) continue
+        discard values.MakeDirectories(values.JoinPath([target, name]))
+        for kind in ["highlights.scm", "folds.scm", "locals.scm"] {
+            const read = values.ReadFile(values.JoinPath([folder, kind])) else { continue }
+            const done = values.WriteFile(values.JoinPath([target, name, kind]), read) else { continue }
+            discard done
+        }
+    }
+}
+
+test "queries of the languages" {
+    const home = values.JoinPath([gio.GetTmpDir(), "edit-queries-" + format.U32(values.RandomUint())])
+    copyTree(queriesFolder(), values.JoinPath([home, "singularity-edit", "queries"]))
+    discard gio.Setenv("XDG_DATA_HOME", home, true)
+    const registry = TsLangRegistryGetDefault()
+    for name in ["a.go", "a.rs", "a.py", "a.ts", "a.tsx"] {
+        const language = registry.LookupForFile(platform.FileForPath(name))
+        expect(!language.IsNull())
+        registry.EnsureQueriesLoaded(language)
+        expect(!language.HighlightsQuery().IsNone())
+        expect(ReadTsQuery(language.Name(), "folds", 0).IsNone() || !language.FoldsQuery().IsNone())
+        expect(ReadTsQuery(language.Name(), "locals", 0).IsNone() || !language.LocalsQuery().IsNone())
+    }
+}

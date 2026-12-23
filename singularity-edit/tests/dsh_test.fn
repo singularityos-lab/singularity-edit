@@ -1,0 +1,36 @@
+package main
+
+import sinty.cells
+import sinty.values
+import sit.gio as gio
+
+test "paths and programs of the other home" {
+    const home = values.HomeDirectory()
+    const root = values.JoinPath([gio.GetTmpDir(), "edit-dsh-test", "dev-home"])
+    discard values.MakeDirectories(values.JoinPath([root, "Projects", "app"]))
+    discard gio.Setenv("SINGULARITY_EDIT_DSH_ROOT", root, true)
+    discard gio.Setenv("SINGULARITY_EDIT_DSH", "sh", true)
+    const dsh = DshGetDefault()
+    expect(!dsh.IsNull())
+    const source = root + "/Projects/app/main.rs"
+    expect(DshForPath(.Some(source)).Same(dsh))
+    expect(DshForPath(.Some("/usr/include/stdio.h")).IsNull())
+    expect(dsh.ToGuest(source) == home + "/Projects/app/main.rs")
+    const request = "{\"rootUri\":\"file://" + root + "/Projects/app\",\"x\":\"" + root + "/Projects/app/a b.rs\"}"
+    const guest = dsh.ToGuestText(request)
+    expect(guest == "{\"rootUri\":\"file://" + home + "/Projects/app\",\"x\":\"" + home + "/Projects/app/a b.rs\"}")
+    expect(dsh.ToHostText(guest) == request)
+    const shared = "{\"uri\":\"file://" + home + "/artifacts/out/log.txt\",\"p\":\"" + home + "\"}"
+    expect(dsh.ToHostText(shared) == "{\"uri\":\"file://" + home + "/artifacts/out/log.txt\",\"p\":\"" + root + "\"}")
+    expect(dsh.ToHostText(home + "2/x") == home + "2/x")
+    const homeSlashes = values.Replaced(home, "/", "\\/")
+    const rootSlashes = values.Replaced(root, "/", "\\/")
+    const escaped = "{\"uri\":\"file:\\/\\/" + homeSlashes + "\\/Work\\/a.py\",\"o\":\"" + homeSlashes + "\\/artifacts\\/x\"}"
+    expect(dsh.ToHostText(escaped) == "{\"uri\":\"file:\\/\\/" + rootSlashes + "\\/Work\\/a.py\",\"o\":\"" + homeSlashes + "\\/artifacts\\/x\"}")
+    expect(dsh.ToHostText("/usr/lib/rustlib/src/lib.rs") == "/usr/lib/rustlib/src/lib.rs")
+    const command = dsh.Wrap(cells.TextsOf(["rust-analyzer", "it's"]), .Some(root + "/Projects/app"), cells.TextsOf(["RUST_LOG=info"]))
+    expect(command.Size() == 3 && command.At(1) == "-c")
+    expect(command.At(2) == "cd '" + home + "/Projects/app' && exec env 'RUST_LOG=info' 'rust-analyzer' 'it'\\''s'")
+    expect(dsh.HasProgram("sh"))
+    expect(!dsh.HasProgram("no-such-tool-xyz"))
+}

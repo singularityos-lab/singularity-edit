@@ -239,6 +239,7 @@ fn outlineTagsQuery(def TsLanguageDef) Option<treesitter.Query> {
 }
 
 struct outlinePanelData {
+    shown cells.List<OutlineEntry>
     list Option<sit.ListBox>
     emptyLabel Option<sit.Label>
     stack Option<sit.Stack>
@@ -294,6 +295,8 @@ struct OutlinePanel implements cells.Handle<OutlinePanel> {
         cells.Read(self.cell, fn(data outlinePanelData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Disconnect(id)
     }
 
+    fn shown(self) cells.List<OutlineEntry> { cells.Read(self.cell, fn(data outlinePanelData) cells.List<OutlineEntry> { data.shown.Clone() }) }
+
     fn SetTitleSuffix(self, suffix Option<String>) void {
         if suffix.IsNone() || cells.IsText(suffix, "") {
             self.HeaderLbl().SetLabel(i18n.Tr("<small><b>OUTLINE</b></small>"))
@@ -303,12 +306,11 @@ struct OutlinePanel implements cells.Handle<OutlinePanel> {
     }
 
     fn SetEntries(self, entries cells.List<OutlineEntry>) void {
-        var row = unported("ts_outline:239", "cast from Sit.Widget? to Sit.ListBoxRow?")
-        while !row.IsNone() {
-            const next = unported("ts_outline:241", "cast from Sit.Widget? to Sit.ListBoxRow?")
-            self.List().Remove(values.Must(row))
-            row = next
+        while true {
+            const row = self.List().GetRowAtIndex(0) else { break }
+            self.List().Remove(row)
         }
+        self.shown().Clear()
         if entries.Size() == 0 {
             self.Stack().SetVisibleChildName("empty")
             return
@@ -333,17 +335,16 @@ struct OutlinePanel implements cells.Handle<OutlinePanel> {
             rowBox.Append(lineLbl)
             const lr = sit.NewListBoxRow()
             lr.SetChild(rowBox)
-            unported("ts_outline:275", "call GLib.Object.set_data on Sit.ListBoxRow")
+            self.shown().Add(e.Clone())
             self.List().Append(lr)
         }
         self.Stack().SetVisibleChildName("list")
     }
 
     fn OnRowActivated(self, row sit.ListBoxRow) void {
-        const e = unported("ts_outline:282", "call GLib.Object.get_data on Sit.ListBoxRow")
-        if !e.IsNull() {
-            self.EmitEntryActivated(e)
-        }
+        const index = row.GetIndex()
+        if index < 0 || index >= self.shown().Size() return
+        self.EmitEntryActivated(self.shown().At(index))
     }
 }
 
@@ -352,6 +353,7 @@ fn NoOutlinePanel() OutlinePanel { OutlinePanel { native = .None cell = cells.Nu
 fn outlinePanelFields() outlinePanelData {
 
     outlinePanelData {
+        shown = cells.Handles<OutlineEntry>()
         list = .None
         emptyLabel = .None
         stack = .None

@@ -130,6 +130,9 @@ struct EditWindow implements cells.Handle<EditWindow> {
 
     fn base(self) sinty.AppWindow { values.Must(self.native) }
 
+    /// Tells whether the window has its content.
+    fn Built(self) bool { cells.Read(self.cell, fn(data editWindowData) bool { !data.tabContainer.IsNone() }) }
+
     fn Weak(self) weakEditWindow { weakEditWindow { native = self.native cell = self.cell.Weak() } }
 
     fn Problems(self) ProblemsView { cells.Read(self.cell, fn(data editWindowData) ProblemsView { data.problems.Clone() }) }
@@ -1950,14 +1953,14 @@ fn editWindowFields() editWindowData {
     }
 }
 
-fn freshEditWindow() EditWindow {
-    const base = unported("window.vala", "base widget Singularity.Widgets.Window")
+fn freshEditWindow(app EditApp) EditWindow {
+    const base = app.Host().NewWindow(i18n.Tr("Edit"), 1100, 700)
     EditWindow { native = .Some(base) cell = cells.NewCell(editWindowFields()) }
 }
 
 fn NewEditWindow(app EditApp, settings appcore.Settings, sessionOwner bool, restoreSession bool) EditWindow {
-    const made = freshEditWindow()
-    made.base().Window.SetApplication(app.Clone())
+    const made = freshEditWindow(app)
+    KeepEditWindow(made)
     made.SetApp(app.Clone())
     made.SetSettings(settings.Clone())
     made.SetSessionOwner(sessionOwner)
@@ -1965,13 +1968,8 @@ fn NewEditWindow(app EditApp, settings appcore.Settings, sessionOwner bool, rest
         made.SetSidebarVisible(false)
     }
     made.BuildUi()
-    const closeAct = sit.NewSimpleAction("close", .None)
     const owner = made.Clone()
-    const chosen = fn(parameter appcore.Variant) void capture($owner) {
-        owner.base().Window.Close()
-    }
-    discard closeAct.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-    values.Must(made.base().Window.AsApplicationWindow()).AddAction(closeAct)
+    made.base().AddCommand("close", fn() void capture($owner) { owner.base().Window.Close() })
     const owner2 = made.Clone()
     discard made.base().Window.OnNotify("fullscreened", fn() void capture($owner2) {
         owner2.App().SyncDocumentActions()
@@ -1984,8 +1982,4 @@ fn NewEditWindow(app EditApp, settings appcore.Settings, sessionOwner bool, rest
     made.SetWorkspaceReady(true)
     made.App().AnnounceWorkspace(made)
     made
-}
-
-fn EditWindowOf(widget Option<sit.WidgetRef>) EditWindow {
-    return unported("window:11", "cast from Sit.Widget? to Singularity.Apps.EditWindow?")
 }

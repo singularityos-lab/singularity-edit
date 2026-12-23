@@ -1,0 +1,15 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.values
+
+test "plugins of the editor" {
+    const folder = cells.Or(values.EnvironmentText("SINGULARITY_EDIT_TEST_PLUGINS"), "../plugins")
+    var found = 0
+    for name in ["agents", "git", "terminal"] {
+        const plugin = sinty.ReadAppPlugin(values.JoinPath([folder, name, name + ".plugin"])) else { continue }
+        if plugin.IsHostedBy("dev.sinty.edit") { found += 1 }
+    }
+    expect(found == 3)
+}

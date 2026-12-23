@@ -1,0 +1,26 @@
+package main
+
+import sinty.cells
+
+fn changeIs(found cells.List<TextChange>, index i32, kind i32, start i32, count i32) bool {
+    const change = found.At(index)
+    change.Kind() == kind && change.Start() == start && change.Count() == count
+}
+
+test "line differences" {
+    const text = "one\ntwo\nthree\nfour\nfive\n"
+    expect(RepoCompare(text, text).Size() == 0)
+    const inserted = RepoCompare(text, "one\ntwo\nNEW\nthree\nfour\nfive\n")
+    expect(inserted.Size() == 1 && changeIs(inserted, 0, 1, 2, 1))
+    const deleted = RepoCompare(text, "one\ntwo\nfour\nfive\n")
+    expect(deleted.Size() == 1 && deleted.At(0).Kind() == 3 && deleted.At(0).Start() == 2)
+    expect(deleted.At(0).OldLines().Size() == 1 && deleted.At(0).OldLines().At(0) == "three")
+    const modified = RepoCompare(text, "one\nTWO\nthree\nfour\nFIVE\n")
+    expect(modified.Size() == 2 && modified.At(0).Kind() == 2 && modified.At(0).Start() == 1)
+    expect(modified.At(1).Start() == 4 && modified.At(1).OldLines().At(0) == "five")
+    const added = RepoCompare("", "x\ny\n")
+    expect(added.Size() == 1 && added.At(0).Kind() == 1 && added.At(0).Count() == 2)
+    const mixed = RepoCompare("a\nb\nc\nd\ne\nf\n", "a\nX\nc\nd\nY\nZ\nf\n")
+    expect(mixed.Size() == 2 && mixed.At(0).Kind() == 2 && mixed.At(0).Start() == 1)
+    expect(changeIs(mixed, 1, 2, 4, 2))
+}

@@ -721,7 +721,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
             self.EmitSaved()
             const window = EditWindowOf(self.base().GetRoot())
             if !window.IsNull() {
-                CloudActionsSyncBack(window.base().Window, self.File())
+                CloudActionsSyncBack(window, self.File())
             }
             break
         }
@@ -1162,6 +1162,7 @@ fn freshEditorTab() EditorTab {
 
 fn NewEditorTab(file platform.File, settings appcore.Settings) EditorTab {
     const made = freshEditorTab()
+    KeepEditorTab(made)
     made.base().SetOrientation(sit.Orientation.Vertical)
     made.base().SetSpacing(0)
     made.SetFile(file.Clone())
@@ -1178,8 +1179,8 @@ fn NewEditorTab(file platform.File, settings appcore.Settings) EditorTab {
     scroll.SetHexpand(true)
     scroll.SetVexpand(true)
     made.SetBuffer(sit.NewTextBuffer(.None))
-    SourceTextMatchBrackets(made.Buffer())
     made.SetView(sinty.NewSourceViewWithBuffer(made.Buffer()).View)
+    SourceTextMatchBrackets(made.View())
     SourceTextCompleteSnippets(made.View())
     made.View().SetMonospace(true)
     sinty.SourceViewFrom(made.View()).SetAutoIndent(true)
@@ -1239,7 +1240,3 @@ fn NewEditorTab(file platform.File, settings appcore.Settings) EditorTab {
 }
 
 fn EditorTabSyncLoadLimit() i64 { i64.From(512 * 1024) }
-
-fn EditorTabOf(widget Option<sit.WidgetRef>) EditorTab {
-    return unported("editor_tab:12", "cast from Sit.Widget? to Singularity.Apps.EditorTab?")
-}

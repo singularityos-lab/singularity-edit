@@ -1,8 +1,16 @@
 package main
 
-import sinty.cells
+import sinty
+import sinty.i18n
+import std.path
+import std.process
 
-fn Main(args cells.List<String>) i32 {
-    const app = NewEditApp()
-    return app.base().Native.Run(args.Clone())
+fn localeDirectory() String {
+    const executable = process.Executable() else { return "/usr/share/locale" }
+    path.Parent(path.Parent(executable)) + "/share/locale"
+}
+
+fn main(args [String]) i32 {
+    i18n.SetLocale("singularity-edit", localeDirectory())
+    sinty.RunApp<editState>("dev.sinty.edit", "singularity-edit", i18n.Tr("Edit"), true, args, newEditState)
 }

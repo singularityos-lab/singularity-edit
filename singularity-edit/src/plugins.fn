@@ -1,0 +1,35 @@
+package main
+
+import sinty
+import sinty.cells
+
+@threadlocal
+var activePlugins cells.Map<String, EditPlugin> = cells.TextMap<EditPlugin>(fn(value EditPlugin) EditPlugin { value.Clone() })
+
+/// Loads the plugins of the editor, which are linked in the program and turned on and off by their .plugin files.
+fn LoadEditPlugins(app EditApp) void {
+    const host = sinty.NewAppPluginHost("dev.sinty.edit", "edit", sinty.PluginSettings())
+    linkPlugin(host, app, "edit-git")
+    linkPlugin(host, app, "edit-terminal")
+    linkPlugin(host, app, "edit-agents")
+    host.OnPluginRemoved(fn(info sinty.AppPlugin) void {
+        const plugin = activePlugins.With(fn(all cells.Map<String, EditPlugin>) Option<EditPlugin> capture(info) { all.Take(info.Module) }) else { return }
+        plugin.Deactivate()
+    })
+    host.Load()
+}
+
+fn linkPlugin(host sinty.AppPluginHost, app EditApp, module String) void {
+    const owner = app.Clone()
+    host.AddLinked(module, fn() void capture($owner, $module) {
+        const plugin = newEditPlugin(module)
+        activePlugins.With(fn(all cells.Map<String, EditPlugin>) void capture(module, plugin) { all.Set(module, plugin) })
+        plugin.Activate(owner)
+    })
+}
+
+fn newEditPlugin(module String) EditPlugin {
+    if module == "edit-git" return NewEditGitPlugin().base.Clone()
+    if module == "edit-terminal" return NewEditTerminalPlugin().base.Clone()
+    NewPlugin().base.Clone()
+}

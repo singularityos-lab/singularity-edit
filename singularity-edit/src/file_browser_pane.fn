@@ -275,7 +275,8 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
                 break
             }
             const m = got.Clone()
-            unported("file_browser_pane:160", "signal GLib.FileMonitor.changed")
+            const owner = self.Clone()
+            discard m.OnChanged(fn(_file platform.File, _other platform.File, _change platform.FileChange) void capture($owner) { owner.QueueRefresh() })
             self.Monitors().Add(m.Clone())
             break
         }

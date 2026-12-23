@@ -2,95 +2,124 @@ package main
 
 import sinty
 import sinty.cells
+import sinty.fibers
 import sinty.jsondoc
+import sinty.platform
 import sinty.values
 import sit
+import std.text as strings
 
-struct editIntentsData {
-    made bool
+/// Why an intent could not be served.
+struct intentProblem {
+    failure sinty.IntentFailure
+    message String
 }
 
-struct EditIntents implements cells.Handle<EditIntents> {
-    cell cells.Cell<editIntentsData>
-
-    fn Clone(self) EditIntents { EditIntents { cell = self.cell.Clone() } }
-
-    fn Same(self, other EditIntents) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
+fn intentWindow(app EditApp) Result<EditWindow, intentProblem> {
+    app.ShowWindow()
+    const window = app.ActiveEditWindow()
+    if window.IsNull() return .Err(intentProblem { failure = .NotFound message = "the editor window is not open" })
+    .Ok(window)
 }
 
-fn NoEditIntents() EditIntents { EditIntents { cell = cells.NullCell<editIntentsData>() } }
-
-fn editIntentsFields() editIntentsData {
-
-    editIntentsData {
-        made = true
-    }
+fn intentTab(app EditApp) Result<EditorTab, intentProblem> {
+    const window = intentWindow(app) else problem { return .Err($problem) }
+    const tab = window.GetCurrentTab()
+    if tab.IsNull() return .Err(intentProblem { failure = .NotFound message = "no document is open" })
+    .Ok(tab)
 }
 
-fn freshEditIntents() EditIntents {
-
-    EditIntents { cell = cells.NewCell(editIntentsFields()) }
+/// Describes a document: its path, its language and whether it has unsaved changes.
+fn tabBrief(tab EditorTab) jsondoc.Object {
+    const brief = jsondoc.NewObject()
+    brief.SetStringMember("path", if tab.File().IsNull() { "" } else { cells.Or(tab.File().GetPath(), tab.File().GetUri()) })
+    brief.SetStringMember("language", cells.Or(tab.GetLanguageId(), ""))
+    brief.SetBooleanMember("modified", tab.Buffer().GetModified())
+    brief
 }
 
-fn NewEditIntents() EditIntents {
-    const made = freshEditIntents()
-    made
+fn selectedText(tab EditorTab) String {
+    const selection = sinty.TextSelection(tab.Buffer())
+    if !selection.Any return ""
+    sit.TextBufferRangeText(tab.Buffer(), selection.Start, selection.End, true)
 }
 
-fn EditIntentsText(args jsondoc.Object, key String) String {
-    return args.GetStringMember(key) if args.HasMember(key) else ""
+fn objectText(value jsondoc.Object) String { jsondoc.ToString(LspDocumentObjNode(value), false) }
+
+fn addEditIntent(
+    app EditApp,
+    name String,
+    description String,
+    schema String,
+    risk sinty.IntentRisk,
+    $serve fn(EditApp, jsondoc.Object) Result<String, intentProblem>
+) void {
+    const owner = app.Clone()
+    app.Host().AddIntent(name, description, schema, risk, fn(call sinty.AgentCall) void capture($owner, $serve) {
+        const parsed = jsondoc.Parse(call.Arguments) else { jsondoc.NoNode() }
+        const arguments = if parsed.IsNull() { jsondoc.NewObject() } else { parsed.GetObject() }
+        match serve(owner, arguments) {
+            Ok(answer): sinty.ReplyIntent(call, answer)
+            Err(problem): sinty.FailIntent(call, problem.failure, problem.message)
+        }
+    })
 }
 
-fn EditIntentsWindow(app sit.Application) Result<EditWindow, values.Fault> {
-    app.Activate()
-    const w = EditWindowOf(app.GetActiveWindow())
-    if w.IsNull() {
-        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "the editor window is not open"))
-    }
-    return .Ok(w)
-}
-
-fn EditIntentsTab(app sit.Application) Result<EditorTab, values.Fault> {
-    const got = EditIntentsWindow(app) else fault { return .Err(fault) }
-    const t = got.GetCurrentTab()
-    if t.IsNull() {
-        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no document is open"))
-    }
-    return .Ok(t)
-}
-
-fn EditIntentsBrief(t EditorTab) jsondoc.Node {
-    const b = jsondoc.NewBuilder()
-    b.BeginObject()
-    b.SetMemberName("path")
-    b.AddStringValue(cells.Or(t.File().GetPath(), t.File().GetUri()) if !t.File().IsNull() else "")
-    b.SetMemberName("language")
-    b.AddStringValue(cells.Or(t.GetLanguageId(), ""))
-    b.SetMemberName("modified")
-    b.AddBooleanValue(t.Buffer().GetModified())
-    b.EndObject()
-    return b.GetRoot()
-}
-
-fn EditIntentsSelection(t EditorTab) String {
-    var a = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-    var b = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-    const selection = sinty.TextSelection(t.Buffer())
-    a = selection.Start
-    b = selection.End
-    return sit.TextBufferRangeText(t.Buffer(), a, b, true) if selection.Any else ""
-}
-
-fn EditIntentsInstall(app sinty.Application) void {
-    const agent = unported("agent_intents:37", "member Singularity.Application.agent of Singularity.Application")
-    unported("agent_intents:38", "AddIntent takes only name String, description String, schema String, risk IntentRisk")
-    unported("agent_intents:45", "AddIntent takes only name String, description String, schema String, risk IntentRisk")
-    unported("agent_intents:51", "AddIntent takes only name String, description String, schema String, risk IntentRisk")
-    unported("agent_intents:62", "AddIntent takes only name String, description String, schema String, risk IntentRisk")
-    unported("agent_intents:72", "AddIntent takes only name String, description String, schema String, risk IntentRisk")
-    unported("agent_intents:80", "call Singularity.AppAgent.set_context_provider on Singularity.AppAgent")
+/// Tells the system agent what it can do in the editor.
+fn installEditIntents(app EditApp) void {
+    addEditIntent(app, "edit_open", "Open a file, optionally at a line.",
+        "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"line\":{\"type\":\"integer\"}},\"required\":[\"path\"]}",
+        .Read, fn(owner EditApp, given jsondoc.Object) Result<String, intentProblem> {
+            const line = if given.HasMember("line") { values.IntOfI64(given.GetIntMember("line")) } else { -1 }
+            const window = intentWindow(owner) else problem { return .Err($problem) }
+            discard window.OpenFile(platform.FileForPath(given.GetStringMember("path")), line, -1)
+            const tab = intentTab(owner) else problem { return .Err($problem) }
+            .Ok(objectText(tabBrief(tab)))
+        })
+    addEditIntent(app, "edit_open_folder", "Open a project folder in the sidebar.",
+        "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}",
+        .Read, fn(owner EditApp, given jsondoc.Object) Result<String, intentProblem> {
+            const window = intentWindow(owner) else problem { return .Err($problem) }
+            window.OpenFolder(platform.FileForPath(given.GetStringMember("path")))
+            .Ok("null")
+        })
+    addEditIntent(app, "edit_read", "Read the text and the selection of the open document.",
+        "{\"type\":\"object\",\"properties\":{}}",
+        .Read, fn(owner EditApp, _given jsondoc.Object) Result<String, intentProblem> {
+            const tab = intentTab(owner) else problem { return .Err($problem) }
+            const brief = tabBrief(tab)
+            const start = sit.TextBufferStartIter(tab.Buffer())
+            brief.SetStringMember("text", sit.TextBufferRangeText(tab.Buffer(), start, sit.TextBufferEndIter(tab.Buffer()), true))
+            brief.SetStringMember("selection", selectedText(tab))
+            .Ok(objectText(brief))
+        })
+    addEditIntent(app, "edit_insert", "Write text at the cursor, replacing the selection. The user sees it appear and can undo it.",
+        "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}",
+        .Undoable, fn(owner EditApp, given jsondoc.Object) Result<String, intentProblem> {
+            const tab = intentTab(owner) else problem { return .Err($problem) }
+            tab.Buffer().BeginUserAction()
+            discard tab.Buffer().DeleteSelection(true, true)
+            tab.Buffer().InsertAtCursor(given.GetStringMember("text"))
+            tab.Buffer().EndUserAction()
+            .Ok(objectText(tabBrief(tab)))
+        })
+    addEditIntent(app, "edit_save", "Save the open document.",
+        "{\"type\":\"object\",\"properties\":{}}",
+        .Irreversible, fn(owner EditApp, _given jsondoc.Object) Result<String, intentProblem> {
+            const tab = intentTab(owner) else problem { return .Err($problem) }
+            if tab.File().IsNull() return .Err(intentProblem { failure = .InvalidArgument message = "the document has no file yet" })
+            tab.Save()
+            .Ok(objectText(tabBrief(tab)))
+        })
+    const owner = app.Clone()
+    app.Host().SetContextProvider(fn() String capture($owner) {
+        const active = owner.base().Native.GetActiveWindow() else { return "" }
+        const window = EditWindowOf(.Some(active.AsWidget()))
+        if window.IsNull() return ""
+        const tab = window.GetCurrentTab()
+        if tab.IsNull() return ""
+        const brief = tabBrief(tab)
+        brief.SetStringMember("selection", selectedText(tab))
+        objectText(brief)
+    })
 }

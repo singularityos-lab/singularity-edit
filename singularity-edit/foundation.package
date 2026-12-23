@@ -17,6 +17,7 @@ dependency sinty.streams 0.1.0 path ../../libsinty-own/repo/streams
 dependency sinty.services 0.1.23 path ../../libsinty-own/repo/services
 dependency sinty.system 0.1.15 path ../../libsinty-own/repo/system
 dependency sinty.keychain 0.2.0 path ../../libsinty-own/repo/keychain
+dependency sinty.terminal 0.1.0 path ../../libsinty-own/repo/terminal
 dependency sinty.webview 0.1.0 path ../../libsinty-own/repo/webview
 dependency sinty.numeric 0.1.4 path ../../libsinty-own/repo/numeric
 dependency sinty 0.1.62 path ../../libsinty-own/repo/sinty
