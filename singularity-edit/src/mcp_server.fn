@@ -94,7 +94,7 @@ struct McpServer implements cells.Handle<McpServer> {
             }
             var node = jsondoc.NewNode(jsondoc.NodeType.Object)
             node.SetObject(reply)
-            return .Some(jsondoc.ToString(node, false) + "\n")
+            return .Some(jsondoc.ToString(node, false))
         }
         match failure {
             Some(e): {

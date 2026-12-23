@@ -347,7 +347,7 @@ fn NewChangedFile() ChangedFile {
 
 struct agentTerminalData {
     proc streams.Subprocess
-    output cells.Writer
+    output values.Octets
     limit i64
     truncated bool
     done bool
@@ -371,9 +371,9 @@ struct AgentTerminal implements cells.Handle<AgentTerminal> {
 
     fn SetProc(self, value streams.Subprocess) void { self.cell.Edit(fn(&data agentTerminalData) void capture(value) { data.proc = value.Clone() }) }
 
-    fn Output(self) cells.Writer { cells.Read(self.cell, fn(data agentTerminalData) cells.Writer { data.output.Clone() }) }
+    fn Output(self) values.Octets { cells.Read(self.cell, fn(data agentTerminalData) values.Octets { data.output.Clone() }) }
 
-    fn SetOutput(self, value cells.Writer) void { self.cell.Edit(fn(&data agentTerminalData) void capture(value) { data.output = value.Clone() }) }
+    fn SetOutput(self, value values.Octets) void { self.cell.Edit(fn(&data agentTerminalData) void capture(value) { data.output = value.Clone() }) }
 
     fn Limit(self) i64 { cells.Read(self.cell, fn(data agentTerminalData) i64 { data.limit }) }
 
@@ -406,7 +406,7 @@ fn agentTerminalFields() agentTerminalData {
 
     agentTerminalData {
         proc = streams.NoSubprocess()
-        output = cells.NewWriter()
+        output = values.NewOctets(0)
         limit = i64.From(1024 * 1024)
         truncated = false
         done = false
@@ -1446,9 +1446,12 @@ struct AgentSession implements cells.Handle<AgentSession> {
                 }
                 const n = got
                 if n <= 0 break
-                t.Output().Append(buf.TextAt(0, values.IntOfI64(n)))
-                if i64.From(t.Output().Len()) > t.Limit() {
-                    t.Output().Erase(0, values.IntOfI64(i64.From(t.Output().Len()) - t.Limit()))
+                t.Output().AddRange(buf, 0, values.IntOfI64(n))
+                const kept = i64.From(t.Output().Size())
+                if kept > t.Limit() {
+                    const rest = values.NewOctets(0)
+                    rest.AddRange(t.Output(), values.IntOfI64(kept - t.Limit()), values.IntOfI64(t.Limit()))
+                    t.SetOutput(rest)
                     t.SetTruncated(true)
                 }
             }
@@ -1480,7 +1483,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
             return
         }
         const res = jsondoc.NewObject()
-        res.SetStringMember("output", values.ValidText(t.Output().Text()))
+        res.SetStringMember("output", t.Output().Text())
         res.SetBooleanMember("truncated", t.Truncated())
         if t.Done() {
             res.SetObjectMember("exitStatus", AgentSessionExitObject(t))
@@ -1504,7 +1507,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
 
     fn TerminalOutput(self, id String) String {
         const t = values.ValueOr<AgentTerminal>(self.Terminals().Get(id), NoAgentTerminal())
-        return values.ValidText(t.Output().Text()) if !t.IsNull() else ""
+        return t.Output().Text() if !t.IsNull() else ""
     }
 }
 
