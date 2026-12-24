@@ -431,10 +431,10 @@ struct DapClient implements cells.Handle<DapClient> {
                 }
                 if !failure.IsNone() break
                 if length <= 0 continue
-                const buf = values.NewOctets(values.IntOfI64(length + 1))
+                const buf = values.NewOctets(values.IntOfI64(length))
                 var read u64 = 0
                 var count i64 = 0
-                const got = self.Input().ReadAll(buf.Slice(0, values.IntOfI64(length)), &count, streams.NoCancellable()) else fault {
+                const got = self.Input().ReadAll(buf, &count, streams.NoCancellable()) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -443,7 +443,6 @@ struct DapClient implements cells.Handle<DapClient> {
                     self.Shutdown()
                     return
                 }
-                buf.Set(values.IntOfI64(length), 0)
                 const parser = jsondoc.NewParser()
                 var text = buf.TextAt(0, values.IntOfI64(length))
                 if !self.Dsh().IsNull() {
