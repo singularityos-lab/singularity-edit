@@ -280,3 +280,7 @@ if iride.found()
   )
 endif
 
+
+install_subdir('guide/C',
+  install_dir: get_option('datadir') / 'singularity' / 'help'
+)
