@@ -722,10 +722,8 @@ struct GitDocument implements cells.Handle<GitDocument> {
     fn Update(self) void {
         if self.Head().IsNone() || self.Doc().IsNull() return
         const buffer = self.Doc().GetBuffer()
-        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        s = sit.TextBufferIterAtOffset(buffer, 0)
-        e = sit.TextBufferIterAtOffset(buffer, -1)
+        const s = sit.TextBufferIterAtOffset(buffer, 0)
+        const e = sit.TextBufferIterAtOffset(buffer, -1)
         self.SetChanges(RepoCompare(cells.OrEmpty(self.Head()), sit.TextBufferRangeText(buffer, s, e, false)))
         self.Gutter().Clear()
         for c in self.Changes().Items() {
@@ -789,11 +787,9 @@ struct GitDocument implements cells.Handle<GitDocument> {
         const buffer = self.Doc().GetBuffer()
         var l2 = c.Start()
         while l2 < c.Start() + c.Count() {
-            var ls = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-            var le = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
             const step = sinty.TextBufferIterAtLine(buffer, l2)
-            ls = step.At
-            le = ls
+            const ls = step.At
+            var le = ls
             if !sit.TextIterEndsLine(le) {
                 const step2 = sit.TextIterForwardToLineEnd(le)
                 le = step2.At
@@ -819,8 +815,8 @@ struct GitDocument implements cells.Handle<GitDocument> {
 
     fn RevertChange(self, c TextChange) void {
         const buffer = self.Doc().GetBuffer()
-        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var s = sit.TextBufferIterAtOffset(buffer, 0)
+        var e = sit.TextBufferIterAtOffset(buffer, 0)
         if c.Start() >= buffer.GetLineCount() {
             s = sit.TextBufferIterAtOffset(buffer, -1)
         } else {

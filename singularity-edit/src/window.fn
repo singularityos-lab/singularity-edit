@@ -338,6 +338,14 @@ struct EditWindow implements cells.Handle<EditWindow> {
     fn BuildUi(self) void {
         self.base().SetTitle(i18n.TrIn("singularity-edit", "Edit"))
         self.base().Window.SetDefaultSize(1100, 700)
+        const overlay = sit.NewOverlay()
+        const pages = sit.NewStack()
+        pages.SetHexpand(true)
+        pages.SetVexpand(true)
+        pages.SetTransitionType(sit.StackTransitionType.Crossfade)
+        overlay.SetChild(pages)
+        self.SetRootOverlay(overlay)
+        self.SetRootStack(pages)
         self.RootStack().SetTransitionDuration(180)
         const wp = sinty.NewWelcomePage("", "", "")
         ShapeAppIcon(wp, "dev.sinty.edit")
@@ -723,9 +731,8 @@ struct EditWindow implements cells.Handle<EditWindow> {
     }
 
     fn OpenFolderDialog(self, start platform.File) void {
-        const dsh = DshGetDefault()
         const owner = self.Clone()
-        AskFolder(self.base().Window, platform.FileForPath(dsh.HostRoot()) if !dsh.IsNull() else platform.NoFile(), start.Clone() if !start.IsNull() else self.ProjectFolder(), NewFileChosen(fn(file platform.File) void capture($owner) {
+        AskFolder(self.base().Window, i18n.TrIn("singularity-edit", "Open Folder"), i18n.TrIn("singularity-edit", "Open"), start.Clone() if !start.IsNull() else self.ProjectFolder(), NewFileChosen(fn(file platform.File) void capture($owner) {
             owner.OpenFolder(file)
         }))
     }
@@ -777,9 +784,8 @@ struct EditWindow implements cells.Handle<EditWindow> {
     }
 
     fn OpenFileDialog(self, folder platform.File) void {
-        const dsh = DshGetDefault()
         const owner = self.Clone()
-        AskFile(self.base().Window, platform.FileForPath(dsh.HostRoot()) if !dsh.IsNull() else platform.NoFile(), folder, NewFileChosen(fn(file platform.File) void capture($owner) {
+        AskFile(self.base().Window, "Open File", "Open", folder, NewFileChosen(fn(file platform.File) void capture($owner) {
             owner.AddTab(file)
         }))
     }
@@ -1002,8 +1008,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
     }
 
     fn CursorPopover(self, tab EditorTab) sit.Popover {
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtMark(tab.Buffer(), tab.Buffer().GetInsert())
+        const it = sit.TextBufferIterAtMark(tab.Buffer(), tab.Buffer().GetInsert())
         var r = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
         r = sit.TextViewIterLocation(tab.View(), it)
         var wx = 0
@@ -1232,11 +1237,9 @@ struct EditWindow implements cells.Handle<EditWindow> {
         var seed Option<String> = .None
         const tab = self.GetCurrentTab()
         if !tab.IsNull() {
-            var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-            var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
             const selection = sinty.TextSelection(tab.Buffer())
-            s = selection.Start
-            e = selection.End
+            const s = selection.Start
+            const e = selection.End
             if selection.Any && sit.TextIterLine(s) == sit.TextIterLine(e) {
                 seed = .Some(sit.TextBufferRangeText(tab.Buffer(), s, e, false))
             }
@@ -1565,7 +1568,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
     }
 
     fn OpenPalette(self) void {
-        AskPalette(self.Palette(), self.BuildPaletteItems())
+        FillPalette(self.Palette(), self.BuildPaletteItems())
         self.Palette().Open()
     }
 

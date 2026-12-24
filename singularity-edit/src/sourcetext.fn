@@ -70,10 +70,11 @@ fn SourceTextLanguageName(buffer sit.TextBuffer) Option<String> {
     .Some(catalog.NameAt(at))
 }
 
-/// Picks the language that fits a file name and returns its id.
+/// Picks the language that fits a file name and returns its id; a name that fits none keeps the language.
 fn SourceTextChooseLanguage(buffer sit.TextBuffer, name String) Option<String> {
-    const id = sinty.SetSourceBufferLanguageForFile(buffer, name)
+    const id = sinty.SourceLanguages().Guess(name, "")
     if id == "" return .None
+    sinty.SetSourceBufferLanguage(buffer, id)
     .Some(id)
 }
 
@@ -167,7 +168,7 @@ fn SourceTextOnEdits(buffer sit.TextBuffer, run Plain) u64 {
     const undo = run.Clone()
     const selected = run.Clone()
     const history = buffer.OnUndoStateChanged(fn() void capture($undo) { undo.Call() })
-    const selection = buffer.OnMarkSet(fn(_place sit.TextIter, _mark sit.TextMark) void capture($selected) { selected.Call() })
+    const selection = buffer.OnHasSelectionChanged(fn() void capture($selected) { selected.Call() })
     KeepHandlers(history, selection)
 }
 

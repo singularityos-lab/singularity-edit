@@ -279,10 +279,8 @@ struct LspDocument implements cells.Handle<LspDocument> {
     }
 
     fn BufferText(self) String {
-        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        s = sit.TextBufferIterAtOffset(self.Tab().Buffer(), 0)
-        e = sit.TextBufferIterAtOffset(self.Tab().Buffer(), -1)
+        const s = sit.TextBufferIterAtOffset(self.Tab().Buffer(), 0)
+        const e = sit.TextBufferIterAtOffset(self.Tab().Buffer(), -1)
         return sit.TextBufferRangeText(self.Tab().Buffer(), s, e, true)
     }
 
@@ -413,10 +411,8 @@ struct LspDocument implements cells.Handle<LspDocument> {
     }
 
     fn ClearDecorations(self) void {
-        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        s = sit.TextBufferIterAtOffset(self.Tab().Buffer(), 0)
-        e = sit.TextBufferIterAtOffset(self.Tab().Buffer(), -1)
+        const s = sit.TextBufferIterAtOffset(self.Tab().Buffer(), 0)
+        const e = sit.TextBufferIterAtOffset(self.Tab().Buffer(), -1)
         for name in cells.TextsOf(["lsp-error", "lsp-warning", "lsp-info"]).Items() {
             const t = self.Tab().Buffer().GetTagTable().Lookup(name)
             if !t.IsNone() {
@@ -474,8 +470,7 @@ struct LspDocument implements cells.Handle<LspDocument> {
 
     fn GotoDefinition(self) bool {
         if self.Client().IsNull() || !self.Client().Supports("definitionProvider") return false
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
+        const it = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
         self.FlushChange()
         var result = jsondoc.NoNode()
         var failure Option<values.Fault> = .None
@@ -547,10 +542,8 @@ struct LspDocument implements cells.Handle<LspDocument> {
     }
 
     fn WordAtCursor(self) String {
-        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        s = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
-        e = s
+        var s = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
+        var e = s
         while !sit.TextIterStartsLine(s) {
             var p = s
             const step = sit.TextIterBackwardChar(p)
@@ -570,8 +563,7 @@ struct LspDocument implements cells.Handle<LspDocument> {
 
     fn Rename(self, newName String) jsondoc.Object {
         if self.Client().IsNull() || !self.Client().Supports("renameProvider") return jsondoc.NoObject()
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
+        const it = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
         self.FlushChange()
         const prm = self.PositionParams(it)
         prm.SetStringMember("newName", newName)
@@ -600,8 +592,7 @@ struct LspDocument implements cells.Handle<LspDocument> {
 
     fn CodeActions(self) jsondoc.Array {
         if self.Client().IsNull() || !self.Client().Supports("codeActionProvider") return jsondoc.NoArray()
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
+        const it = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
         self.FlushChange()
         const line = sit.TextIterLine(it)
         const diags = jsondoc.NewArray()

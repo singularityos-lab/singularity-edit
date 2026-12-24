@@ -119,15 +119,13 @@ struct FindBar implements cells.Handle<FindBar> {
 
     fn FindNext(self) void {
         if self.Ctx().IsNull() || self.Buf().IsNone() return
-        var iter = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        iter = sit.TextBufferIterAtMark(values.Must(self.Buf()), values.Must(self.Buf()).GetInsert())
-        var selEnd = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        selEnd = sit.TextBufferIterAtMark(values.Must(self.Buf()), values.Must(self.Buf()).GetSelectionBound())
+        var iter = sit.TextBufferIterAtMark(values.Must(self.Buf()), values.Must(self.Buf()).GetInsert())
+        const selEnd = sit.TextBufferIterAtMark(values.Must(self.Buf()), values.Must(self.Buf()).GetSelectionBound())
         if sit.TextIterCompare(selEnd, iter) > 0 {
             iter = selEnd
         }
-        var ms = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var me = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var ms = iter
+        var me = iter
         if self.Ctx().Forward(iter, &ms, &me) {
             sit.TextBufferSelectRange(values.Must(self.Buf()), ms, me)
             self.ScrollToSelection()
@@ -137,10 +135,9 @@ struct FindBar implements cells.Handle<FindBar> {
 
     fn FindPrev(self) void {
         if self.Ctx().IsNull() || self.Buf().IsNone() return
-        var iter = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        iter = sit.TextBufferIterAtMark(values.Must(self.Buf()), values.Must(self.Buf()).GetInsert())
-        var ms = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var me = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        const iter = sit.TextBufferIterAtMark(values.Must(self.Buf()), values.Must(self.Buf()).GetInsert())
+        var ms = iter
+        var me = iter
         if self.Ctx().Backward(iter, &ms, &me) {
             sit.TextBufferSelectRange(values.Must(self.Buf()), ms, me)
             self.ScrollToSelection()
@@ -158,11 +155,9 @@ struct FindBar implements cells.Handle<FindBar> {
 
     fn ReplaceCurrent(self) void {
         if self.Ctx().IsNull() || self.Buf().IsNone() return
-        var ms = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var me = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         const selection = sinty.TextSelection(values.Must(self.Buf()))
-        ms = selection.Start
-        me = selection.End
+        const ms = selection.Start
+        const me = selection.End
         if !selection.Any {
             self.FindNext()
             return
@@ -328,6 +323,6 @@ fn NewFindBar() FindBar {
     const owner11 = made.Clone()
     discard made.WrapBtn().OnNotify("active", fn() void capture($owner11) { discard owner11.SyncSettings() })
     const owner12 = made.Clone()
-    discard made.SearchEntry().OnNotify("text", fn() void capture($owner12) { discard owner12.OnSearchChanged() })
+    discard made.SearchEntry().OnChanged(fn() void capture($owner12) { discard owner12.OnSearchChanged() })
     made
 }

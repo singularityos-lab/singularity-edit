@@ -29,53 +29,78 @@ fn NewFileChosen($run fn(platform.File) void) FileChosen { FileChosen { cell = c
 
 fn runFileChosen(call fn(platform.File) void, file platform.File) void { call(file) }
 
-struct askData {
-    made bool
+fn askDialog(title String, accept String) sit.FileDialog {
+    const dialog = sit.NewFileDialog()
+    dialog.SetTitle(title)
+    dialog.SetAcceptLabel(accept)
+    dialog
 }
 
-struct Ask implements cells.Handle<Ask> {
-    cell cells.Cell<askData>
-
-    fn Clone(self) Ask { Ask { cell = self.cell.Clone() } }
-
-    fn Same(self, other Ask) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
-}
-
-fn NoAsk() Ask { Ask { cell = cells.NullCell<askData>() } }
-
-fn askFields() askData {
-
-    askData {
-        made = true
+fn startIn(dialog sit.FileDialog, start platform.File) void {
+    if start.IsNull() return
+    match start.GetPath() {
+        Some(path): { dialog.SetInitialFolder(path) }
+        None: {}
     }
 }
 
-fn freshAsk() Ask {
-
-    Ask { cell = cells.NewCell(askFields()) }
+/// Asks for a folder, beginning in start, and hands the answer to done; a dismissed dialog calls nothing.
+fn AskFolder(window sit.Window, title String, accept String, start platform.File, done FileChosen) void {
+    const dialog = askDialog(title, accept)
+    startIn(dialog, start)
+    const chosen = done.Clone()
+    dialog.SelectFolderAsync(.Some(window), .None, fn(asked sit.FileDialog, $result sit.FileDialogResult) void capture($chosen) {
+        match asked.SelectFolderFinish($result) {
+            Ok(place): { chosen.Call(platform.FileForCommandLine(place)) }
+            Err(problem): { discard problem }
+        }
+    })
 }
 
-fn NewAsk() Ask {
-    const made = freshAsk()
-    made
+/// Asks for a file to open, beginning in start.
+fn AskFile(window sit.Window, title String, accept String, start platform.File, done FileChosen) void {
+    const dialog = askDialog(title, accept)
+    startIn(dialog, start)
+    const chosen = done.Clone()
+    dialog.OpenAsync(.Some(window), .None, fn(asked sit.FileDialog, $result sit.FileDialogResult) void capture($chosen) {
+        match asked.OpenFinish($result) {
+            Ok(place): { chosen.Call(platform.FileForCommandLine(place)) }
+            Err(problem): { discard problem }
+        }
+    })
 }
 
-fn AskFolder(window sit.Window, shortcut platform.File, start platform.File, done FileChosen) void {
-    done.Call(platform.FileForPath("/"))
+/// Asks where to save, proposing the folder and the name of initial.
+fn AskSave(window Option<sit.Window>, title String, accept String, initial platform.File, done FileChosen) void {
+    const dialog = askDialog(title, accept)
+    if !initial.IsNull() {
+        match initial.GetPath() {
+            Some(path): { dialog.SetInitialFile(path) }
+            None: {}
+        }
+    }
+    const chosen = done.Clone()
+    dialog.SaveAsync(window, .None, fn(asked sit.FileDialog, $result sit.FileDialogResult) void capture($chosen) {
+        match asked.SaveFinish($result) {
+            Ok(place): { chosen.Call(platform.FileForCommandLine(place)) }
+            Err(problem): { discard problem }
+        }
+    })
 }
 
-fn AskFile(window sit.Window, shortcut platform.File, start platform.File, done FileChosen) void {
-    done.Call(platform.FileForPath("/"))
-}
-
-fn AskSave(window Option<sit.Window>, initial platform.File, done FileChosen) void {
-    done.Call(platform.FileForPath("/"))
-}
-
-fn AskPalette(palette sinty.CommandPalette, items cells.List<PaletteCommand>) void {
-    palette.Open()
+/// Lists the commands in the palette and runs the one picked.
+fn FillPalette(palette sinty.CommandPalette, items cells.List<PaletteCommand>) void {
+    const picked = items.Clone()
+    palette.Fill(items.Size(), fn(index i32) sinty.CommandPaletteItem capture(items) {
+        const command = items.At(index)
+        sinty.CommandPaletteItem {
+            IconName = command.IconName()
+            Title = command.Title()
+            Subtitle = cells.OrEmpty(command.Subtitle())
+            Hotkey = cells.OrEmpty(command.Shortcut())
+            Category = cells.OrEmpty(command.Group())
+        }
+    }, fn(index i32) void capture($picked) {
+        if index < picked.Size() { picked.At(index).EmitChosen() }
+    })
 }

@@ -185,10 +185,8 @@ struct CollabDocument implements cells.Handle<CollabDocument> {
     }
 
     fn BufferText(self) String {
-        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        s = sit.TextBufferIterAtOffset(self.Tab().Buffer(), 0)
-        e = sit.TextBufferIterAtOffset(self.Tab().Buffer(), -1)
+        const s = sit.TextBufferIterAtOffset(self.Tab().Buffer(), 0)
+        const e = sit.TextBufferIterAtOffset(self.Tab().Buffer(), -1)
         return sit.TextBufferRangeText(self.Tab().Buffer(), s, e, false)
     }
 
@@ -202,10 +200,8 @@ struct CollabDocument implements cells.Handle<CollabDocument> {
         SharedBindingDiff(before, valueValue, &start, &removed, &result)
         inserted = .Some(strings.Copy(result))
         self.SetApplying(true)
-        var a = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var b = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        a = sit.TextBufferIterAtOffset(self.Tab().Buffer(), start)
-        b = sit.TextBufferIterAtOffset(self.Tab().Buffer(), start + removed)
+        var a = sit.TextBufferIterAtOffset(self.Tab().Buffer(), start)
+        var b = sit.TextBufferIterAtOffset(self.Tab().Buffer(), start + removed)
         self.Tab().Buffer().BeginIrreversibleAction()
         if removed > 0 {
             const offset = sit.TextIterOffset(a)
@@ -234,8 +230,7 @@ struct CollabDocument implements cells.Handle<CollabDocument> {
     }
 
     fn SendPresence(self) void {
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
+        const it = sit.TextBufferIterAtMark(self.Tab().Buffer(), self.Tab().Buffer().GetInsert())
         const stateValue = jsondoc.NewObject()
         stateValue.SetStringMember("name", values.RealName() if values.RealName() != "Unknown" else values.UserName())
         stateValue.SetIntMember("line", i64.From(sit.TextIterLine(it)))
@@ -256,18 +251,16 @@ struct CollabDocument implements cells.Handle<CollabDocument> {
         p.SetColumn(values.IntOfI64(stateValue.GetIntMember("column")))
         self.PlaceFlag(p)
         if cells.IsText(self.Following(), name) {
-            var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
             const step = sinty.TextBufferIterAtLine(self.Tab().Buffer(), numeric.MinInt(p.Line(), self.Tab().Buffer().GetLineCount() - 1))
-            it = step.At
+            const it = step.At
             discard sit.TextViewScrollToIter(self.Tab().View(), it, 0.25, false, 0.0, 0.0)
         }
     }
 
     fn PlaceFlag(self, p CollabPeer) void {
         const viewValue = self.Tab().View()
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         const step = sinty.TextBufferIterAtLine(self.Tab().Buffer(), numeric.MinInt(numeric.MaxInt(0, p.Line()), self.Tab().Buffer().GetLineCount() - 1))
-        it = step.At
+        const it = step.At
         var colValue = it
         if !sit.TextIterEndsLine(colValue) {
             const step2 = sinty.TextIterMoved(colValue, numeric.MinInt(p.Column(), sinty.TextIterLineLength(colValue)))
@@ -464,10 +457,8 @@ struct EditCollab implements cells.Handle<EditCollab> {
     fn BindTab(self, tab EditorTab) CollabDocument {
         const existing = self.ForTab(tab)
         if !existing.IsNull() return existing
-        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        s = sit.TextBufferIterAtOffset(tab.Buffer(), 0)
-        e = sit.TextBufferIterAtOffset(tab.Buffer(), -1)
+        const s = sit.TextBufferIterAtOffset(tab.Buffer(), 0)
+        const e = sit.TextBufferIterAtOffset(tab.Buffer(), -1)
         const title = tab.File().GetBasename() if !tab.File().IsNull() else .Some(tab.Title())
         return self.Bind(tab, NewSharedText(sit.TextBufferRangeText(tab.Buffer(), s, e, false)), cells.OrEmpty(title))
     }
@@ -582,6 +573,6 @@ fn EditCollabSharedFile(id String, title String) platform.File {
         name = "shared.txt"
     }
     const dir = values.JoinPath([values.UserCacheDirectory(), "singularity-edit", "shared", strings.Copy(id)])
-    discard values.MakeDirectories(dir)
+    discard values.MakePrivateDirectories(dir)
     return platform.FileForPath(values.JoinPath([strings.Copy(dir), strings.Copy(name)]))
 }

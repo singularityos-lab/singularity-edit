@@ -44,13 +44,9 @@ fn NewLspEdits() LspEdits {
 }
 
 fn LspEditsIterAt(buffer sit.TextBuffer, line i32, colValue i32, utf8 bool) sit.TextIter {
-    var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-    if line >= buffer.GetLineCount() {
-        it = sit.TextBufferIterAtOffset(buffer, -1)
-        return it
-    }
+    if line >= buffer.GetLineCount() return sit.TextBufferIterAtOffset(buffer, -1)
     const step = sinty.TextBufferIterAtLine(buffer, line)
-    it = step.At
+    var it = step.At
     var end = it
     if !sit.TextIterEndsLine(end) {
         const step2 = sit.TextIterForwardToLineEnd(end)
@@ -88,10 +84,8 @@ fn LspEditsApply(buffer sit.TextBuffer, edits jsondoc.Array, utf8 bool) void {
     buffer.BeginUserAction()
     var i2 u32 = 0
     while i2 < values.UintOfI32(textsValue.Size()) {
-        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var t = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        s = sit.TextBufferIterAtMark(buffer, marks.At(values.IntOfU32(values.MulU32(i2, 2))))
-        t = sit.TextBufferIterAtMark(buffer, marks.At(values.IntOfU32(values.AddU32(values.MulU32(i2, 2), 1))))
+        var s = sit.TextBufferIterAtMark(buffer, marks.At(values.IntOfU32(values.MulU32(i2, 2))))
+        var t = sit.TextBufferIterAtMark(buffer, marks.At(values.IntOfU32(values.AddU32(values.MulU32(i2, 2), 1))))
         const offset = sit.TextIterOffset(s)
         sit.TextBufferDeleteRange(buffer, s, t)
         s = sit.TextBufferIterAtOffset(buffer, offset)

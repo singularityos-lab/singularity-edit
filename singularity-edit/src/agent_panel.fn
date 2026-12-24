@@ -489,10 +489,8 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
     }
 
     fn Send(self) void {
-        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        s = sit.TextBufferIterAtOffset(self.Input().GetBuffer(), 0)
-        e = sit.TextBufferIterAtOffset(self.Input().GetBuffer(), -1)
+        const s = sit.TextBufferIterAtOffset(self.Input().GetBuffer(), 0)
+        const e = sit.TextBufferIterAtOffset(self.Input().GetBuffer(), -1)
         const text = cells.Strip(sit.TextBufferRangeText(self.Input().GetBuffer(), s, e, false))
         if text == "" || self.Agent().IsNull() return
         self.Input().GetBuffer().SetText("", -1)
@@ -1150,9 +1148,8 @@ struct AgentPanel implements cells.Handle<AgentPanel> {
         }
         const viewValue = doc.GetView()
         const buffer = doc.GetBuffer()
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         const step = sinty.TextBufferIterAtLine(buffer, numeric.MinInt(numeric.MaxInt(0, line), buffer.GetLineCount() - 1))
-        it = step.At
+        var it = step.At
         if !sit.TextIterEndsLine(it) {
             const step2 = sit.TextIterForwardToLineEnd(it)
             it = step2.At

@@ -385,8 +385,7 @@ struct TasksView implements cells.Handle<TasksView> {
     }
 
     fn AppendLine(self, line String, tag Option<String>) void {
-        var end = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), -1)
+        var end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), -1)
         const startOffset = sit.TextIterOffset(end)
         if !tag.IsNone() {
             SourceTextInsertTagged(self.Text().GetBuffer(), line + "\n", cells.OrEmpty(tag))
@@ -408,10 +407,8 @@ struct TasksView implements cells.Handle<TasksView> {
                 var s = 0
                 var e = 0
                 discard info.FetchPos(0, &s, &e)
-                var a = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-                var b = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-                a = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), startOffset + cells.CharCount(cells.Substring(line, 0, s)))
-                b = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), startOffset + cells.CharCount(cells.Substring(line, 0, e)))
+                const a = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), startOffset + cells.CharCount(cells.Substring(line, 0, s)))
+                const b = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), startOffset + cells.CharCount(cells.Substring(line, 0, e)))
                 sit.TextBufferApplyTagByName(self.Text().GetBuffer(), "link", a, b)
                 if !info.Next() break
             }
@@ -428,7 +425,7 @@ struct TasksView implements cells.Handle<TasksView> {
         const found = self.Text().WindowToBufferCoords(sit.TextWindowType.Widget, values.IntOfF64(x), values.IntOfF64(y))
         bx = found.BufferX
         by = found.BufferY
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var it = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), 0)
         if !SourceTextPlaceAt(self.Text(), bx, by, &it) return
         var ls = it
         var le = it

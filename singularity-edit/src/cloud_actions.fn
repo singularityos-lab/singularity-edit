@@ -8,8 +8,6 @@ import sinty.platform
 import sinty.services
 import sinty.values
 import sit
-import sit.gio as gio
-import std.format
 import std.fs
 import std.text as strings
 import texts
@@ -36,14 +34,9 @@ fn saveTabOnline(window EditWindow) void {
     const tab = window.GetCurrentTab()
     if tab.IsNull() return
     const name = if tab.File().IsNull() { "Untitled.txt" } else { cells.OrEmpty(tab.File().GetBasename()) }
-    const folder = values.JoinPath([gio.GetTmpDir(), "singularity-edit-" + format.U32(values.RandomUint())])
-    const made = fs.CreateDirectory(folder)
-    match made {
-        Ok: {}
-        Err(_): {
-            window.NotifyUser(folder)
-            return
-        }
+    const folder = platform.MakeTemporaryFolder("singularity-edit-XXXXXX") else problem {
+        window.NotifyUser(problem.Message)
+        return
     }
     const source = values.JoinPath([strings.Copy(folder), strings.Copy(name)])
     const written = values.WriteFile(source, values.OctetsOfText(sit.TextBufferText(tab.Buffer())))

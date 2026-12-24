@@ -1,0 +1,43 @@
+package main
+
+import sinty.cells
+import sinty.jsondoc
+import sinty.streams
+import sinty.values
+import std.format
+import std.text
+
+fn framed(message String) String {
+    "Content-Length: " + format.U64(text.ByteLen(message)) + "\r\n\r\n" + message
+}
+
+test "messages of a language server and a debugger" {
+    const first = "{\"jsonrpc\":\"2.0\",\"method\":\"window/logMessage\",\"params\":{\"message\":\"già\"}}"
+    const second = "{\"jsonrpc\":\"2.0\",\"method\":\"other\",\"params\":{}}"
+    const names = cells.TextsOf([])
+    const server = NewLspClient("go", "/srv/sample")
+    const seen = names.Clone()
+    discard server.OnNotification(fn(method String, prm jsondoc.Node) void capture($seen) {
+        discard prm
+        discard seen.Add(text.Copy(method))
+    })
+    server.SetInput(streams.InputFromOctets(values.OctetsOfText(framed(first) + framed(second))))
+    server.Input().SetNewlineType(streams.Newline.Any)
+    server.SetAlive(true)
+    server.ReadLoop()
+    expect(names.Size() == 2)
+    expect(names.At(0) == "window/logMessage" && names.At(1) == "other")
+    const events = cells.TextsOf([])
+    const adapter = NewDapClient()
+    const heard = events.Clone()
+    discard adapter.OnEventReceived(fn(name String, body jsondoc.Object) void capture($heard) {
+        discard heard.Add(name + " " + body.GetStringMember("reason"))
+    })
+    const stopped = "{\"type\":\"event\",\"event\":\"stopped\",\"body\":{\"reason\":\"step\"}}"
+    adapter.SetInput(streams.InputFromOctets(values.OctetsOfText(framed(stopped))))
+    adapter.Input().SetNewlineType(streams.Newline.Any)
+    adapter.SetAlive(true)
+    adapter.ReadLoop()
+    expect(events.Size() == 1)
+    expect(events.At(0) == "stopped step")
+}

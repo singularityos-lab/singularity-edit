@@ -416,8 +416,7 @@ struct DebugConsoleView implements cells.Handle<DebugConsoleView> {
     }
 
     fn AppendText(self, t String, tag Option<String>) void {
-        var end = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), -1)
+        var end = sit.TextBufferIterAtOffset(self.Text().GetBuffer(), -1)
         if !tag.IsNone() {
             SourceTextInsertTagged(self.Text().GetBuffer(), t, cells.OrEmpty(tag))
         } else {

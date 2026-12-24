@@ -271,11 +271,9 @@ struct DebugController implements cells.Handle<DebugController> {
         const doc = self.Win().OpenFile(file, numeric.MaxInt(0, frame.Line() - 1), numeric.MaxInt(0, frame.Column() - 1))
         if doc.IsNull() return
         self.SetMarkedTab(doc.Clone())
-        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         const step = sinty.TextBufferIterAtLine(doc.Buffer(), numeric.MaxInt(0, frame.Line() - 1))
-        s = step.At
-        e = s
+        const s = step.At
+        var e = s
         const step2 = sit.TextIterForwardLine(e)
         e = step2.At
         sit.TextBufferApplyTag(doc.Buffer(), self.CurrentTag(doc), s, e)
@@ -295,10 +293,8 @@ struct DebugController implements cells.Handle<DebugController> {
 
     fn ClearMarker(self) void {
         if self.MarkedTab().IsNull() return
-        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        s = sit.TextBufferIterAtOffset(self.MarkedTab().Buffer(), 0)
-        e = sit.TextBufferIterAtOffset(self.MarkedTab().Buffer(), -1)
+        const s = sit.TextBufferIterAtOffset(self.MarkedTab().Buffer(), 0)
+        const e = sit.TextBufferIterAtOffset(self.MarkedTab().Buffer(), -1)
         const t = self.MarkedTab().Buffer().GetTagTable().Lookup("edit-debug-line")
         if !t.IsNone() {
             sit.TextBufferRemoveTag(self.MarkedTab().Buffer(), values.Must(t), s, e)
@@ -345,8 +341,7 @@ struct DebugController implements cells.Handle<DebugController> {
     fn ToggleBreakpoint(self) void {
         const tab = self.Win().GetCurrentTab()
         if tab.IsNull() return
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtMark(tab.Buffer(), tab.Buffer().GetInsert())
+        const it = sit.TextBufferIterAtMark(tab.Buffer(), tab.Buffer().GetInsert())
         DebugManagerGetDefault().Toggle(tab, sit.TextIterLine(it))
     }
 }

@@ -507,8 +507,7 @@ struct Serializer implements cells.Handle<Serializer> {
 
     fn Serialize(self, buf sit.TextBuffer) String {
         const sb = cells.NewWriter()
-        var lineStart = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        lineStart = sit.TextBufferIterAtOffset(buf, 0)
+        var lineStart = sit.TextBufferIterAtOffset(buf, 0)
         while !sit.TextIterIsEnd(lineStart) {
             var lineEnd = lineStart
             if !sit.TextIterEndsLine(lineEnd) {
@@ -548,7 +547,7 @@ struct Serializer implements cells.Handle<Serializer> {
                 it = step.At
                 continue
             }
-            var next = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+            var next = it
             discard SourceTextToTagChange(it, &next)
             if sit.TextIterCompare(next, end) > 0 {
                 next = end

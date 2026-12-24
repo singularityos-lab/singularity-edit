@@ -673,10 +673,8 @@ struct EditorTab implements cells.Handle<EditorTab> {
         if self.MdParser().IsNull() {
             self.SetMdParser(NewParser())
         }
-        var start = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var end = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        start = sit.TextBufferIterAtOffset(self.Buffer(), 0)
-        end = sit.TextBufferIterAtOffset(self.Buffer(), -1)
+        const start = sit.TextBufferIterAtOffset(self.Buffer(), 0)
+        const end = sit.TextBufferIterAtOffset(self.Buffer(), -1)
         const text = sit.TextBufferRangeText(self.Buffer(), start, end, false)
         var html Option<String> = .None
         var failure Option<values.Fault> = .None
@@ -750,10 +748,8 @@ struct EditorTab implements cells.Handle<EditorTab> {
 
     fn WriteToDisk(self) void {
         if self.File().IsNull() return
-        var ts = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var te = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        ts = sit.TextBufferIterAtOffset(self.Buffer(), 0)
-        te = sit.TextBufferIterAtOffset(self.Buffer(), -1)
+        const ts = sit.TextBufferIterAtOffset(self.Buffer(), 0)
+        const te = sit.TextBufferIterAtOffset(self.Buffer(), -1)
         const text = sit.TextBufferRangeText(self.Buffer(), ts, te, false)
         var failure Option<values.Fault> = .None
         while true {
@@ -786,7 +782,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
     fn SaveAs(self) void {
         const win = values.Must(self.base().GetRoot()).AsWindow()
         const owner = self.Clone()
-        AskSave(win, self.File(), NewFileChosen(fn(chosen platform.File) void capture($owner) {
+        AskSave(win, "Save As", "Save", self.File(), NewFileChosen(fn(chosen platform.File) void capture($owner) {
             owner.SetFile(chosen.Clone())
             owner.DetectLanguage()
             owner.WriteToDisk()
@@ -812,16 +808,13 @@ struct EditorTab implements cells.Handle<EditorTab> {
     }
 
     fn SelectAll(self) void {
-        var ts = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var te = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        ts = sit.TextBufferIterAtOffset(self.Buffer(), 0)
-        te = sit.TextBufferIterAtOffset(self.Buffer(), -1)
+        const ts = sit.TextBufferIterAtOffset(self.Buffer(), 0)
+        const te = sit.TextBufferIterAtOffset(self.Buffer(), -1)
         sit.TextBufferSelectRange(self.Buffer(), ts, te)
     }
 
     fn DuplicateLine(self) void {
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtMark(self.Buffer(), self.Buffer().GetInsert())
+        const it = sit.TextBufferIterAtMark(self.Buffer(), self.Buffer().GetInsert())
         var ls = it
         ls = sit.TextIterSetLineOffset(ls, 0)
         var le = it
@@ -837,8 +830,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
     }
 
     fn DeleteLine(self) void {
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtMark(self.Buffer(), self.Buffer().GetInsert())
+        const it = sit.TextBufferIterAtMark(self.Buffer(), self.Buffer().GetInsert())
         var ls = it
         ls = sit.TextIterSetLineOffset(ls, 0)
         var le = ls
@@ -870,42 +862,34 @@ struct EditorTab implements cells.Handle<EditorTab> {
     }
 
     fn MoveLineUp(self) void {
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtMark(self.Buffer(), self.Buffer().GetInsert())
+        const it = sit.TextBufferIterAtMark(self.Buffer(), self.Buffer().GetInsert())
         const line = sit.TextIterLine(it)
         if line == 0 return
         self.SwapLines(line - 1, line)
-        var np = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         const step = sinty.TextBufferIterAtLineOffset(self.Buffer(), line - 1, sit.TextIterLineOffset(it))
-        np = step.At
+        const np = step.At
         sit.TextBufferPlaceCursor(self.Buffer(), np)
     }
 
     fn MoveLineDown(self) void {
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtMark(self.Buffer(), self.Buffer().GetInsert())
+        const it = sit.TextBufferIterAtMark(self.Buffer(), self.Buffer().GetInsert())
         const line = sit.TextIterLine(it)
         if line >= self.Buffer().GetLineCount() - 1 return
         self.SwapLines(line, line + 1)
-        var np = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         const step = sinty.TextBufferIterAtLineOffset(self.Buffer(), line + 1, sit.TextIterLineOffset(it))
-        np = step.At
+        const np = step.At
         sit.TextBufferPlaceCursor(self.Buffer(), np)
     }
 
     fn SwapLines(self, lineA i32, lineB i32) void {
-        var asValue = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var ae = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var bs = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var be = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         const step = sinty.TextBufferIterAtLine(self.Buffer(), lineA)
-        asValue = step.At
-        ae = asValue
+        var asValue = step.At
+        var ae = asValue
         const step2 = sit.TextIterForwardToLineEnd(ae)
         ae = step2.At
         const step3 = sinty.TextBufferIterAtLine(self.Buffer(), lineB)
-        bs = step3.At
-        be = bs
+        var bs = step3.At
+        var be = bs
         const step4 = sit.TextIterForwardToLineEnd(be)
         be = step4.At
         const textA = sit.TextBufferRangeText(self.Buffer(), asValue, ae, false)
@@ -947,11 +931,9 @@ struct EditorTab implements cells.Handle<EditorTab> {
     fn CommentToggle(self) void {
         const prefix = self.CommentPrefix()
         if prefix.IsNone() return
-        var ss = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var se = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         const selection = sinty.TextSelection(self.Buffer())
-        ss = selection.Start
-        se = selection.End
+        var ss = selection.Start
+        var se = selection.End
         const hasSel = selection.Any
         if !hasSel {
             ss = sit.TextBufferIterAtMark(self.Buffer(), self.Buffer().GetInsert())
@@ -964,11 +946,9 @@ struct EditorTab implements cells.Handle<EditorTab> {
         }
         var allCommented = true
         for l in range(firstLine, lastLine + 1, 1) {
-            var li = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-            var le = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
             const step = sinty.TextBufferIterAtLine(self.Buffer(), l)
-            li = step.At
-            le = li
+            const li = step.At
+            var le = li
             const step2 = sit.TextIterForwardToLineEnd(le)
             le = step2.At
             if !strings.StartsWith(cells.Strip(sit.TextBufferRangeText(self.Buffer(), li, le, false)), cells.Strip(cells.OrEmpty(prefix))) {
@@ -978,9 +958,8 @@ struct EditorTab implements cells.Handle<EditorTab> {
         }
         self.Buffer().BeginUserAction()
         for l in range(firstLine, lastLine + 1, 1) {
-            var li = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
             const step = sinty.TextBufferIterAtLine(self.Buffer(), l)
-            li = step.At
+            var li = step.At
             if allCommented {
                 var le = li
                 const step2 = sit.TextIterForwardToLineEnd(le)
@@ -1032,9 +1011,8 @@ struct EditorTab implements cells.Handle<EditorTab> {
             return
         }
         const n = numeric.MinInt(numeric.MaxInt(0, line), self.Buffer().GetLineCount() - 1)
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         const step = sinty.TextBufferIterAtLine(self.Buffer(), n)
-        it = step.At
+        var it = step.At
         if column > 0 {
             var end = it
             if !sit.TextIterEndsLine(end) {
@@ -1051,9 +1029,8 @@ struct EditorTab implements cells.Handle<EditorTab> {
     fn GotoLine(self, lineNum i32) void {
         var n = numeric.MaxInt(0, lineNum - 1)
         n = numeric.MinInt(n, self.Buffer().GetLineCount() - 1)
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         const step = sinty.TextBufferIterAtLine(self.Buffer(), n)
-        it = step.At
+        const it = step.At
         sit.TextBufferPlaceCursor(self.Buffer(), it)
         self.View().ScrollToMark(self.Buffer().GetInsert(), 0.1, true, 0.0, 0.5)
         discard self.View().GrabFocus()
@@ -1121,8 +1098,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
 
     fn FoldAtCursor(self) void {
         if self.TsFolding().IsNull() return
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtMark(self.Buffer(), self.Buffer().GetInsert())
+        const it = sit.TextBufferIterAtMark(self.Buffer(), self.Buffer().GetInsert())
         discard self.TsFolding().ToggleAtLine(sit.TextIterLine(it), self.TsFolds())
     }
 
@@ -1139,10 +1115,8 @@ struct EditorTab implements cells.Handle<EditorTab> {
     fn OnTsTreeUpdated(self) void {
         if self.TsHighlighter().IsNull() return
         const found = self.TsHighlighter().Tree() else { return }
-        var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        s = sit.TextBufferIterAtOffset(self.Buffer(), 0)
-        e = sit.TextBufferIterAtOffset(self.Buffer(), -1)
+        const s = sit.TextBufferIterAtOffset(self.Buffer(), 0)
+        const e = sit.TextBufferIterAtOffset(self.Buffer(), -1)
         const text = sit.TextBufferRangeText(self.Buffer(), s, e, true)
         self.SetOutlineEntries(TsOutlineExtract(self.TsHighlighter().Def(), found, text))
         self.EmitOutlineChanged(self)
@@ -1153,9 +1127,8 @@ struct EditorTab implements cells.Handle<EditorTab> {
     }
 
     fn JumpToOutlineEntry(self, entry OutlineEntry) void {
-        var target = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         const step = sinty.TextBufferIterAtLine(self.Buffer(), entry.Line())
-        target = step.At
+        const target = step.At
         sit.TextBufferPlaceCursor(self.Buffer(), target)
         discard sit.TextViewScrollToIter(self.View(), target, 0.2, true, 0.0, 0.3)
         discard self.View().GrabFocus()
@@ -1177,8 +1150,8 @@ fn editorTabFields() editorTabData {
         mdParser = NoParser()
         tsHighlighter = NoTsHighlighter()
         tsFolding = NoTsFolding()
-        outlineEntries = cells.NullList<OutlineEntry>()
-        tsFolds = cells.NullList<FoldRegion>()
+        outlineEntries = cells.Handles<OutlineEntry>()
+        tsFolds = NewFoldRegions()
         closeConfirmBar = .None
         loading = false
         pendingLine = -1

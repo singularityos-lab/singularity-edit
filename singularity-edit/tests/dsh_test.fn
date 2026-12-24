@@ -1,19 +1,21 @@
 package main
 
 import sinty.cells
+import sinty.platform
 import sinty.values
 import sit.gio as gio
+import std.text
 
 test "paths and programs of the other home" {
     const home = values.HomeDirectory()
     const root = values.JoinPath([gio.GetTmpDir(), "edit-dsh-test", "dev-home"])
-    discard values.MakeDirectories(values.JoinPath([root, "Projects", "app"]))
-    discard gio.Setenv("SINGULARITY_EDIT_DSH_ROOT", root, true)
-    discard gio.Setenv("SINGULARITY_EDIT_DSH", "sh", true)
+    discard values.MakeDirectories(values.JoinPath([text.Copy(root), "Projects", "app"]))
+    discard platform.SetEnvironment("SINGULARITY_EDIT_DSH_ROOT", text.Copy(root), true)
+    discard platform.SetEnvironment("SINGULARITY_EDIT_DSH", "sh", true)
     const dsh = DshGetDefault()
     expect(!dsh.IsNull())
     const source = root + "/Projects/app/main.rs"
-    expect(DshForPath(.Some(source)).Same(dsh))
+    expect(DshForPath(.Some(text.Copy(source))).Same(dsh))
     expect(DshForPath(.Some("/usr/include/stdio.h")).IsNull())
     expect(dsh.ToGuest(source) == home + "/Projects/app/main.rs")
     const request = "{\"rootUri\":\"file://" + root + "/Projects/app\",\"x\":\"" + root + "/Projects/app/a b.rs\"}"

@@ -1194,10 +1194,8 @@ struct AgentSession implements cells.Handle<AgentSession> {
         if !doc.IsNull() {
             const buffer = doc.GetBuffer()
             if AgentSessionTextOf(doc) != content {
-                var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-                var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-                s = sit.TextBufferIterAtOffset(buffer, 0)
-                e = sit.TextBufferIterAtOffset(buffer, -1)
+                var s = sit.TextBufferIterAtOffset(buffer, 0)
+                var e = sit.TextBufferIterAtOffset(buffer, -1)
                 buffer.BeginUserAction()
                 const offset = sit.TextIterOffset(s)
                 sit.TextBufferDeleteRange(buffer, s, e)
@@ -1257,10 +1255,8 @@ struct AgentSession implements cells.Handle<AgentSession> {
                 discard done
                 if !doc.IsNull() {
                     const buffer = doc.GetBuffer()
-                    var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-                    var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-                    s = sit.TextBufferIterAtOffset(buffer, 0)
-                    e = sit.TextBufferIterAtOffset(buffer, -1)
+                    var s = sit.TextBufferIterAtOffset(buffer, 0)
+                    var e = sit.TextBufferIterAtOffset(buffer, -1)
                     buffer.BeginUserAction()
                     const offset = sit.TextIterOffset(s)
                     sit.TextBufferDeleteRange(buffer, s, e)
@@ -1317,10 +1313,8 @@ struct AgentSession implements cells.Handle<AgentSession> {
                 text = .Some(got.Text())
                 if !cells.IsText(text, AgentSessionTextOf(d)) {
                     const buffer = d.GetBuffer()
-                    var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-                    var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-                    s = sit.TextBufferIterAtOffset(buffer, 0)
-                    e = sit.TextBufferIterAtOffset(buffer, -1)
+                    var s = sit.TextBufferIterAtOffset(buffer, 0)
+                    var e = sit.TextBufferIterAtOffset(buffer, -1)
                     const offset = sit.TextIterOffset(s)
                     sit.TextBufferDeleteRange(buffer, s, e)
                     s = sit.TextBufferIterAtOffset(buffer, offset)
@@ -1581,10 +1575,8 @@ fn AgentSessionSaysAuth(text String) bool {
 }
 
 fn AgentSessionTextOf(d EditorTab) String {
-    var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-    var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-    s = sit.TextBufferIterAtOffset(d.GetBuffer(), 0)
-    e = sit.TextBufferIterAtOffset(d.GetBuffer(), -1)
+    const s = sit.TextBufferIterAtOffset(d.GetBuffer(), 0)
+    const e = sit.TextBufferIterAtOffset(d.GetBuffer(), -1)
     return sit.TextBufferRangeText(d.GetBuffer(), s, e, false)
 }
 

@@ -5,16 +5,16 @@ language 1
 fcs strict
 target linux
 source binding
-native_source tree-sitter/lib/src/lib.c
+native_source native/runtime.c
 native_source tree-sitter-go/src/parser.c
 native_source tree-sitter-python/src/parser.c
-native_source tree-sitter-python/src/scanner.c
+native_source native/python_scanner.c
 native_source tree-sitter-rust/src/parser.c
-native_source tree-sitter-rust/src/scanner.c
+native_source native/rust_scanner.c
 native_source tree-sitter-typescript/typescript/src/parser.c
-native_source tree-sitter-typescript/typescript/src/scanner.c
+native_source native/typescript_scanner.c
 native_source tree-sitter-typescript/tsx/src/parser.c
-native_source tree-sitter-typescript/tsx/src/scanner.c
+native_source native/tsx_scanner.c
 native_source native/binding.c
 foreign c tree-sitter 0.27.0 path tree-sitter/lib abi c/v1
 foreign c tree-sitter-go 0.25.0 path tree-sitter-go/src abi c/v1

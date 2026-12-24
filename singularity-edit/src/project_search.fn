@@ -353,10 +353,8 @@ struct ProjectSearchView implements cells.Handle<ProjectSearchView> {
             var failureContinue = false
             while true {
                 if !tab.IsNull() {
-                    var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-                    var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-                    s = sit.TextBufferIterAtOffset(tab.Buffer(), 0)
-                    e = sit.TextBufferIterAtOffset(tab.Buffer(), -1)
+                    var s = sit.TextBufferIterAtOffset(tab.Buffer(), 0)
+                    var e = sit.TextBufferIterAtOffset(tab.Buffer(), -1)
                     const before = sit.TextBufferRangeText(tab.Buffer(), s, e, false)
                     const got = re.ReplaceLiteral(before, 0, withValue) else fault {
                         failure = .Some(fault)

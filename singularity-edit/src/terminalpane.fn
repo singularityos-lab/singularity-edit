@@ -3,6 +3,7 @@ package main
 import sinty
 import sinty.cells
 import sinty.terminal
+import sinty.values
 import sit
 import std.format
 import texts
@@ -72,10 +73,7 @@ fn packedColor(spec String) u32 {
     packedChannel(color.Red) * 65536 + packedChannel(color.Green) * 256 + packedChannel(color.Blue)
 }
 
-fn packedChannel(amount f64) u32 {
-    const level = u32.From(amount * 255.0 + 0.5) else { return 0 }
-    level
-}
+fn packedChannel(amount f64) u32 { values.UintOfF64(amount * 255.0 + 0.5) }
 
 fn NoTerminalPane() TerminalPane { TerminalPane { cell = cells.NullCell<terminalPaneData>() } }
 

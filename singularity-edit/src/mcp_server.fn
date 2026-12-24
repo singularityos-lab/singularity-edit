@@ -169,13 +169,11 @@ struct McpServer implements cells.Handle<McpServer> {
             const doc = self.Workspace().GetActiveDocument()
             if doc.IsNull() || doc.GetFile().IsNull() return McpServerTextResult("No file is active", false)
             const buffer = doc.GetBuffer()
-            var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-            var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-            s = sit.TextBufferIterAtMark(buffer, buffer.GetInsert())
+            var s = sit.TextBufferIterAtMark(buffer, buffer.GetInsert())
             sb.Append(cells.OrEmpty(doc.GetFile().GetPath()) + " line " + format.I32(sit.TextIterLine(s) + 1) + " column " + format.I32(sit.TextIterLineOffset(s) + 1) + "\n")
             const selection = sinty.TextSelection(buffer)
             s = selection.Start
-            e = selection.End
+            const e = selection.End
             if selection.Any {
                 sb.Append(sit.TextBufferRangeText(buffer, s, e, false))
             }
@@ -225,7 +223,7 @@ fn NewMcpServer(ws EditWindow) McpServer {
     if !dsh.IsNull() {
         const cache = values.JoinPath([dsh.HostRoot(), ".cache", "singularity-edit"])
         const path = values.JoinPath([strings.Copy(cache), "mcp-" + format.I32(ProgramsProcessId()) + ".sock"])
-        discard values.MakeDirectories(cache)
+        discard values.MakePrivateDirectories(cache)
         discard values.RemoveFile(path)
         if made.Service().Listen(path) {
             made.SetDshSocketPath(strings.Copy(path))
