@@ -25,9 +25,18 @@ The Foundation workspace is at the repository root. Meson builds the
 pass existing executables with `-Dfoundation_binary=/absolute/path/to/singularity-edit`
 and `-Dfoundation_mcp_binary=/absolute/path/to/singularity-edit-mcp`.
 
+## New applications
+
+File, New App... creates the project of an application for Singularity Desktop: the program,
+its icon and launcher entry, and the specification of its package. The Foundation tasks
+check, build, run and test it. Package as SXI signs the built program with a publisher key
+kept in `~/.local/share/singularity-edit/publisher`, made the first time, and writes the
+package in `build/`.
+
 ## Tests
 
 ```sh
+foundationc test projects --backend llvm
 foundationc test singularity-edit --backend llvm
 foundationc test singularity-edit-mcp --backend llvm
 ```

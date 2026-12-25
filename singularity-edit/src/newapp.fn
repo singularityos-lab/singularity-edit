@@ -1,0 +1,150 @@
+package main
+
+import singularity.edit.projects
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.platform
+import sinty.values
+import sit
+import sit.gio as gio
+import std.text as strings
+
+fn problemText(problem projects.CreateProblem) String {
+    match problem {
+        NoName: i18n.TrIn("singularity-edit", "Use at least one letter in the name.")
+        BadId: i18n.TrIn("singularity-edit", "Use three parts in lower case, such as com.example.app.")
+        Taken: i18n.TrIn("singularity-edit", "A folder with this name is already there.")
+        NotWritten: i18n.TrIn("singularity-edit", "The project could not be written here.")
+    }
+}
+
+/// The folder new projects go in: the one beside the open project, or Projects in the home folder.
+fn projectsFolder(window EditWindow) String {
+    const open = window.ProjectFolder()
+    if !open.IsNull() {
+        const above = open.GetParent()
+        if !above.IsNull() {
+            match above.GetPath() {
+                Some(path): { return path }
+                None: {}
+            }
+        }
+    }
+    values.HomeDirectory() + "/Projects"
+}
+
+/// What the New App dialog shows and asks.
+struct newAppForm {
+    name sinty.EntryRow
+    identifier sinty.EntryRow
+    note sit.Label
+    create sit.Button
+    parent String
+
+    fn app(self) projects.NewApp {
+        projects.NewApp { Name = self.name.Text() Id = self.identifier.Text() Parent = strings.Copy(self.parent) }
+    }
+
+    fn copy(self) newAppForm {
+        newAppForm { name = self.name identifier = self.identifier note = self.note create = self.create parent = strings.Copy(self.parent) }
+    }
+
+    /// Says where the project goes, or what is still wrong.
+    fn look(self) void {
+        const app = self.app()
+        const problem = projects.ProblemOf(app)
+        self.create.SetSensitive(problem.IsNone())
+        const place = if app.Program() == "" { strings.Copy(self.parent) } else { app.Folder() }
+        const going = i18n.Fill1(i18n.TrIn("singularity-edit", "The project goes in %s."), place)
+        match problem {
+            Some(found): { self.note.SetText(if app.Name == "" { going } else { problemText(found) }) }
+            None: { self.note.SetText(going) }
+        }
+    }
+}
+
+/// Asks for the name of a new application, creates its project and opens it.
+fn ShowNewApp(window EditWindow) void {
+    const dialog = sinty.NewAppDialog(window.base().Window, i18n.TrIn("singularity-edit", "New App"), 460, true)
+    const parent = projectsFolder(window)
+    const suggested = cells.NewCell<String>(projects.SuggestId(""))
+    const body = sit.NewBox(.Vertical, 14)
+    body.SetMarginTop(8)
+    body.SetMarginBottom(16)
+    body.SetMarginStart(18)
+    body.SetMarginEnd(18)
+    const group = sinty.NewPreferencesGroup("")
+    const name = sinty.NewEntryRow(i18n.TrIn("singularity-edit", "Name"), "")
+    const identifier = sinty.NewEntryRow(i18n.TrIn("singularity-edit", "Identifier"), projects.SuggestId(""))
+    group.AddRow(name.Row)
+    group.AddRow(identifier.Row)
+    body.Append(group.Root)
+    const note = sit.NewLabel("")
+    note.SetWrap(true)
+    note.SetXalign(0.0)
+    note.AddCssClass("dim-label")
+    body.Append(note)
+    const create = sit.NewButtonWithLabel(i18n.TrIn("singularity-edit", "Create"))
+    create.AddCssClass("suggested-action")
+    const buttons = sit.NewBox(.Horizontal, 8)
+    buttons.SetHalign(.End)
+    buttons.Append(dialog.AddCancelButton(i18n.TrIn("singularity-edit", "Cancel")))
+    buttons.Append(create)
+    body.Append(buttons)
+    dialog.Content.Append(body)
+    const form = newAppForm { name = name identifier = identifier note = note create = create parent = parent }
+    form.look()
+    const named = form.copy()
+    name.OnChanged(fn() void capture($named, $suggested) {
+        const fresh = projects.SuggestId(named.name.Text())
+        if named.identifier.Text() == cells.Read(suggested, fn(kept String) String { strings.Copy(kept) }) { named.identifier.SetText(fresh) }
+        suggested.Edit(fn(&kept String) void capture(fresh) { kept = strings.Copy(fresh) })
+        named.look()
+    })
+    const identified = form.copy()
+    identifier.OnChanged(fn() void capture($identified) { identified.look() })
+    const owner = window.Clone()
+    const pressed = form.copy()
+    discard create.OnClicked(fn() void capture($pressed, dialog, $owner) { createApp(owner, pressed, dialog) })
+    const owner2 = window.Clone()
+    name.OnEntryActivated(fn() void capture($form, dialog, $owner2) { createApp(owner2, form, dialog) })
+    dialog.OpenDialog()
+}
+
+fn createApp(window EditWindow, form newAppForm, dialog sinty.AppDialog) void {
+    if !form.create.IsSensitive() return
+    discard values.MakeDirectories(form.parent)
+    const root = projects.Create(form.app()) else problem {
+        form.note.SetText(problemText(problem))
+        return
+    }
+    dialog.CloseDialog()
+    window.OpenFolder(platform.FileForPath(root))
+    discard window.OpenFile(platform.FileForPath(root + "/src/main.fn"), 0, 0)
+    window.RunFirstTask(projects.UpdateLabel())
+}
+
+/// Packages the project in a folder from the command line, for the task Package as SXI, and returns the status of the program.
+fn PackageProject(root String) i32 {
+    const keys = gio.XdgUserDataDir() + "/singularity-edit/publisher"
+    match projects.Package(root, "sxi", keys) {
+        Ok(image): {
+            values.Print(image + "\n")
+            return 0
+        }
+        Err(problem): {
+            values.PrintError(packageText(problem) + "\n")
+            return 1
+        }
+    }
+}
+
+fn packageText(problem projects.PackageProblem) String {
+    match problem {
+        NoSpec: i18n.TrIn("singularity-edit", "sxi.json needs an identifier, a version and a sequence.")
+        NotBuilt: i18n.TrIn("singularity-edit", "Build the project first.")
+        NoTool: i18n.TrIn("singularity-edit", "The tool that makes SXI packages is not installed.")
+        Failed(why): strings.Copy(why)
+    }
+}

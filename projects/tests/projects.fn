@@ -1,0 +1,87 @@
+package singularity.edit.projects
+
+import std.fs
+import std.text
+import texts
+
+fn sample(name String) NewApp {
+    const parent = fs.CreateTempDirectory("/var/tmp", "edit-projects-") else { panic("no folder") }
+    NewApp { Name = text.Copy(name) Id = SuggestId(name) Parent = parent }
+}
+
+test "names of programs and identifiers come from the name of the application" {
+    expect(ProgramName("My Great App") == "my-great-app")
+    expect(ProgramName("  3D  Paint!") == "d-paint")
+    expect(ProgramName("***") == "")
+    expect(SuggestId("My great app") == "com.example.mygreatapp")
+    expect(SuggestId("") == "com.example.app")
+    expect(IsAppId("com.example.hello2"))
+    expect(!IsAppId("com.example.Hello"))
+    expect(!IsAppId("com.example"))
+    expect(!IsAppId("com..hello"))
+    expect(!IsAppId("com.example.3d"))
+    expect(!IsAppId("com.example.a/b"))
+}
+
+test "a new project holds everything its package needs" {
+    const app = sample("Say \"Hi\"")
+    const root = match Create(app) {
+        Ok(made): made
+        Err(_): { panic("not created") }
+    }
+    expect(text.EndsWith(root, "/say-hi"))
+    expect(IsProject(root))
+    expect(IsApp(root))
+    expect(PackageName(root) == "say-hi")
+    const program = fs.ReadTextSync(root + "/src/main.fn", 65536) else { panic("no program") }
+    expect(text.Contains(program, "NewWindow(\"Say \\\"Hi\\\"\", 480, 360)"))
+    expect(text.Contains(program, "\"com.example.sayhi\", \"say-hi\""))
+    expect(!text.Contains(program, "@"))
+    const spec = SpecOf(root) else { panic("no specification") }
+    expect(spec.Id == "com.example.sayhi")
+    expect(spec.Version == "0.1.0")
+    expect(spec.Sequence == 1)
+    expect(has(root + "/data/com.example.sayhi.desktop"))
+    expect(has(root + "/data/com.example.sayhi.svg"))
+    match Create(app) {
+        Err(why): {
+            match why {
+                Taken: {}
+                _: { panic("another problem") }
+            }
+        }
+        _: { panic("written twice") }
+    }
+    match Package(root, "/nonexistent/sxi", root + "/keys") {
+        Err(why): {
+            match why {
+                NotBuilt: {}
+                _: { panic("another problem") }
+            }
+        }
+        _: { panic("packaged without a program") }
+    }
+    removeTree(app.Parent)
+}
+
+test "an application without a usable name or identifier is refused" {
+    match ProblemOf(sample("!!")) {
+        Some(why): {
+            match why {
+                NoName: {}
+                _: { panic("another problem") }
+            }
+        }
+        _: { panic("accepted") }
+    }
+    const app = NewApp { Name = "Hello" Id = "hello" Parent = "/var/tmp" }
+    match ProblemOf(app) {
+        Some(why): {
+            match why {
+                BadId: {}
+                _: { panic("another problem") }
+            }
+        }
+        _: { panic("accepted") }
+    }
+}

@@ -1,0 +1,11 @@
+format foundation.package/v1
+name singularity.edit.projects
+version 0.1.0
+language 1
+fcs strict
+target linux
+source src
+test_source tests
+dependency sinty.json ^0.1.5 registry foundation
+dependency texts ^0.1.15 registry foundation
+dependency sit.gio ^1.0.3 registry foundation

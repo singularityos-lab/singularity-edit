@@ -1,0 +1,9 @@
+format foundation.lock/v1
+root singularity.edit.projects 0.1.0
+target linux
+package sinty.collections 0.1.3 sha256:dc49926da5e0321bfd2007a03ec1c0dadc7adeef35744664cbc4578cea7cfe19 registry foundation
+package sinty.json 0.1.5 sha256:d4ce1658f885ce70cbc8f8f3b8d3c7695f168b854100b661e1f8f4e571f96e7d registry foundation
+package texts 0.1.15 sha256:961d67d441c18041d282dbe616d643eba360eaa2ec1671c8c41671858d9e9abe registry foundation
+edge singularity.edit.projects sinty.json
+edge singularity.edit.projects texts
+edge sinty.json sinty.collections

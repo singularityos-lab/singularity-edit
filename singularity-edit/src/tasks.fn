@@ -1,5 +1,6 @@
 package main
 
+import singularity.edit.projects
 import sinty.cells
 import sinty.fibers
 import sinty.i18n
@@ -9,6 +10,7 @@ import sinty.platform
 import sinty.streams
 import sinty.values
 import sit
+import std.process
 import std.text as strings
 
 struct tasksViewOpenLocation {
@@ -22,6 +24,8 @@ struct taskDefData {
     argv cells.List<String>
     cwd String
     build bool
+    /// Runs the task on the desktop, also for a project of the developer shell.
+    host bool
 }
 
 struct TaskDef implements cells.Handle<TaskDef> {
@@ -49,6 +53,10 @@ struct TaskDef implements cells.Handle<TaskDef> {
 
     fn Build(self) bool { cells.Read(self.cell, fn(data taskDefData) bool { data.build }) }
 
+    fn Host(self) bool { cells.Read(self.cell, fn(data taskDefData) bool { data.host }) }
+
+    fn SetHost(self, value bool) void { self.cell.Edit(fn(&data taskDefData) void capture(value) { data.host = value }) }
+
     fn SetBuild(self, value bool) void { self.cell.Edit(fn(&data taskDefData) void capture(value) { data.build = value }) }
 }
 
@@ -61,6 +69,7 @@ fn taskDefFields() taskDefData {
         argv = cells.NullList<String>()
         cwd = ""
         build = false
+        host = false
     }
 }
 
@@ -136,6 +145,9 @@ fn TaskDetectorDetect(root String) cells.List<TaskDef> {
     for t in TaskDetectorFromVscode(root).Items() {
         list.Add(t.Clone())
     }
+    if projects.IsProject(root) && TaskDetectorTool("foundationc") {
+        for t in foundationTasks(root).Items() { list.Add(t.Clone()) }
+    }
     if TaskDetectorHas(root, "Cargo.toml") && TaskDetectorTool("cargo") {
         list.Add(NewTaskDef("cargo build", cells.TextsOf(["cargo", "build"]), root, true))
         list.Add(NewTaskDef("cargo test", cells.TextsOf(["cargo", "test"]), root, false))
@@ -184,6 +196,28 @@ fn TaskDetectorDetect(root String) cells.List<TaskDef> {
         list.Add(NewTaskDef("pytest", cells.TextsOf(["python3", "-m", "pytest"]), root, false))
     }
     return list.Copy()
+}
+
+/// The tasks of a Foundation project: a workspace is checked, a package is also built, run and tested, and an application is packaged too.
+fn foundationTasks(root String) cells.List<TaskDef> {
+    var list = cells.Handles<TaskDef>()
+    const name = projects.PackageName(root)
+    if name != "" {
+        list.Add(NewTaskDef("foundationc build", cells.TextsOf(["foundationc", "build", ".", "-o", "build/" + name]), root, true))
+        list.Add(NewTaskDef("foundationc run", cells.TextsOf(["foundationc", "run", "."]), root, false))
+        list.Add(NewTaskDef("foundationc test", cells.TextsOf(["foundationc", "test", "."]), root, false))
+    }
+    list.Add(NewTaskDef("foundationc check", cells.TextsOf(["foundationc", "check", "."]), root, false))
+    if TaskDetectorTool("foundation") {
+        list.Add(NewTaskDef(projects.UpdateLabel(), cells.TextsOf(["foundation", "package", "update", "."]), root, false))
+    }
+    if projects.IsApp(root) && !ProgramsFind("sxi").IsNone() {
+        const self = process.Executable() else { "singularity-edit" }
+        const packaging = NewTaskDef(i18n.TrIn("singularity-edit", "Package as SXI"), cells.TextsOf([self, "--package", strings.Copy(root)]), root, false)
+        packaging.SetHost(true)
+        list.Add($packaging)
+    }
+    list
 }
 
 fn TaskDetectorFromVscode(root String) cells.List<TaskDef> {
@@ -327,7 +361,7 @@ struct TasksView implements cells.Handle<TasksView> {
             launcher.Setenv("TERM", "dumb", true)
             launcher.Setenv("CARGO_TERM_COLOR", "never", true)
             const dsh = DshForPath(.Some(taskValue.Cwd()))
-            const got = launcher.Spawnv(dsh.Wrap(taskValue.Argv(), .Some(taskValue.Cwd()), cells.TextsOf(["TERM=dumb", "CARGO_TERM_COLOR=never"])) if !dsh.IsNull() else taskValue.Argv().Copy()) else fault {
+            const got = launcher.Spawnv(dsh.Wrap(taskValue.Argv(), .Some(taskValue.Cwd()), cells.TextsOf(["TERM=dumb", "CARGO_TERM_COLOR=never"])) if !dsh.IsNull() && !taskValue.Host() else taskValue.Argv().Copy()) else fault {
                 failure = .Some(fault)
                 break
             }

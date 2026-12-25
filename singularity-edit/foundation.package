@@ -7,6 +7,7 @@ target linux
 source src
 test_source tests
 dependency treesitter 0.1.0 path ../vendor
+dependency singularity.edit.projects 0.1.0 path ../projects
 dependency sinty.cells ^0.1.0 registry foundation
 dependency sinty.values ^0.1.0 registry foundation
 dependency sinty.platform ^0.1.0 registry foundation

@@ -363,6 +363,8 @@ struct EditWindow implements cells.Handle<EditWindow> {
         wp.AddAction("folder", i18n.TrIn("singularity-edit", "Open Folder"), i18n.TrIn("singularity-edit", "Work on a project with its files in the sidebar."), fn() void capture($owner3) {
             owner3.OpenFolderDialog(platform.NoFile())
         })
+        const starter = self.Clone()
+        wp.AddAction("window-new", i18n.TrIn("singularity-edit", "New App"), i18n.TrIn("singularity-edit", "Start an application for this desktop, ready to build and package."), fn() void capture($starter) { ShowNewApp(starter) })
         const dsh = DshGetDefault()
         if !dsh.IsNull() {
             const owner4 = self.Clone()
@@ -1221,6 +1223,18 @@ struct EditWindow implements cells.Handle<EditWindow> {
         self.Tasks().Run(taskValue)
     }
 
+    /// Runs the task of the open project that has a label, if there is one.
+    fn RunFirstTask(self, label String) void {
+        const root = self.GetProjectRoot()
+        if root.IsNull() || root.GetPath().IsNone() return
+        for t in TaskDetectorDetect(cells.OrEmpty(root.GetPath())).Items() {
+            if t.Label() == label {
+                self.RunTask(t)
+                return
+            }
+        }
+    }
+
     fn RunBuildTask(self) void {
         const root = self.GetProjectRoot()
         if root.IsNull() || root.GetPath().IsNone() return
@@ -1594,6 +1608,8 @@ struct EditWindow implements cells.Handle<EditWindow> {
         items.Add(NewPaletteCommand("folder-open-symbolic", i18n.TrIn("singularity-edit", "Open Folder…"), .Some(i18n.TrIn("singularity-edit", "Open a project folder in the sidebar")), .Some("Ctrl+Shift+O"), .Some("Command"), NewPaletteAction(fn() void capture($owner3) {
             owner3.OpenFolderDialog(platform.NoFile())
         })))
+        const starter = self.Clone()
+        items.Add(NewPaletteCommand("window-new-symbolic", i18n.TrIn("singularity-edit", "New App…"), .Some(i18n.TrIn("singularity-edit", "Create the project of an application")), .None, .Some("Command"), NewPaletteAction(fn() void capture($starter) { ShowNewApp(starter) })))
         if !self.ProjectFolder().IsNull() {
             const owner4 = self.Clone()
             items.Add(NewPaletteCommand("window-close-symbolic", i18n.TrIn("singularity-edit", "Close Folder"), self.ProjectFolder().GetBasename(), .None, .Some("Command"), NewPaletteAction(fn() void capture($owner4) {

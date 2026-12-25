@@ -1,4 +1,5 @@
 format foundation.workspace/v1
 member treesitter vendor library
+member projects projects library
 member singularity-edit singularity-edit
 member singularity-edit-mcp singularity-edit-mcp

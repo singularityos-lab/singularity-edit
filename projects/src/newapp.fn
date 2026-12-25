@@ -1,0 +1,129 @@
+package singularity.edit.projects
+
+import std.fs
+import std.text
+import texts
+
+/// An application about to be created.
+struct NewApp {
+    /// The name people read.
+    Name String
+    /// The identifier, such as com.example.hello.
+    Id String
+    /// The folder the project folder is created in.
+    Parent String
+
+    /// The name of the project folder, the package and the program.
+    fn Program(self) String { ProgramName(self.Name) }
+
+    fn Folder(self) String { self.Parent + "/" + self.Program() }
+}
+
+/// Why a project was not created.
+enum CreateProblem {
+    NoName
+    BadId
+    Taken
+    NotWritten
+}
+
+fn codeAt(value String, at u64) u64 {
+    const code = text.ByteAt(value, at) else { return 0 }
+    u64.From(code)
+}
+
+fn small(code u64) u64 {
+    if code >= 65 && code <= 90 return code + 32
+    code
+}
+
+fn isLetter(code u64) bool { code >= 97 && code <= 122 }
+
+fn isDigit(code u64) bool { code >= 48 && code <= 57 }
+
+/// The name of a program made from the name of an application: lower case letters and digits, with dashes for the rest.
+fn ProgramName(name String) String {
+    var made = ""
+    var dash = false
+    var started = false
+    var at u64 = 0
+    while at < text.ByteLen(name) {
+        const code = small(codeAt(name, at))
+        at += 1
+        const kept = isLetter(code) || (isDigit(code) && started)
+        if !kept {
+            dash = started
+            continue
+        }
+        if dash { made += "-" }
+        dash = false
+        started = true
+        made += texts.FromCode(code)
+    }
+    made
+}
+
+/// Suggests an identifier for a name.
+fn SuggestId(name String) String {
+    const last = texts.Replace(ProgramName(name), "-", "")
+    "com.example." + if last == "" { "app" } else { last }
+}
+
+/// Tells whether an identifier has at least three parts, each of which begins with a lower case letter and goes on with those and digits, as packages ask.
+fn IsAppId(id String) bool {
+    if text.ByteLen(id) > 128 return false
+    const parts = texts.Split(id, 46)
+    if parts.Len() < 3 return false
+    var index = 0
+    while index < parts.Len() {
+        const part = parts.At(index)
+        index += 1
+        if part == "" || !isLetter(codeAt(part, 0)) return false
+        var at u64 = 0
+        while at < text.ByteLen(part) {
+            const code = codeAt(part, at)
+            at += 1
+            if !isLetter(code) && !isDigit(code) return false
+        }
+    }
+    true
+}
+
+/// Says what is wrong with an application, or nothing when it can be created.
+fn ProblemOf(app NewApp) Option<CreateProblem> {
+    if app.Program() == "" return .Some(.NoName)
+    if !IsAppId(app.Id) return .Some(.BadId)
+    const there = fs.Exists(app.Folder()) else { return .Some(.NotWritten) }
+    if there return .Some(.Taken)
+    .None
+}
+
+fn put(app NewApp, name String, content String) bool {
+    fs.WriteTextAtomic(app.Folder() + "/" + name, content, 1048576) else { return false }
+    true
+}
+
+fn folder(path String) bool {
+    fs.CreateDirectory(path) else { return false }
+    true
+}
+
+/// Writes a new project and returns its folder. A project that could not be written whole leaves nothing behind.
+fn Create(app NewApp) Result<String, CreateProblem> {
+    match ProblemOf(app) {
+        Some(problem): { return .Err(problem) }
+        None: {}
+    }
+    const root = app.Folder()
+    if !folder(root) return .Err(.NotWritten)
+    const whole = folder(root + "/src") && folder(root + "/data") &&
+        put(app, "foundation.package", manifestOf(app)) && put(app, "src/main.fn", programOf(app)) &&
+        put(app, "data/" + app.Id + ".desktop", entryOf(app)) && put(app, "data/" + app.Id + ".svg", iconOf()) &&
+        put(app, "sxi.json", specOf(app)) && put(app, ".gitignore", "/build/\n") &&
+        put(app, "README.md", readmeOf(app)) && put(app, "AGENTS.md", agentsOf(app))
+    if !whole {
+        removeTree(root)
+        return .Err(.NotWritten)
+    }
+    .Ok(root)
+}

@@ -235,6 +235,7 @@ struct EditApp implements cells.Handle<EditApp> {
         const file = sit.NewMenu()
         const f1 = sit.NewMenu()
         f1.Append(.Some(i18n.TrIn("singularity-edit", "New File")), .Some("app.new-file"))
+        f1.Append(.Some(i18n.TrIn("singularity-edit", "New App…")), .Some("app.new-app"))
         f1.Append(.Some(i18n.TrIn("singularity-edit", "Open…")), .Some("app.open"))
         f1.Append(.Some(i18n.TrIn("singularity-edit", "Open Folder…")), .Some("app.open-folder"))
         f1.Append(.Some(i18n.TrIn("singularity-edit", "Open from Online Account…")), .Some("app.open-online"))
@@ -383,6 +384,7 @@ struct EditApp implements cells.Handle<EditApp> {
     fn setupActions(self) void {
         self.addWindowAction("new-file", fn(window EditWindow) void { discard window.AddTab(platform.NoFile()) })
         self.addWindowAction("open", fn(window EditWindow) void { window.OpenFileDialog(platform.NoFile()) })
+        self.addWindowAction("new-app", fn(window EditWindow) void { ShowNewApp(window) })
         self.addWindowAction("open-folder", fn(window EditWindow) void { window.OpenFolderDialog(platform.NoFile()) })
         self.addWindowAction("save", fn(window EditWindow) void { window.SaveCurrent() })
         self.addWindowAction("save-as", fn(window EditWindow) void { window.SaveCurrentAs() })

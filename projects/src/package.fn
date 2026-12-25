@@ -1,0 +1,159 @@
+package singularity.edit.projects
+
+import sinty.json as json
+import sit.gio as gio
+import std.fs
+import std.json as tree
+import std.process
+import std.text
+import texts
+
+/// What a project says about its package.
+struct Spec {
+    Id String
+    Version String
+    Sequence i64
+}
+
+/// Why a project was not packaged: a specification that says too little, a program that was not built, or a step that failed with its words.
+enum PackageProblem {
+    NoSpec
+    NotBuilt
+    NoTool
+    Failed(String)
+}
+
+/// The name of the task that fetches the libraries of a project.
+fn UpdateLabel() String { "foundation package update" }
+
+/// Tells whether a folder holds a Foundation project.
+fn IsProject(root String) bool {
+    has(root + "/foundation.package") || has(root + "/foundation.workspace")
+}
+
+/// Tells whether a folder holds a project that can become a package.
+fn IsApp(root String) bool { has(root + "/sxi.json") && has(root + "/foundation.package") }
+
+fn has(path String) bool {
+    const there = fs.Exists(path) else { return false }
+    there
+}
+
+/// The name of the package in a folder, or "" when it has none.
+fn PackageName(root String) String {
+    const manifest = fs.ReadTextSync(root + "/foundation.package", 1048576) else { return "" }
+    const lines = texts.Split(manifest, 10)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if text.StartsWith(line, "name ") return texts.TrimSpace(texts.Cut(line, " ").After)
+    }
+    ""
+}
+
+fn SpecOf(root String) Option<Spec> {
+    const source = fs.ReadTextSync(root + "/sxi.json", 1048576) else { return .None }
+    const parsed = tree.Parse(source) else { return .None }
+    match $parsed {
+        Object(found): {
+            var object = found
+            const spec = Spec {
+                Id = json.TakeText(&object, "id", "")
+                Version = json.TakeText(&object, "version", "")
+                Sequence = json.TakeInt(&object, "sequence", 0)
+            }
+            if !IsAppId(spec.Id) || spec.Version == "" || spec.Sequence < 1 return .None
+            return .Some(spec)
+        }
+        _: {}
+    }
+    .None
+}
+
+/// Makes the folders of a bundle writable, which are not, so that it can be removed.
+fn openTree(path String, depth i32) void {
+    if depth > 32 || gio.Chmod(path, 448) != 0 return
+    const opened = fs.OpenDir(path) else { return }
+    var folder = opened
+    while true {
+        const next = folder.Next() else { return }
+        const name = next else { return }
+        if name == "." || name == ".." { continue }
+        const inner = path + "/" + name
+        const kind = fs.Kind(inner) else { continue }
+        match kind {
+            Directory: { openTree(inner, depth + 1) }
+            _: {}
+        }
+    }
+}
+
+fn removeTree(path String) void {
+    if !has(path) return
+    openTree(path, 0)
+    // FCS4001: what is left is replaced by the next package.
+    discard fs.RemoveTree(path, 100000, 32)
+}
+
+/// Runs the publisher tool, and returns what it said when it failed.
+fn sxi(program String, arguments [String]) Result<void, PackageProblem> {
+    const ran = process.Run(program, arguments, [], process.DefaultOptions()) else { return .Err(.NoTool) }
+    if ran.ExitCode == 0 return .Ok
+    const said = ran.StderrText() else { return .Err(.Failed("")) }
+    .Err(.Failed(texts.TrimSpace(said)))
+}
+
+/// Makes the keys that sign the packages of a person, once.
+fn makeKeys(program String, keys String) Result<void, PackageProblem> {
+    if has(keys + "/release.certs") return .Ok
+    makeFolders(keys) else { return .Err(.Failed(text.Copy(keys))) }
+    if !has(keys + "/publisher.key") { sxi(program, ["keygen", "-o", keys + "/publisher"]) else problem { return .Err(problem) } }
+    if !has(keys + "/release.key") { sxi(program, ["keygen", "-o", keys + "/release"]) else problem { return .Err(problem) } }
+    sxi(program, ["delegate", "-root", keys + "/publisher.key", "-key", keys + "/release.pub", "-days", "3650", "-o", keys + "/release.certs"])
+}
+
+fn makeFolders(path String) Result<void, fs.HostError> {
+    const parts = texts.Split(path, 47)
+    var whole = ""
+    var index = 0
+    while index < parts.Len() {
+        const part = parts.At(index)
+        index += 1
+        if part == "" continue
+        whole = whole + "/" + part
+        if !has(whole) { fs.CreateDirectory(whole) else problem { return .Err(problem) } }
+    }
+    .Ok
+}
+
+/// Packages the built program of a project, signed with the keys in a folder, and returns the path of the package.
+fn Package(root String, program String, keys String) Result<String, PackageProblem> {
+    const spec = SpecOf(root) else { return .Err(.NoSpec) }
+    const name = PackageName(root)
+    const built = root + "/build/" + name
+    if name == "" || !has(built) return .Err(.NotBuilt)
+    const payload = root + "/build/payload"
+    const bundle = root + "/build/" + spec.Id + ".sxi"
+    const image = root + "/build/" + spec.Id + "-" + spec.Version + ".sxi.img"
+    removeTree(payload)
+    removeTree(bundle)
+    if has(image) { fs.RemoveFile(image) else { return .Err(.Failed(text.Copy(image))) } }
+    fill(root, payload, spec, built) else { return .Err(.Failed(text.Copy(payload))) }
+    makeKeys(program, keys) else problem { return .Err(problem) }
+    sxi(program, ["build", "-spec", root + "/sxi.json", "-payload", text.Copy(payload), "-root", keys + "/publisher.pub", "-key", keys + "/release.key", "-certs", keys + "/release.certs", "-o", text.Copy(bundle)]) else problem { return .Err(problem) }
+    sxi(program, ["pack", "-roots", text.Copy(keys), "-o", text.Copy(image), text.Copy(bundle)]) else problem { return .Err(problem) }
+    removeTree(payload)
+    .Ok(image)
+}
+
+fn fill(root String, payload String, spec Spec, built String) Result<void, fs.HostError> {
+    const images = payload + "/Images/amd64"
+    makeFolders(images) else problem { return .Err(problem) }
+    makeFolders(payload + "/Icons") else problem { return .Err(problem) }
+    makeFolders(payload + "/share/applications") else problem { return .Err(problem) }
+    fs.CopyFile(built, images + "/main") else problem { return .Err(problem) }
+    fs.SetExecutable(images + "/main", true) else problem { return .Err(problem) }
+    fs.CopyFile(root + "/data/" + spec.Id + ".svg", payload + "/Icons/" + spec.Id + ".svg") else problem { return .Err(problem) }
+    fs.CopyFile(root + "/data/" + spec.Id + ".desktop", payload + "/share/applications/" + spec.Id + ".desktop")
+}

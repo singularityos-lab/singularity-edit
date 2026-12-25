@@ -1,0 +1,105 @@
+package singularity.edit.projects
+
+import texts
+
+fn filled(template String, app NewApp) String {
+    const named = texts.Replace(template, "@NAME@", quoted(app.Name))
+    texts.Replace(texts.Replace(named, "@ID@", app.Id), "@PROGRAM@", app.Program())
+}
+
+/// Makes a name safe inside a quoted text of the program and of the specification.
+fn quoted(value String) String {
+    const plain = texts.Replace(texts.Replace(value, "\\", "\\\\"), "\"", "\\\"")
+    texts.Replace(texts.Replace(plain, "\n", " "), "\t", " ")
+}
+
+fn manifestOf(app NewApp) String {
+    filled("format foundation.package/v1\nname @PROGRAM@\nversion 0.1.0\nlanguage 1\ntarget linux\nsource src\ndependency sinty ^0.2.4 registry foundation\ndependency sit ^1.0.3 registry foundation\n", app)
+}
+
+fn programOf(app NewApp) String {
+    filled("package main
+
+import sinty
+import sit
+
+/// The state of the application.
+struct state implements sinty.AppState<state> {
+    host sinty.AppHost
+    window Option<sinty.AppWindow>
+
+    fn Startup(&self, _host sinty.AppHost) void {}
+
+    fn HasMigration(self) bool { false }
+
+    fn BuildPlan(&self, $request sinty.StartupRequest) sinty.StartupPlan<state> {
+        if sinty.IsServiceRequest(request) return sinty.ServicePlan<state>(\"1\")
+        sinty.WrappedStartupPlan<state>(fn(&state state, context sinty.StartupContext) Result<void, sinty.StartupError> {
+            context.SetWindow(.Some(state.show()))
+            .Ok
+        })
+    }
+
+    fn HandleRequest(&self, $request sinty.StartupRequest) void {
+        discard request
+        discard self.show()
+    }
+
+    /// Shows the window, which is made the first time.
+    fn show(&self) sit.Window {
+        const window = match self.window {
+            Some(found): found
+            None: self.host.NewWindow(\"@NAME@\", 480, 360)
+        }
+        if self.window.IsNone() {
+            window.SetContent(greeting())
+            self.window = .Some(window)
+        }
+        window.Present()
+        window.Window
+    }
+}
+
+fn greeting() sit.Box {
+    const page = sit.NewBox(.Vertical, 12)
+    page.SetHalign(.Center)
+    page.SetValign(.Center)
+    const title = sit.NewLabel(\"@NAME@\")
+    title.AddCssClass(\"title-1\")
+    page.Append(title)
+    const button = sit.NewButtonWithLabel(\"Say hello\")
+    button.AddCssClass(\"suggested-action\")
+    discard button.OnClicked(fn() void capture(title) { title.SetText(\"Hello, world\") })
+    page.Append(button)
+    page
+}
+
+fn main(args [String]) i32 {
+    sinty.RunApp<state>(\"@ID@\", \"@PROGRAM@\", \"@NAME@\", true, args, fn(host sinty.AppHost) state {
+        state { host = host window = .None }
+    })
+}
+", app)
+}
+
+fn entryOf(app NewApp) String {
+    const name = texts.Replace(texts.Replace(app.Name, "\n", " "), "\\", "\\\\")
+    "[Desktop Entry]\nType=Application\nName=" + name + "\nExec=" + app.Program() + "\nIcon=" + app.Id + "\nCategories=Utility;\nStartupNotify=true\n"
+}
+
+fn iconOf() String {
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"128\" height=\"128\" viewBox=\"0 0 128 128\">\n  <defs>\n    <linearGradient id=\"face\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#6aa9ff\"/>\n      <stop offset=\"1\" stop-color=\"#2f6fe0\"/>\n    </linearGradient>\n  </defs>\n  <rect x=\"8\" y=\"8\" width=\"112\" height=\"112\" rx=\"28\" fill=\"url(#face)\"/>\n  <path d=\"M44 40v48M84 40v48M44 64h40\" fill=\"none\" stroke=\"#fff\" stroke-width=\"12\" stroke-linecap=\"round\"/>\n</svg>\n"
+}
+
+fn specOf(app NewApp) String {
+    filled("{\n  \"id\": \"@ID@\",\n  \"name\": \"@NAME@\",\n  \"version\": \"0.1.0\",\n  \"sequence\": 1,\n  \"entries\": [{\"arch\": \"amd64\", \"image\": \"Images/amd64/main\", \"personality\": \"linux\"}],\n  \"resources\": [\"share/applications/@ID@.desktop\"],\n  \"icons\": [\"Icons/@ID@.svg\"],\n  \"state_schema\": 1\n}\n", app)
+}
+
+fn readmeOf(app NewApp) String {
+    "# " + app.Name + "\n\nBuild and run:\n\n```sh\nfoundation package update .\nfoundationc build . -o build/" + app.Program() + "\n./build/" + app.Program() +
+        "\n```\n\nIn Edit the same steps are the tasks Build, Run and Package as SXI. The package needs a build first. It is signed with your own publisher key, which Edit makes the first time and keeps in your data folder.\n"
+}
+
+fn agentsOf(app NewApp) String {
+    filled("# Guide for coding agents\n\nThis is a desktop application for Singularity Desktop written in Foundation.\n\n- `src/main.fn` holds the program; `foundation.package` names its libraries.\n- `sinty` gives the application frame and the ready made controls, `sit` the basic widgets. Prefer a control of `sinty` over a custom one.\n- The identifier `@ID@` appears in `src/main.fn`, `sxi.json` and the names of the files in `data/`. Change all of them together.\n- Check with `foundationc check .`, build with `foundationc build . -o build/@PROGRAM@`.\n", app)
+}
