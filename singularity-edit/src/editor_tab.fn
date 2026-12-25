@@ -29,6 +29,7 @@ struct editorTabData {
     viewStack Option<sit.Stack>
     mdPreview WebPage
     mdUpdateId u32
+    revision u32
     mdParser Parser
     tsHighlighter TsHighlighter
     tsFolding TsFolding
@@ -101,6 +102,9 @@ struct EditorTab implements cells.Handle<EditorTab> {
     fn MdPreview(self) WebPage { cells.Read(self.cell, fn(data editorTabData) WebPage { data.mdPreview.Clone() }) }
 
     fn SetMdPreview(self, value WebPage) void { self.cell.Edit(fn(&data editorTabData) void capture(value) { data.mdPreview = value.Clone() }) }
+
+    /// Counts the changes made to the text.
+    fn Revision(self) u32 { cells.Read(self.cell, fn(data editorTabData) u32 { data.revision }) }
 
     fn MdUpdateId(self) u32 { cells.Read(self.cell, fn(data editorTabData) u32 { data.mdUpdateId }) }
 
@@ -415,7 +419,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
     }
 
     fn ApplyFontCssString(self, fname String) void {
-        const css = "textview { font: " + fname + "; }"
+        const css = editorFontCss(fname)
         var failure Option<values.Fault> = .None
         while true {
             self.FontProvider().LoadFromString(css)
@@ -462,6 +466,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
     }
 
     fn OnBufferChanged(self) void {
+        self.cell.Edit(fn(&data editorTabData) void { data.revision = values.AddU32(data.revision, 1) })
         if !self.Modified() {
             self.SetModified(true)
             self.RefreshTitle()
@@ -1147,6 +1152,7 @@ fn editorTabFields() editorTabData {
         viewStack = .None
         mdPreview = NoWebPage()
         mdUpdateId = 0
+        revision = 0
         mdParser = NoParser()
         tsHighlighter = NoTsHighlighter()
         tsFolding = NoTsFolding()
@@ -1266,3 +1272,13 @@ fn NewEditorTab(file platform.File, settings appcore.Settings) EditorTab {
 }
 
 fn EditorTabSyncLoadLimit() i64 { i64.From(512 * 1024) }
+
+/// The rule of the editor font, from a description such as "Monospace 12".
+fn editorFontCss(description String) String {
+    const font = sit.ParseFontDescription(description)
+    var family = strings.Copy(font.GetFamily())
+    if family == "" { family = "Monospace" }
+    var size = font.GetSize() / sit.PangoScale()
+    if size <= 0 { size = 12 }
+    "textview { font-family: \"" + family + "\"; font-size: " + format.I32(size) + "pt; }"
+}

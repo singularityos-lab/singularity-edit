@@ -48,7 +48,30 @@ struct Entry implements cells.Handle<Entry> {
 
     fn Open(self) bool { cells.Read(self.cell, fn(data entryData) bool { data.open }) }
 
+    /// Whether both entries make the same row.
+    fn Alike(self, other Entry) bool {
+        self.Depth() == other.Depth() && self.IsDir() == other.IsDir() && self.Open() == other.Open() && self.Name() == other.Name() && self.File().Equal(other.File())
+    }
+
     fn SetOpen(self, value bool) void { self.cell.Edit(fn(&data entryData) void capture(value) { data.open = value }) }
+}
+
+/// Whether a change in a folder can alter its list of names.
+fn changesNames(change platform.FileChange) bool {
+    match change {
+        Changed: false
+        ChangesDone: false
+        AttributeChanged: false
+        _: true
+    }
+}
+
+fn entriesAlike(left cells.List<Entry>, right cells.List<Entry>) bool {
+    if left.Size() != right.Size() return false
+    for i in range(0, left.Size(), 1) {
+        if !left.At(i).Alike(right.At(i)) return false
+    }
+    true
 }
 
 fn NoEntry() Entry { Entry { cell = cells.NullCell<entryData>() } }
@@ -135,6 +158,7 @@ struct fileBrowserPaneData {
     generation u32
     scanCancel streams.Cancellable
     places cells.List<Place>
+    shown cells.List<Entry>
     projectRoot platform.File
     projectCloseRequestedEvent cells.Signal<bool>
 }
@@ -213,6 +237,11 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
 
     fn SetPlaces(self, value cells.List<Place>) void { self.cell.Edit(fn(&data fileBrowserPaneData) void capture(value) { data.places = value.Clone() }) }
 
+    /// The rows of the project tree on screen, empty when they show something else.
+    fn Shown(self) cells.List<Entry> { cells.Read(self.cell, fn(data fileBrowserPaneData) cells.List<Entry> { data.shown.Clone() }) }
+
+    fn SetShown(self, value cells.List<Entry>) void { self.cell.Edit(fn(&data fileBrowserPaneData) void capture(value) { data.shown = value.Clone() }) }
+
     fn ProjectRoot(self) platform.File { cells.Read(self.cell, fn(data fileBrowserPaneData) platform.File { data.projectRoot.Clone() }) }
 
     fn SetProjectRoot(self, value platform.File) void { self.cell.Edit(fn(&data fileBrowserPaneData) void capture(value) { data.projectRoot = value.Clone() }) }
@@ -278,7 +307,11 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
             }
             const m = got.Clone()
             const owner = self.Clone()
-            discard m.OnChanged(fn(_file platform.File, _other platform.File, _change platform.FileChange) void capture($owner) { owner.QueueRefresh() })
+            discard m.OnChanged(fn(_file platform.File, _other platform.File, change platform.FileChange) void capture($owner) {
+                if changesNames(change) {
+                    owner.QueueRefresh()
+                }
+            })
             self.Monitors().Add(m.Clone())
             break
         }
@@ -313,6 +346,7 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
     }
 
     fn ClearRows(self) void {
+        self.SetShown(cells.Handles<Entry>())
         self.SetPlaces(cells.Handles<Place>())
         while true {
             const row = self.ListBox().GetRowAtIndex(0) else { break }
@@ -358,6 +392,10 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
             None: {}
         }
         if gen != self.Generation() || !root.Same(self.ProjectRoot()) return
+        if entries.Size() > 0 && entriesAlike(entries, self.Shown()) {
+            self.SelectShown()
+            return
+        }
         self.ClearRows()
         self.ClearMonitors()
         self.Watch(root)
@@ -367,9 +405,24 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
             }
             self.AppendTreeRow(e.File(), e.Name(), e.IsDir(), e.Depth(), e.Open())
         }
+        self.SetShown(entries)
         if self.SelectedFile().IsNull() {
             self.ListBox().UnselectAll()
         }
+    }
+
+    /// Moves the selection to the row of the selected file.
+    fn SelectShown(self) void {
+        const wanted = self.SelectedFile()
+        const shown = self.Shown()
+        for i in range(0, shown.Size(), 1) {
+            if !wanted.IsNull() && shown.At(i).File().Equal(wanted) {
+                const row = self.ListBox().GetRowAtIndex(i) else { return }
+                self.ListBox().SelectRow(row)
+                return
+            }
+        }
+        self.ListBox().UnselectAll()
     }
 
     fn AppendTreeRow(self, file platform.File, name String, isDir bool, depth i32, open bool) void {
@@ -542,6 +595,7 @@ fn fileBrowserPaneFields() fileBrowserPaneData {
         generation = 0
         scanCancel = streams.NoCancellable()
         places = cells.Handles<Place>()
+        shown = cells.Handles<Entry>()
         projectRoot = platform.NoFile()
         projectCloseRequestedEvent = cells.NewSignal<bool>()
     }
