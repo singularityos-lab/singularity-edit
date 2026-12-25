@@ -174,6 +174,7 @@ if get_option('legacy_vala')
     dependencies: [gtk_dep, gee_dep, libsingularity_dep, dependency('libpeas-2')])
 elif foundation_binary == ''
   foundationc = find_program('foundationc')
+  run_command('foundation', 'package', 'prepare', meson.current_source_dir() / 'singularity-edit', check: true)
   custom_target('singularity-edit',
     output: 'singularity-edit',
     command: [foundationc, 'build', meson.current_source_dir() / 'singularity-edit',
@@ -193,6 +194,7 @@ endif
 
 if not get_option('legacy_vala')
   if foundation_mcp_binary == ''
+    run_command('foundation', 'package', 'prepare', meson.current_source_dir() / 'singularity-edit-mcp', check: true)
     custom_target('singularity-edit-mcp',
       output: 'singularity-edit-mcp',
       command: [find_program('foundationc'), 'build', meson.current_source_dir() / 'singularity-edit-mcp',
