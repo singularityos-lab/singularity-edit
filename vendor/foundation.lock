@@ -6,6 +6,6 @@ foreign c tree-sitter-go 0.25.0 path tree-sitter-go/src abi c/v1 sha256:2f325253
 foreign c tree-sitter-python 0.25.0 path tree-sitter-python/src abi c/v1 sha256:d6a8fc823ec7bf091674edd2b6bfeee1b7ec8f4b79dad69479cf911d079ee0e6
 foreign c tree-sitter-rust 0.24.2 path tree-sitter-rust/src abi c/v1 sha256:662b122f7675e8b9e73f9d8ddb6b48734e3c2c80d1c1d0774f01d297110540ef
 foreign c tree-sitter-typescript 0.23.2 path tree-sitter-typescript abi c/v1 sha256:819563bced0eba65a7499bba392ebdc826a4f3b33dd3ebb6f2eb086a69210c0d
-foreign c treesitter-binding 0.1.0 path native abi c/v1 sha256:0f2fbf533e23b51e183437a20e97d274378aa6d5d8cd02131a2d0a35a1f65aa3
+foreign c treesitter-binding 0.1.0 path native abi c/v1 sha256:f635b7b0fe9cd76c9d5556674530ed6cf6cc4ae0344ee1f474e8c235a62a5d0a
 package texts 0.1.15 sha256:961d67d441c18041d282dbe616d643eba360eaa2ec1671c8c41671858d9e9abe registry foundation
 edge treesitter texts
