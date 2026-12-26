@@ -177,7 +177,7 @@ struct ProblemsView implements cells.Handle<ProblemsView> {
         const img = sit.NewImageFromIconName(icon)
         img.SetPixelSize(16)
         box.Append(img)
-        const msg = sit.NewLabel(cells.Split(d.Message(), "\n", 0).At(0))
+        const msg = sit.NewLabel(cells.Split(d.Message() + "\n", "\n", 2).At(0))
         msg.SetXalign(0)
         msg.SetHexpand(true)
         msg.SetEllipsize(sit.EllipsizeMode.End)

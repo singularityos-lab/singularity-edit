@@ -146,7 +146,7 @@ struct fileBrowserPaneData {
     dirLbl Option<sit.Label>
     listBox Option<sit.ListBox>
     currentDir platform.File
-    owner EditWindow
+    owner weakEditWindow
     projectHeader Option<sit.Box>
     projectLbl Option<sit.Label>
     projectPathLbl Option<sit.Label>
@@ -189,9 +189,9 @@ struct FileBrowserPane implements cells.Handle<FileBrowserPane> {
 
     fn SetCurrentDir(self, value platform.File) void { self.cell.Edit(fn(&data fileBrowserPaneData) void capture(value) { data.currentDir = value.Clone() }) }
 
-    fn Owner(self) EditWindow { cells.Read(self.cell, fn(data fileBrowserPaneData) EditWindow { data.owner.Clone() }) }
+    fn Owner(self) EditWindow { cells.Read(self.cell, fn(data fileBrowserPaneData) EditWindow { data.owner.Get() }) }
 
-    fn SetOwner(self, value EditWindow) void { self.cell.Edit(fn(&data fileBrowserPaneData) void capture(value) { data.owner = value.Clone() }) }
+    fn SetOwner(self, value EditWindow) void { self.cell.Edit(fn(&data fileBrowserPaneData) void capture(value) { data.owner = value.Weak() }) }
 
     fn ProjectHeader(self) sit.Box { cells.Read(self.cell, fn(data fileBrowserPaneData) sit.Box { values.Must(data.projectHeader) }) }
 
@@ -583,7 +583,7 @@ fn fileBrowserPaneFields() fileBrowserPaneData {
         dirLbl = .None
         listBox = .None
         currentDir = platform.NoFile()
-        owner = NoEditWindow()
+        owner = NoEditWindow().Weak()
         projectHeader = .None
         projectLbl = .None
         projectPathLbl = .None

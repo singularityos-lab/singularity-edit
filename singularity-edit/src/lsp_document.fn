@@ -117,7 +117,7 @@ struct lspDocumentData {
     diagHandler u64
     completion LspCompletion
     hover LspHover
-    tab EditorTab
+    tab weakEditorTab
     language String
     client LspClient
     uri String
@@ -164,9 +164,9 @@ struct LspDocument implements cells.Handle<LspDocument> {
 
     fn SetHover(self, value LspHover) void { self.cell.Edit(fn(&data lspDocumentData) void capture(value) { data.hover = value.Clone() }) }
 
-    fn Tab(self) EditorTab { cells.Read(self.cell, fn(data lspDocumentData) EditorTab { data.tab.Clone() }) }
+    fn Tab(self) EditorTab { cells.Read(self.cell, fn(data lspDocumentData) EditorTab { data.tab.Get() }) }
 
-    fn SetTab(self, value EditorTab) void { self.cell.Edit(fn(&data lspDocumentData) void capture(value) { data.tab = value.Clone() }) }
+    fn SetTab(self, value EditorTab) void { self.cell.Edit(fn(&data lspDocumentData) void capture(value) { data.tab = value.Weak() }) }
 
     fn Language(self) String { cells.Read(self.cell, fn(data lspDocumentData) String { strings.Copy(data.language) }) }
 
@@ -699,7 +699,7 @@ fn lspDocumentFields() lspDocumentData {
         diagHandler = 0
         completion = NoLspCompletion()
         hover = NoLspHover()
-        tab = NoEditorTab()
+        tab = NoEditorTab().Weak()
         language = ""
         client = NoLspClient()
         uri = ""

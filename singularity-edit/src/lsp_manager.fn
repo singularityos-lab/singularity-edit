@@ -417,7 +417,7 @@ fn LspManagerTscMajor() i32 {
     const output = ProgramsOutput(cells.TextsOf(["tsc", "--version"]))
     if output.IsNone() return 0
     const parts = cells.Split(cells.Strip(cells.OrEmpty(output)), " ", 0)
-    return numeric.ParseInt(cells.Split(parts.At(1), ".", 0).At(0)) if parts.Size() >= 2 else 0
+    return numeric.ParseInt(cells.Split(parts.At(1) + ".", ".", 2).At(0)) if parts.Size() >= 2 else 0
 }
 
 fn LspManagerLanguageIdFor(language String) String {

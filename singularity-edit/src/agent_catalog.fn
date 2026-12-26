@@ -477,7 +477,7 @@ struct AgentCatalog implements cells.Handle<AgentCatalog> {
                 return .Err(values.NewFault("GLib.IOError.FAILED", i18n.TrIn("singularity-edit", "The downloaded agent does not match its checksum")))
             }
         }
-        const name = values.BaseName(cells.Split(url, "?", 0).At(0))
+        const name = values.BaseName(cells.Substring(url, 0, cells.IndexOf(url, "?", 0)))
         const archive = values.JoinPath([strings.Copy(dir), strings.Copy(name)])
         const done = values.WriteFile(archive, bytes) else fault { return .Err(fault) }
         discard done
