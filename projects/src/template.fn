@@ -101,5 +101,5 @@ fn readmeOf(app NewApp) String {
 }
 
 fn agentsOf(app NewApp) String {
-    filled("# Guide for coding agents\n\nThis is a desktop application for Singularity Desktop written in Foundation.\n\n- `src/main.fn` holds the program; `foundation.package` names its libraries.\n- `sinty` gives the application frame and the ready made controls, `sit` the basic widgets. Prefer a control of `sinty` over a custom one.\n- The identifier `@ID@` appears in `src/main.fn`, `sxi.json` and the names of the files in `data/`. Change all of them together.\n- Check with `foundationc check .`, build with `foundationc build . -o build/@PROGRAM@`.\n", app)
+    filled("# Guide for coding agents\n\nThis is a desktop application for Sinty Desktop written in Foundation.\n\n- `src/main.fn` holds the program; `foundation.package` names its libraries.\n- `sinty` gives the application frame and the ready made controls, `sit` the basic widgets. Prefer a control of `sinty` over a custom one.\n- The identifier `@ID@` appears in `src/main.fn`, `sxi.json` and the names of the files in `data/`. Change all of them together.\n- Check with `foundationc check .`, build with `foundationc build . -o build/@PROGRAM@`.\n", app)
 }

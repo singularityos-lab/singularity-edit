@@ -1,10 +1,10 @@
-# Singularity Edit
+# Sinty Edit
 
 > [!IMPORTANT]
 > Report bugs and request features in the
-> [Singularity Desktop tracker](https://github.com/singularityos-lab/singularity-desktop/issues/new/choose).
+> [Sinty Desktop tracker](https://github.com/singularityos-lab/singularity-desktop/issues/new/choose).
 
-A text and code editor for the Singularity Desktop.
+A text and code editor for the Sinty Desktop.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ and `-Dfoundation_mcp_binary=/absolute/path/to/singularity-edit-mcp`.
 
 ## New applications
 
-File, New App... creates the project of an application for Singularity Desktop: the program,
+File, New App... creates the project of an application for Sinty Desktop: the program,
 its icon and launcher entry, and the specification of its package. The Foundation tasks
 check, build, run and test it. Package as SXI signs the built program with a publisher key
 kept in `~/.local/share/singularity-edit/publisher`, made the first time, and writes the

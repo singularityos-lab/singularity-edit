@@ -519,7 +519,7 @@ struct GitWorkspace implements cells.Handle<GitWorkspace> {
                 }
                 discard done
             } else {
-                self.Workspace().NotifyUser(i18n.TrIn("singularity-edit", "Install Singularity Git to manage this repository"))
+                self.Workspace().NotifyUser(i18n.TrIn("singularity-edit", "Install Sinty Git to manage this repository"))
             }
             break
         }
