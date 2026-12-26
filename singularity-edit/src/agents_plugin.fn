@@ -4,9 +4,10 @@ import sinty.cells
 import sinty.i18n
 import sinty.values
 import sit
+import std.shared
 
 struct paletteActionData {
-    run fn() void
+    run shared.Shared<fn() void>
 }
 
 struct PaletteAction implements cells.Handle<PaletteAction> {
@@ -20,14 +21,15 @@ struct PaletteAction implements cells.Handle<PaletteAction> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data paletteActionData) void { runPaletteAction(data.run) }) }
+    fn Call(self) void {
+        const held = cells.Read(self.cell, fn(data paletteActionData) shared.Shared<fn() void> { data.run.Clone() })
+        held.With(fn(run fn() void) void { run() })
+    }
 }
 
 fn NoPaletteAction() PaletteAction { PaletteAction { cell = cells.NullCell<paletteActionData>() } }
 
-fn NewPaletteAction($run fn() void) PaletteAction { PaletteAction { cell = cells.NewCell<paletteActionData>(paletteActionData { run = run }) } }
-
-fn runPaletteAction(call fn() void) void { call() }
+fn NewPaletteAction($run fn() void) PaletteAction { PaletteAction { cell = cells.NewCell<paletteActionData>(paletteActionData { run = shared.New<fn() void>($run) }) } }
 
 struct pluginData {
     host EditApp

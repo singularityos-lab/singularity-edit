@@ -4,9 +4,10 @@ import sinty
 import sinty.cells
 import sinty.platform
 import sit
+import std.shared
 
 struct fileChosenData {
-    run fn(platform.File) void
+    run shared.Shared<fn(platform.File) void>
 }
 
 struct FileChosen implements cells.Handle<FileChosen> {
@@ -20,14 +21,15 @@ struct FileChosen implements cells.Handle<FileChosen> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, file platform.File) void { self.cell.With(fn(data fileChosenData) void capture(file) { runFileChosen(data.run, file) }) }
+    fn Call(self, file platform.File) void {
+        const held = cells.Read(self.cell, fn(data fileChosenData) shared.Shared<fn(platform.File) void> { data.run.Clone() })
+        held.With(fn(run fn(platform.File) void) void capture(file) { run(file) })
+    }
 }
 
 fn NoFileChosen() FileChosen { FileChosen { cell = cells.NullCell<fileChosenData>() } }
 
-fn NewFileChosen($run fn(platform.File) void) FileChosen { FileChosen { cell = cells.NewCell<fileChosenData>(fileChosenData { run = run }) } }
-
-fn runFileChosen(call fn(platform.File) void, file platform.File) void { call(file) }
+fn NewFileChosen($run fn(platform.File) void) FileChosen { FileChosen { cell = cells.NewCell<fileChosenData>(fileChosenData { run = shared.New<fn(platform.File) void>($run) }) } }
 
 fn askDialog(title String, accept String) sit.FileDialog {
     const dialog = sit.NewFileDialog()

@@ -3,9 +3,10 @@ package main
 import sinty.cells
 import sinty.jsondoc
 import sit
+import std.shared
 
 struct plainData {
-    run fn() void
+    run shared.Shared<fn() void>
 }
 
 struct Plain implements cells.Handle<Plain> {
@@ -19,17 +20,18 @@ struct Plain implements cells.Handle<Plain> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data plainData) void { runPlain(data.run) }) }
+    fn Call(self) void {
+        const held = cells.Read(self.cell, fn(data plainData) shared.Shared<fn() void> { data.run.Clone() })
+        held.With(fn(run fn() void) void { run() })
+    }
 }
 
 fn NoPlain() Plain { Plain { cell = cells.NullCell<plainData>() } }
 
-fn NewPlain($run fn() void) Plain { Plain { cell = cells.NewCell<plainData>(plainData { run = run }) } }
-
-fn runPlain(call fn() void) void { call() }
+fn NewPlain($run fn() void) Plain { Plain { cell = cells.NewCell<plainData>(plainData { run = shared.New<fn() void>($run) }) } }
 
 struct lineTakenData {
-    run fn(i32) void
+    run shared.Shared<fn(i32) void>
 }
 
 struct LineTaken implements cells.Handle<LineTaken> {
@@ -43,17 +45,18 @@ struct LineTaken implements cells.Handle<LineTaken> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, line i32) void { self.cell.With(fn(data lineTakenData) void capture(line) { runLineTaken(data.run, line) }) }
+    fn Call(self, line i32) void {
+        const held = cells.Read(self.cell, fn(data lineTakenData) shared.Shared<fn(i32) void> { data.run.Clone() })
+        held.With(fn(run fn(i32) void) void capture(line) { run(line) })
+    }
 }
 
 fn NoLineTaken() LineTaken { LineTaken { cell = cells.NullCell<lineTakenData>() } }
 
-fn NewLineTaken($run fn(i32) void) LineTaken { LineTaken { cell = cells.NewCell<lineTakenData>(lineTakenData { run = run }) } }
-
-fn runLineTaken(call fn(i32) void, line i32) void { call(line) }
+fn NewLineTaken($run fn(i32) void) LineTaken { LineTaken { cell = cells.NewCell<lineTakenData>(lineTakenData { run = shared.New<fn(i32) void>($run) }) } }
 
 struct lineNoteData {
-    run fn(i32) Option<String>
+    run shared.Shared<fn(i32) Option<String>>
 }
 
 struct LineNote implements cells.Handle<LineNote> {
@@ -67,17 +70,21 @@ struct LineNote implements cells.Handle<LineNote> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, line i32) Option<String> { cells.Read(self.cell, fn(data lineNoteData) Option<String> capture(line) { runLineNote(data.run, line) }) }
+    fn Call(self, line i32) Option<String> {
+        const held = cells.Read(self.cell, fn(data lineNoteData) shared.Shared<fn(i32) Option<String>> { data.run.Clone() })
+        var given Option<Option<String>> = .None
+        held.With(fn(run fn(i32) Option<String>) void capture(line, &given) { given = .Some(run(line)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoLineNote() LineNote { LineNote { cell = cells.NullCell<lineNoteData>() } }
 
-fn NewLineNote($run fn(i32) Option<String>) LineNote { LineNote { cell = cells.NewCell<lineNoteData>(lineNoteData { run = run }) } }
-
-fn runLineNote(call fn(i32) Option<String>, line i32) Option<String> { call(line) }
+fn NewLineNote($run fn(i32) Option<String>) LineNote { LineNote { cell = cells.NewCell<lineNoteData>(lineNoteData { run = shared.New<fn(i32) Option<String>>($run) }) } }
 
 struct answerTakenData {
-    run fn(i32) void
+    run shared.Shared<fn(i32) void>
 }
 
 struct AnswerTaken implements cells.Handle<AnswerTaken> {
@@ -91,17 +98,18 @@ struct AnswerTaken implements cells.Handle<AnswerTaken> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, answer i32) void { self.cell.With(fn(data answerTakenData) void capture(answer) { runAnswerTaken(data.run, answer) }) }
+    fn Call(self, answer i32) void {
+        const held = cells.Read(self.cell, fn(data answerTakenData) shared.Shared<fn(i32) void> { data.run.Clone() })
+        held.With(fn(run fn(i32) void) void capture(answer) { run(answer) })
+    }
 }
 
 fn NoAnswerTaken() AnswerTaken { AnswerTaken { cell = cells.NullCell<answerTakenData>() } }
 
-fn NewAnswerTaken($run fn(i32) void) AnswerTaken { AnswerTaken { cell = cells.NewCell<answerTakenData>(answerTakenData { run = run }) } }
-
-fn runAnswerTaken(call fn(i32) void, answer i32) void { call(answer) }
+fn NewAnswerTaken($run fn(i32) void) AnswerTaken { AnswerTaken { cell = cells.NewCell<answerTakenData>(answerTakenData { run = shared.New<fn(i32) void>($run) }) } }
 
 struct personTakenData {
-    run fn(String) void
+    run shared.Shared<fn(String) void>
 }
 
 struct PersonTaken implements cells.Handle<PersonTaken> {
@@ -115,17 +123,18 @@ struct PersonTaken implements cells.Handle<PersonTaken> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, name String) void { self.cell.With(fn(data personTakenData) void capture(name) { runPersonTaken(data.run, name) }) }
+    fn Call(self, name String) void {
+        const held = cells.Read(self.cell, fn(data personTakenData) shared.Shared<fn(String) void> { data.run.Clone() })
+        held.With(fn(run fn(String) void) void capture(name) { run(name) })
+    }
 }
 
 fn NoPersonTaken() PersonTaken { PersonTaken { cell = cells.NullCell<personTakenData>() } }
 
-fn NewPersonTaken($run fn(String) void) PersonTaken { PersonTaken { cell = cells.NewCell<personTakenData>(personTakenData { run = run }) } }
-
-fn runPersonTaken(call fn(String) void, name String) void { call(name) }
+fn NewPersonTaken($run fn(String) void) PersonTaken { PersonTaken { cell = cells.NewCell<personTakenData>(personTakenData { run = shared.New<fn(String) void>($run) }) } }
 
 struct hunkTakenData {
-    run fn(i32, sit.TextIter) void
+    run shared.Shared<fn(i32, sit.TextIter) void>
 }
 
 struct HunkTaken implements cells.Handle<HunkTaken> {
@@ -139,17 +148,18 @@ struct HunkTaken implements cells.Handle<HunkTaken> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, line i32, iter sit.TextIter) void { self.cell.With(fn(data hunkTakenData) void capture(line, iter) { runHunkTaken(data.run, line, iter) }) }
+    fn Call(self, line i32, iter sit.TextIter) void {
+        const held = cells.Read(self.cell, fn(data hunkTakenData) shared.Shared<fn(i32, sit.TextIter) void> { data.run.Clone() })
+        held.With(fn(run fn(i32, sit.TextIter) void) void capture(line, iter) { run(line, iter) })
+    }
 }
 
 fn NoHunkTaken() HunkTaken { HunkTaken { cell = cells.NullCell<hunkTakenData>() } }
 
-fn NewHunkTaken($run fn(i32, sit.TextIter) void) HunkTaken { HunkTaken { cell = cells.NewCell<hunkTakenData>(hunkTakenData { run = run }) } }
-
-fn runHunkTaken(call fn(i32, sit.TextIter) void, line i32, iter sit.TextIter) void { call(line, iter) }
+fn NewHunkTaken($run fn(i32, sit.TextIter) void) HunkTaken { HunkTaken { cell = cells.NewCell<hunkTakenData>(hunkTakenData { run = shared.New<fn(i32, sit.TextIter) void>($run) }) } }
 
 struct presenceTakenData {
-    run fn(String, jsondoc.Object) void
+    run shared.Shared<fn(String, jsondoc.Object) void>
 }
 
 struct PresenceTaken implements cells.Handle<PresenceTaken> {
@@ -163,17 +173,18 @@ struct PresenceTaken implements cells.Handle<PresenceTaken> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, author String, stateValue jsondoc.Object) void { self.cell.With(fn(data presenceTakenData) void capture(author, stateValue) { runPresenceTaken(data.run, author, stateValue) }) }
+    fn Call(self, author String, stateValue jsondoc.Object) void {
+        const held = cells.Read(self.cell, fn(data presenceTakenData) shared.Shared<fn(String, jsondoc.Object) void> { data.run.Clone() })
+        held.With(fn(run fn(String, jsondoc.Object) void) void capture(author, stateValue) { run(author, stateValue) })
+    }
 }
 
 fn NoPresenceTaken() PresenceTaken { PresenceTaken { cell = cells.NullCell<presenceTakenData>() } }
 
-fn NewPresenceTaken($run fn(String, jsondoc.Object) void) PresenceTaken { PresenceTaken { cell = cells.NewCell<presenceTakenData>(presenceTakenData { run = run }) } }
-
-fn runPresenceTaken(call fn(String, jsondoc.Object) void, author String, stateValue jsondoc.Object) void { call(author, stateValue) }
+fn NewPresenceTaken($run fn(String, jsondoc.Object) void) PresenceTaken { PresenceTaken { cell = cells.NewCell<presenceTakenData>(presenceTakenData { run = shared.New<fn(String, jsondoc.Object) void>($run) }) } }
 
 struct textGiverData {
-    run fn() String
+    run shared.Shared<fn() String>
 }
 
 struct TextGiver implements cells.Handle<TextGiver> {
@@ -187,17 +198,21 @@ struct TextGiver implements cells.Handle<TextGiver> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) String { cells.Read(self.cell, fn(data textGiverData) String { runTextGiver(data.run) }) }
+    fn Call(self) String {
+        const held = cells.Read(self.cell, fn(data textGiverData) shared.Shared<fn() String> { data.run.Clone() })
+        var given Option<String> = .None
+        held.With(fn(run fn() String) void capture(&given) { given = .Some(run()) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoTextGiver() TextGiver { TextGiver { cell = cells.NullCell<textGiverData>() } }
 
-fn NewTextGiver($run fn() String) TextGiver { TextGiver { cell = cells.NewCell<textGiverData>(textGiverData { run = run }) } }
-
-fn runTextGiver(call fn() String) String { call() }
+fn NewTextGiver($run fn() String) TextGiver { TextGiver { cell = cells.NewCell<textGiverData>(textGiverData { run = shared.New<fn() String>($run) }) } }
 
 struct textTakenData {
-    run fn(String) void
+    run shared.Shared<fn(String) void>
 }
 
 struct TextTaken implements cells.Handle<TextTaken> {
@@ -211,17 +226,18 @@ struct TextTaken implements cells.Handle<TextTaken> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, text String) void { self.cell.With(fn(data textTakenData) void capture(text) { runTextTaken(data.run, text) }) }
+    fn Call(self, text String) void {
+        const held = cells.Read(self.cell, fn(data textTakenData) shared.Shared<fn(String) void> { data.run.Clone() })
+        held.With(fn(run fn(String) void) void capture(text) { run(text) })
+    }
 }
 
 fn NoTextTaken() TextTaken { TextTaken { cell = cells.NullCell<textTakenData>() } }
 
-fn NewTextTaken($run fn(String) void) TextTaken { TextTaken { cell = cells.NewCell<textTakenData>(textTakenData { run = run }) } }
-
-fn runTextTaken(call fn(String) void, text String) void { call(text) }
+fn NewTextTaken($run fn(String) void) TextTaken { TextTaken { cell = cells.NewCell<textTakenData>(textTakenData { run = shared.New<fn(String) void>($run) }) } }
 
 struct lineAnswerData {
-    run fn(String) Option<String>
+    run shared.Shared<fn(String) Option<String>>
 }
 
 struct LineAnswer implements cells.Handle<LineAnswer> {
@@ -235,17 +251,21 @@ struct LineAnswer implements cells.Handle<LineAnswer> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, line String) Option<String> { cells.Read(self.cell, fn(data lineAnswerData) Option<String> capture(line) { runLineAnswer(data.run, line) }) }
+    fn Call(self, line String) Option<String> {
+        const held = cells.Read(self.cell, fn(data lineAnswerData) shared.Shared<fn(String) Option<String>> { data.run.Clone() })
+        var given Option<Option<String>> = .None
+        held.With(fn(run fn(String) Option<String>) void capture(line, &given) { given = .Some(run(line)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoLineAnswer() LineAnswer { LineAnswer { cell = cells.NullCell<lineAnswerData>() } }
 
-fn NewLineAnswer($run fn(String) Option<String>) LineAnswer { LineAnswer { cell = cells.NewCell<lineAnswerData>(lineAnswerData { run = run }) } }
-
-fn runLineAnswer(call fn(String) Option<String>, line String) Option<String> { call(line) }
+fn NewLineAnswer($run fn(String) Option<String>) LineAnswer { LineAnswer { cell = cells.NewCell<lineAnswerData>(lineAnswerData { run = shared.New<fn(String) Option<String>>($run) }) } }
 
 struct hostTestData {
-    run fn(String) bool
+    run shared.Shared<fn(String) bool>
 }
 
 struct HostTest implements cells.Handle<HostTest> {
@@ -259,11 +279,16 @@ struct HostTest implements cells.Handle<HostTest> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, host String) bool { cells.Read(self.cell, fn(data hostTestData) bool capture(host) { runHostTest(data.run, host) }) }
+    fn Call(self, host String) bool {
+        const held = cells.Read(self.cell, fn(data hostTestData) shared.Shared<fn(String) bool> { data.run.Clone() })
+        var given Option<bool> = .None
+        held.With(fn(run fn(String) bool) void capture(host, &given) { given = .Some(run(host)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoHostTest() HostTest { HostTest { cell = cells.NullCell<hostTestData>() } }
 
-fn NewHostTest($run fn(String) bool) HostTest { HostTest { cell = cells.NewCell<hostTestData>(hostTestData { run = run }) } }
+fn NewHostTest($run fn(String) bool) HostTest { HostTest { cell = cells.NewCell<hostTestData>(hostTestData { run = shared.New<fn(String) bool>($run) }) } }
 
-fn runHostTest(call fn(String) bool, host String) bool { call(host) }
