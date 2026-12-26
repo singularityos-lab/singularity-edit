@@ -121,15 +121,15 @@ struct McpServer implements cells.Handle<McpServer> {
         if method == "ping" return jsondoc.NewObject()
         if method == "tools/list" {
             const tools = jsondoc.NewArray()
-            tools.AddObjectElement(McpServerTool("edit_open_documents", "List the files open in Singularity Edit, the active one first, with unsaved state", jsondoc.NewObject(), cells.Texts()))
+            tools.AddObjectElement(McpServerTool("edit_open_documents", "List the files open in Sinty Edit, the active one first, with unsaved state", jsondoc.NewObject(), cells.Texts()))
             const dprops = jsondoc.NewObject()
             dprops.SetObjectMember("path", McpServerProp("string", "Absolute path of an open file; omit for all open files"))
             tools.AddObjectElement(McpServerTool("edit_diagnostics", "Errors and warnings reported by the language servers for open files", dprops, cells.Texts()))
-            tools.AddObjectElement(McpServerTool("edit_selection", "The active file, cursor position and selected text in Singularity Edit", jsondoc.NewObject(), cells.Texts()))
+            tools.AddObjectElement(McpServerTool("edit_selection", "The active file, cursor position and selected text in Sinty Edit", jsondoc.NewObject(), cells.Texts()))
             const oprops = jsondoc.NewObject()
             oprops.SetObjectMember("path", McpServerProp("string", "Absolute path of the file to show"))
             oprops.SetObjectMember("line", McpServerProp("integer", "1-based line to reveal"))
-            tools.AddObjectElement(McpServerTool("edit_open_file", "Open a file in Singularity Edit so the user sees it, optionally at a line", oprops, cells.TextsOf(["path"])))
+            tools.AddObjectElement(McpServerTool("edit_open_file", "Open a file in Sinty Edit so the user sees it, optionally at a line", oprops, cells.TextsOf(["path"])))
             const r = jsondoc.NewObject()
             r.SetArrayMember("tools", tools)
             return r
