@@ -492,7 +492,7 @@ struct LspClient implements cells.Handle<LspClient> {
         b.SetMemberName("clientInfo")
         b.BeginObject()
         b.SetMemberName("name")
-        b.AddStringValue("Singularity Edit")
+        b.AddStringValue("Sinty Edit")
         b.EndObject()
         b.SetMemberName("workspaceFolders")
         b.BeginArray()

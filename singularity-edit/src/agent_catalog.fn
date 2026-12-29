@@ -170,7 +170,7 @@ struct AgentCatalog implements cells.Handle<AgentCatalog> {
         var failure Option<values.Fault> = .None
         while true {
             const session = appcore.NewHttpSession()
-            session.SetUserAgent("Singularity-Edit")
+            session.SetUserAgent("Sinty-Edit")
             const msg = appcore.NewHttpMessage("GET", AgentCatalogRegistry())
             const got = session.SendAndRead(msg, streams.NoCancellable()) else fault {
                 failure = .Some(fault)

@@ -734,7 +734,7 @@ struct AgentSession implements cells.Handle<AgentSession> {
             caps.SetBooleanMember("terminal", true)
             const info = jsondoc.NewObject()
             info.SetStringMember("name", "singularity-edit")
-            info.SetStringMember("title", "Singularity Edit")
+            info.SetStringMember("title", "Sinty Edit")
             info.SetStringMember("version", "1.0")
             const init = jsondoc.NewObject()
             init.SetIntMember("protocolVersion", 1)

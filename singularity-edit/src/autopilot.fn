@@ -112,9 +112,9 @@ fn RestorePointGit(root String, args cells.List<String>, index Option<String>) R
     if !index.IsNone() {
         launcher.Setenv("GIT_INDEX_FILE", cells.OrEmpty(index), true)
     }
-    launcher.Setenv("GIT_AUTHOR_NAME", "Singularity Edit", true)
+    launcher.Setenv("GIT_AUTHOR_NAME", "Sinty Edit", true)
     launcher.Setenv("GIT_AUTHOR_EMAIL", "edit@localhost", true)
-    launcher.Setenv("GIT_COMMITTER_NAME", "Singularity Edit", true)
+    launcher.Setenv("GIT_COMMITTER_NAME", "Sinty Edit", true)
     launcher.Setenv("GIT_COMMITTER_EMAIL", "edit@localhost", true)
     var argv = cells.TextsOf(["git"])
     for a in args.Items() {
@@ -153,7 +153,7 @@ fn RestorePointCreate(root String) Result<RestorePoint, values.Fault> {
         }
         discard values.RemoveFile(index)
         if !r.Tree().IsNone() {
-            const got3 = RestorePointGit(root, cells.TextsOf(["commit-tree", cells.OrEmpty(r.Tree()), "-m", "Singularity Edit restore point"]), .None) else fault { return .Err(fault) }
+            const got3 = RestorePointGit(root, cells.TextsOf(["commit-tree", cells.OrEmpty(r.Tree()), "-m", "Sinty Edit restore point"]), .None) else fault { return .Err(fault) }
             const commit = cells.CopyOption(got3)
             if !commit.IsNone() {
                 const got4 = RestorePointGit(root, cells.TextsOf(["update-ref", "refs/singularity-edit/restore", cells.OrEmpty(commit)]), .None) else fault { return .Err(fault) }
