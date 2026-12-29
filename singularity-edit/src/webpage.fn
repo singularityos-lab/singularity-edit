@@ -3,6 +3,7 @@ package main
 import sinty.cells
 import sinty.webview
 import sit
+import std.text as strings
 
 struct webPageData {
     page webview.WebView
@@ -22,6 +23,15 @@ struct WebPage implements cells.Handle<WebPage> {
 
     /// Shows an HTML document.
     fn Show(self, html String) void { self.cell.With(fn(data webPageData) void capture(html) { data.page.LoadHtml(html, .None) }) }
+
+    /// Shows an HTML document whose links and pictures are relative to uri, which may be empty.
+    fn ShowFrom(self, html String, uri String) void {
+        if uri == "" {
+            self.Show(html)
+            return
+        }
+        self.cell.With(fn(data webPageData) void capture(html, uri) { data.page.LoadHtml(html, .Some(strings.Copy(uri))) })
+    }
 }
 
 fn NoWebPage() WebPage { WebPage { cell = cells.NullCell<webPageData>() } }

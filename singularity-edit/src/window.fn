@@ -332,7 +332,16 @@ struct EditWindow implements cells.Handle<EditWindow> {
         self.App().SyncDocumentActions()
         if self.MdBtn().IsNone() return
         const tab = self.GetCurrentTab()
-        values.Must(self.MdBtn()).SetVisible(!tab.IsNull() && tab.IsMarkdown())
+        values.Must(self.MdBtn()).SetVisible(self.HasPreview(tab))
+    }
+
+    /// Tells whether a document can be shown as a page: Markdown in place of its text, HTML next to it.
+    fn HasPreview(self, tab EditorTab) bool { !tab.IsNull() && (tab.IsMarkdown() || self.GetWorkbench().ById().Has(htmlPreviewView())) }
+
+    fn PreviewShown(self, tab EditorTab) bool {
+        if tab.IsNull() return false
+        if tab.IsMarkdown() return tab.ShowingMdPreview()
+        self.GetWorkbench().IsViewVisible(htmlPreviewView())
     }
 
     fn BuildUi(self) void {
@@ -532,7 +541,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
 
         })
         shareBtn.SetActionName("app.share")
-        self.SetMdBtn(.Some(self.base().AddBubbleIcon("view-dual-symbolic", "Markdown Preview", fn() void {
+        self.SetMdBtn(.Some(self.base().AddBubbleIcon("view-dual-symbolic", i18n.TrIn("singularity-edit", "Preview"), fn() void {
 
         })))
         values.Must(self.MdBtn()).SetActionName("app.toggle-md-preview")
@@ -1356,9 +1365,17 @@ struct EditWindow implements cells.Handle<EditWindow> {
 
     fn ToggleMdPreview(self) void {
         const tab = self.GetCurrentTab()
-        if !tab.IsNull() {
+        if !self.HasPreview(tab) return
+        if tab.IsMarkdown() {
             tab.ToggleMdPreview()
+            return
         }
+        const bench = self.GetWorkbench()
+        if bench.IsViewVisible(htmlPreviewView()) {
+            bench.HideRegion(WorkbenchRegion.Inspector)
+            return
+        }
+        bench.ShowView(htmlPreviewView())
     }
 
     fn ShowPreferences(self) void {

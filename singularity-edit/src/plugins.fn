@@ -13,6 +13,7 @@ fn LoadEditPlugins(app EditApp) void {
     linkPlugin(host, app, "edit-git")
     linkPlugin(host, app, "edit-terminal")
     linkPlugin(host, app, "edit-agents")
+    linkPlugin(host, app, "edit-html-preview")
     host.OnPluginRemoved(fn(info sinty.AppPlugin) void {
         const plugin = activePlugins.With(fn(all cells.Map<String, EditPlugin>) Option<EditPlugin> capture(info) { all.Take(info.Module) }) else { return }
         plugin.Deactivate()
@@ -33,5 +34,6 @@ fn linkPlugin(host sinty.AppPluginHost, app EditApp, module String) void {
 fn newEditPlugin(module String) EditPlugin {
     if module == "edit-git" return NewEditGitPlugin().base.Clone()
     if module == "edit-terminal" return NewEditTerminalPlugin().base.Clone()
+    if module == "edit-html-preview" return NewHtmlPreviewPlugin().base.Clone()
     NewPlugin().base.Clone()
 }

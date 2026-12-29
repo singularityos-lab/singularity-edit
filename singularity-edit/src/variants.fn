@@ -11,6 +11,7 @@ enum editPluginSort {
     Plugin(cells.Cell<pluginData>)
     EditGitPlugin(cells.Cell<editGitPluginData>)
     EditTerminalPlugin(cells.Cell<editTerminalPluginData>)
+    HtmlPreviewPlugin(cells.Cell<htmlPreviewPluginData>)
 }
 
 methods editPluginSort {
@@ -20,6 +21,7 @@ methods editPluginSort {
             Plugin(held): .Plugin(held.Clone())
             EditGitPlugin(held): .EditGitPlugin(held.Clone())
             EditTerminalPlugin(held): .EditTerminalPlugin(held.Clone())
+            HtmlPreviewPlugin(held): .HtmlPreviewPlugin(held.Clone())
         }
     }
 
@@ -64,6 +66,20 @@ methods editPluginSort {
             _: false
         }
     }
+
+    fn asHtmlPreviewPlugin(self, node EditPlugin) HtmlPreviewPlugin {
+        match self {
+            HtmlPreviewPlugin(held): HtmlPreviewPlugin { base = node.Clone() cell = held.Clone() }
+            _: NoHtmlPreviewPlugin()
+        }
+    }
+
+    fn isHtmlPreviewPlugin(self) bool {
+        match self {
+            HtmlPreviewPlugin(_held): true
+            _: false
+        }
+    }
 }
 
 struct EditPlugin implements cells.Handle<EditPlugin> {
@@ -79,6 +95,10 @@ struct EditPlugin implements cells.Handle<EditPlugin> {
     fn Id(self) u64 { self.cell.Id() }
 
     fn Activate(self, host EditApp) void {
+        if self.IsHtmlPreviewPlugin() {
+            self.AsHtmlPreviewPlugin().Activate(host)
+            return
+        }
         if self.IsEditTerminalPlugin() {
             self.AsEditTerminalPlugin().Activate(host)
             return
@@ -95,6 +115,10 @@ struct EditPlugin implements cells.Handle<EditPlugin> {
     }
 
     fn Deactivate(self) void {
+        if self.IsHtmlPreviewPlugin() {
+            self.AsHtmlPreviewPlugin().Deactivate()
+            return
+        }
         if self.IsEditTerminalPlugin() {
             self.AsEditTerminalPlugin().Deactivate()
             return
@@ -121,6 +145,10 @@ struct EditPlugin implements cells.Handle<EditPlugin> {
     fn AsEditTerminalPlugin(self) EditTerminalPlugin { self.sort.asEditTerminalPlugin(self) }
 
     fn IsEditTerminalPlugin(self) bool { self.sort.isEditTerminalPlugin() }
+
+    fn AsHtmlPreviewPlugin(self) HtmlPreviewPlugin { self.sort.asHtmlPreviewPlugin(self) }
+
+    fn IsHtmlPreviewPlugin(self) bool { self.sort.isHtmlPreviewPlugin() }
 }
 
 fn NoEditPlugin() EditPlugin { EditPlugin { cell = cells.NullCell<editPluginData>() sort = .Plain } }

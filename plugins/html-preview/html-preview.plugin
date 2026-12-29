@@ -1,0 +1,7 @@
+[Plugin]
+Module=edit-html-preview
+Name=HTML Preview
+Description=The HTML file you are editing, shown as a page next to it
+Icon=text-html
+X-Singularity-App=dev.sinty.edit
+X-Singularity-Host=dev.sinty.edit

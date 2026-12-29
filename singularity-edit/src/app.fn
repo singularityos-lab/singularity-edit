@@ -292,7 +292,7 @@ struct EditApp implements cells.Handle<EditApp> {
         v2.Append(.Some(i18n.TrIn("singularity-edit", "Sidebar")), .Some("app.toggle-sidebar"))
         v2.Append(.Some(i18n.TrIn("singularity-edit", "Outline")), .Some("app.toggle-outline"))
         v2.Append(.Some(i18n.TrIn("singularity-edit", "Minimap")), .Some("app.toggle-minimap"))
-        v2.Append(.Some(i18n.TrIn("singularity-edit", "Markdown Preview")), .Some("app.toggle-md-preview"))
+        v2.Append(.Some(i18n.TrIn("singularity-edit", "Preview")), .Some("app.toggle-md-preview"))
         viewValue.AppendSection(.None, v2)
         const v3 = sit.NewMenu()
         v3.Append(.Some(i18n.TrIn("singularity-edit", "Zoom In")), .Some("app.zoom-in"))
@@ -500,7 +500,7 @@ struct EditApp implements cells.Handle<EditApp> {
         self.setToggle("toggle-sidebar", shown, shown && window.SidebarShown())
         self.setToggle("toggle-minimap", doc, shown && window.MinimapShown())
         self.setToggle("toggle-outline", doc && tab.HasOutline(), shown && window.OutlineShown())
-        self.setToggle("toggle-md-preview", doc && tab.IsMarkdown(), doc && tab.ShowingMdPreview())
+        self.setToggle("toggle-md-preview", shown && window.HasPreview(tab), shown && window.PreviewShown(tab))
         self.setToggle("fullscreen", shown, shown && window.base().Window.IsFullscreen())
     }
 

@@ -1,0 +1,240 @@
+package main
+
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import sit
+import std.text as strings
+
+fn htmlPreviewView() String { "html-preview" }
+
+struct htmlPreviewPluginData {
+    host EditApp
+    addedId u64
+    removedId u64
+    attached cells.List<HtmlPreview>
+}
+
+/// Shows the HTML file being edited as a page, in the inspector of every window.
+struct HtmlPreviewPlugin implements cells.Handle<HtmlPreviewPlugin> {
+    base EditPlugin
+    cell cells.Cell<htmlPreviewPluginData>
+
+    fn Clone(self) HtmlPreviewPlugin { HtmlPreviewPlugin { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other HtmlPreviewPlugin) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn attached(self) cells.List<HtmlPreview> { cells.Read(self.cell, fn(data htmlPreviewPluginData) cells.List<HtmlPreview> { data.attached.Clone() }) }
+
+    fn Activate(self, host EditApp) void {
+        for ws in host.Workspaces().Items() { self.attach(ws) }
+        const joined = self.Clone()
+        const added = host.OnWorkspaceAdded(fn(ws EditWindow) void capture($joined) { joined.attach(ws) })
+        const left = self.Clone()
+        const removed = host.OnWorkspaceRemoved(fn(ws EditWindow) void capture($left) { left.detach(ws) })
+        self.cell.Edit(fn(&data htmlPreviewPluginData) void capture(host, added, removed) {
+            data.host = host.Clone()
+            data.addedId = added
+            data.removedId = removed
+        })
+    }
+
+    fn Deactivate(self) void {
+        const host = cells.Read(self.cell, fn(data htmlPreviewPluginData) EditApp { data.host.Clone() })
+        if !host.IsNull() {
+            host.DisconnectHandler(cells.Read(self.cell, fn(data htmlPreviewPluginData) u64 { data.addedId }))
+            host.DisconnectHandler(cells.Read(self.cell, fn(data htmlPreviewPluginData) u64 { data.removedId }))
+        }
+        for preview in self.attached().Items() { preview.Close() }
+        self.attached().Clear()
+        self.cell.Edit(fn(&data htmlPreviewPluginData) void { data.host = NoEditApp() })
+    }
+
+    fn attach(self, ws EditWindow) void {
+        for preview in self.attached().Items() {
+            if preview.Workspace().Same(ws) return
+        }
+        self.attached().Add(NewHtmlPreview(ws))
+    }
+
+    fn detach(self, ws EditWindow) void {
+        var index = 0
+        while index < self.attached().Size() {
+            if self.attached().At(index).Workspace().Same(ws) {
+                self.attached().At(index).Close()
+                discard self.attached().RemoveAt(index)
+                return
+            }
+            index += 1
+        }
+    }
+}
+
+fn NoHtmlPreviewPlugin() HtmlPreviewPlugin { HtmlPreviewPlugin { base = NoEditPlugin() cell = cells.NullCell<htmlPreviewPluginData>() } }
+
+fn NewHtmlPreviewPlugin() HtmlPreviewPlugin {
+    const cell = cells.NewCell(htmlPreviewPluginData { host = NoEditApp() addedId = 0 removedId = 0 attached = cells.Handles<HtmlPreview>() })
+    HtmlPreviewPlugin { base = EditPlugin { cell = cells.NewCell(editPluginFields()) sort = .HtmlPreviewPlugin(cell.Clone()) } cell = cell }
+}
+
+struct htmlPreviewData {
+    workspace weakEditWindow
+    root sit.Box
+    page WebPage
+    document EditorTab
+    typed Option<sit.Subscription>
+    timer u32
+    registered bool
+    command PaletteCommand
+    changedId u64
+}
+
+/// The preview of one window. The page is made when the view is first shown, so files that are only edited never
+/// run their scripts.
+struct HtmlPreview implements cells.Handle<HtmlPreview> {
+    cell cells.Cell<htmlPreviewData>
+
+    fn Clone(self) HtmlPreview { HtmlPreview { cell = self.cell.Clone() } }
+
+    fn Same(self, other HtmlPreview) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Workspace(self) EditWindow { cells.Read(self.cell, fn(data htmlPreviewData) EditWindow { data.workspace.Get() }) }
+
+    fn root(self) sit.Box { cells.Read(self.cell, fn(data htmlPreviewData) sit.Box { data.root }) }
+
+    fn page(self) WebPage { cells.Read(self.cell, fn(data htmlPreviewData) WebPage { data.page.Clone() }) }
+
+    fn document(self) EditorTab { cells.Read(self.cell, fn(data htmlPreviewData) EditorTab { data.document.Clone() }) }
+
+    /// Follows the document in front: the view is there only for HTML files.
+    fn follow(self) void {
+        const ws = self.Workspace()
+        if ws.IsNull() return
+        const active = ws.GetActiveDocument()
+        const html = !active.IsNull() && cells.IsText(active.GetLanguageId(), "html")
+        if html && active.Same(self.document()) return
+        self.release()
+        if !html {
+            self.unregister()
+            return
+        }
+        const owner = self.Clone()
+        const typed = active.GetBuffer().OnChanged(fn() void capture($owner) { owner.schedule() })
+        self.cell.Edit(fn(&data htmlPreviewData) void capture(active, typed) {
+            data.document = active.Clone()
+            data.typed = .Some(typed)
+        })
+        self.register()
+        self.render()
+    }
+
+    fn release(self) void {
+        const timer = cells.Read(self.cell, fn(data htmlPreviewData) u32 { data.timer })
+        if timer != 0 { discard sit.RemoveSource(timer) }
+        const typed = cells.Read(self.cell, fn(data htmlPreviewData) Option<sit.Subscription> { data.typed })
+        match typed {
+            Some(held): held.Cancel()
+            None: {}
+        }
+        self.cell.Edit(fn(&data htmlPreviewData) void {
+            data.timer = 0
+            data.typed = .None
+            data.document = NoEditorTab()
+        })
+    }
+
+    fn register(self) void {
+        if cells.Read(self.cell, fn(data htmlPreviewData) bool { data.registered }) return
+        self.cell.Edit(fn(&data htmlPreviewData) void { data.registered = true })
+        const bench = self.Workspace().GetWorkbench()
+        bench.RegisterView(NewWorkbenchView(htmlPreviewView(), i18n.TrIn("singularity-edit", "Preview"), WorkbenchRegion.Inspector, self.root().AsWidget(), 20))
+        bench.RegisterCommand(cells.Read(self.cell, fn(data htmlPreviewData) PaletteCommand { data.command.Clone() }))
+        self.Workspace().SyncMdBtnVisibility()
+    }
+
+    fn unregister(self) void {
+        if !cells.Read(self.cell, fn(data htmlPreviewData) bool { data.registered }) return
+        self.cell.Edit(fn(&data htmlPreviewData) void { data.registered = false })
+        const bench = self.Workspace().GetWorkbench()
+        bench.UnregisterView(htmlPreviewView())
+        bench.UnregisterCommand(cells.Read(self.cell, fn(data htmlPreviewData) PaletteCommand { data.command.Clone() }))
+        self.Workspace().SyncMdBtnVisibility()
+    }
+
+    /// Makes the page the first time the view is on screen.
+    fn shown(self) void {
+        if self.page().IsNull() {
+            const page = NewWebPage()
+            page.Root().SetVexpand(true)
+            page.Root().SetHexpand(true)
+            self.root().Append(page.Root())
+            self.cell.Edit(fn(&data htmlPreviewData) void capture(page) { data.page = page.Clone() })
+        }
+        self.render()
+    }
+
+    fn schedule(self) void {
+        if cells.Read(self.cell, fn(data htmlPreviewData) u32 { data.timer }) != 0 return
+        const owner = self.Clone()
+        const timer = sit.AddTimeout(0, 300, fn() bool capture($owner) {
+            owner.cell.Edit(fn(&data htmlPreviewData) void { data.timer = 0 })
+            owner.render()
+            false
+        })
+        self.cell.Edit(fn(&data htmlPreviewData) void capture(timer) { data.timer = timer })
+    }
+
+    fn render(self) void {
+        const document = self.document()
+        if document.IsNull() || self.page().IsNull() || !self.root().GetMapped() return
+        const buffer = document.GetBuffer()
+        const html = sit.TextBufferRangeText(buffer, sit.TextBufferIterAtOffset(buffer, 0), sit.TextBufferIterAtOffset(buffer, -1), false)
+        self.page().ShowFrom(html, if document.GetFile().IsNull() { "" } else { document.GetFile().GetUri() })
+    }
+
+    fn Close(self) void {
+        self.release()
+        const ws = self.Workspace()
+        if ws.IsNull() return
+        ws.ForgetActiveDocumentChanged(cells.Read(self.cell, fn(data htmlPreviewData) u64 { data.changedId }))
+        self.unregister()
+    }
+}
+
+fn NewHtmlPreview(ws EditWindow) HtmlPreview {
+    const made = HtmlPreview {
+        cell = cells.NewCell(htmlPreviewData {
+            workspace = ws.Weak()
+            root = sit.NewBox(sit.Orientation.Vertical, 0)
+            page = NoWebPage()
+            document = NoEditorTab()
+            typed = .None
+            timer = 0
+            registered = false
+            command = NoPaletteCommand()
+            changedId = 0
+        })
+    }
+    const mapped = made.Clone()
+    discard made.root().OnMap(fn() void capture($mapped) {
+        const owner = mapped.Clone()
+        discard sit.AddIdle(200, fn() bool capture($owner) {
+                owner.shown()
+                false
+            })
+    })
+    const chosen = made.Clone()
+    const command = NewPaletteCommand("text-html", i18n.TrIn("singularity-edit", "Preview: Show or Hide"), .None, .None, .Some(i18n.TrIn("singularity-edit", "Preview")), NewPaletteAction(fn() void capture($chosen) { chosen.Workspace().ToggleMdPreview() }))
+    const watching = made.Clone()
+    const changed = ws.OnActiveDocumentChanged(fn() void capture($watching) { watching.follow() })
+    made.cell.Edit(fn(&data htmlPreviewData) void capture(command, changed) {
+        data.command = command.Clone()
+        data.changedId = changed
+    })
+    made.follow()
+    made
+}
