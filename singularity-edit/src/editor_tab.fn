@@ -784,10 +784,20 @@ struct EditorTab implements cells.Handle<EditorTab> {
         }
     }
 
+    /// The name to propose for a document that has no file: its first words, with the ending of its language.
+    fn proposedName(self) String {
+        var ending = ".txt"
+        match self.GetLanguageId() {
+            Some(id): { if id == "markdown" { ending = ".md" } }
+            None: {}
+        }
+        proposedFileName(sit.TextBufferText(self.Buffer()), ending)
+    }
+
     fn SaveAs(self) void {
         const win = values.Must(self.base().GetRoot()).AsWindow()
         const owner = self.Clone()
-        AskSave(win, "Save As", "Save", self.File(), NewFileChosen(fn(chosen platform.File) void capture($owner) {
+        AskSave(win, "Save As", "Save", self.File(), self.proposedName(), NewFileChosen(fn(chosen platform.File) void capture($owner) {
             owner.SetFile(chosen.Clone())
             owner.DetectLanguage()
             owner.WriteToDisk()

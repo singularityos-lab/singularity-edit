@@ -3,8 +3,10 @@ package main
 import sinty
 import sinty.cells
 import sinty.platform
+import sinty.values
 import sit
 import std.shared
+import std.text as strings
 
 struct fileChosenData {
     run shared.Shared<fn(platform.File) void>
@@ -72,9 +74,38 @@ fn AskFile(window sit.Window, title String, accept String, start platform.File, 
     })
 }
 
-/// Asks where to save, proposing the folder and the name of initial.
-fn AskSave(window Option<sit.Window>, title String, accept String, initial platform.File, done FileChosen) void {
+/// Makes a file name of the first words of a text, without the signs that a name cannot hold.
+fn proposedFileName(content String, ending String) String {
+    const lines = cells.Split(content, "\n", 0)
+    var name = ""
+    var index = 0
+    while index < lines.Size() && name == "" {
+        name = firstWords(lines.At(index))
+        index += 1
+    }
+    if name == "" return "Untitled" + ending
+    name + ending
+}
+
+fn firstWords(line String) String {
+    const words = values.SplitSet(line, " \t\r/\\:*?\"<>|#.")
+    var found = ""
+    var index = 0
+    while index < words.Size() {
+        const word = words.At(index)
+        index += 1
+        if word == "" { continue }
+        if cells.CharCount(found) + cells.CharCount(word) > 40 { break }
+        if found != "" { found = found + " " }
+        found = found + word
+    }
+    found
+}
+
+/// Asks where to save, proposing the folder and the name of initial, or name when there is no file yet.
+fn AskSave(window Option<sit.Window>, title String, accept String, initial platform.File, name String, done FileChosen) void {
     const dialog = askDialog(title, accept)
+    if initial.IsNull() { dialog.SetInitialName(name) }
     if !initial.IsNull() {
         match initial.GetPath() {
             Some(path): { dialog.SetInitialFile(path) }
