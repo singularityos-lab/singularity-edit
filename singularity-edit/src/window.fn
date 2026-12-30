@@ -345,7 +345,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
     }
 
     fn BuildUi(self) void {
-        self.base().SetTitle(i18n.TrIn("singularity-edit", "Edit"))
+        self.base().SetTitle("Edit")
         self.base().Window.SetDefaultSize(1100, 700)
         const overlay = sit.NewOverlay()
         const pages = sit.NewStack()
@@ -358,14 +358,14 @@ struct EditWindow implements cells.Handle<EditWindow> {
         self.RootStack().SetTransitionDuration(180)
         const wp = sinty.NewWelcomePage("", "", "")
         ShapeAppIcon(wp, "dev.sinty.edit")
-        wp.SetTitle(i18n.TrIn("singularity-edit", "Edit"))
+        wp.SetTitle("Edit")
         wp.SetSubtitle(i18n.TrIn("singularity-edit", "No file open"))
         const owner = self.Clone()
-        wp.AddAction("text-x-generic", "New File", "Create a blank document.", fn() void capture($owner) {
+        wp.AddAction("text-x-generic", i18n.TrIn("singularity-edit", "New File"), i18n.TrIn("singularity-edit", "Create a blank document."), fn() void capture($owner) {
             owner.AddTab(platform.NoFile())
         })
         const owner2 = self.Clone()
-        wp.AddAction("folder-open", "Open File", "Choose a file from disk to edit.", fn() void capture($owner2) {
+        wp.AddAction("folder-open", i18n.TrIn("singularity-edit", "Open File"), i18n.TrIn("singularity-edit", "Choose a file from disk to edit."), fn() void capture($owner2) {
             owner2.OpenFileDialog(platform.NoFile())
         })
         const owner3 = self.Clone()
@@ -521,19 +521,19 @@ struct EditWindow implements cells.Handle<EditWindow> {
     }
 
     fn SetupToolbar(self) void {
-        const sidebarBtn = self.base().AddBubbleIcon("sidebar-show-symbolic", "Toggle Sidebar (Ctrl+B)", fn() void {
+        const sidebarBtn = self.base().AddBubbleIcon("sidebar-show-symbolic", i18n.TrIn("singularity-edit", "Toggle Sidebar (Ctrl+B)"), fn() void {
 
         })
         sidebarBtn.SetActionName("app.toggle-sidebar")
-        const newBtn = self.base().AddBubbleIcon("document-new-symbolic", "New (Ctrl+N)", fn() void {
+        const newBtn = self.base().AddBubbleIcon("document-new-symbolic", i18n.TrIn("singularity-edit", "New (Ctrl+N)"), fn() void {
 
         })
         newBtn.SetActionName("app.new-file")
-        const openBtn = self.base().AddBubbleIcon("document-open-symbolic", "Open (Ctrl+O)", fn() void {
+        const openBtn = self.base().AddBubbleIcon("document-open-symbolic", i18n.TrIn("singularity-edit", "Open (Ctrl+O)"), fn() void {
 
         })
         openBtn.SetActionName("app.open")
-        const saveBtn = self.base().AddBubbleIcon("document-save-symbolic", "Save (Ctrl+S)", fn() void {
+        const saveBtn = self.base().AddBubbleIcon("document-save-symbolic", i18n.TrIn("singularity-edit", "Save (Ctrl+S)"), fn() void {
 
         })
         saveBtn.SetActionName("app.save")
@@ -687,7 +687,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
         self.TabContainer().RemoveTab(tab.base())
         if self.TabContainer().Notebook.GetNPages() == 0 {
             self.RootStack().SetVisibleChildName("welcome")
-            self.base().SetTitle(i18n.TrIn("singularity-edit", "Edit"))
+            self.base().SetTitle("Edit")
         }
         return true
     }
@@ -796,7 +796,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
 
     fn OpenFileDialog(self, folder platform.File) void {
         const owner = self.Clone()
-        AskFile(self.base().Window, "Open File", "Open", folder, NewFileChosen(fn(file platform.File) void capture($owner) {
+        AskFile(self.base().Window, i18n.TrIn("singularity-edit", "Open File"), i18n.TrIn("singularity-edit", "Open"), folder, NewFileChosen(fn(file platform.File) void capture($owner) {
             owner.AddTab(file)
         }))
     }
@@ -958,7 +958,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
         tab.Close()
         if self.TabContainer().Notebook.GetNPages() == 0 {
             self.RootStack().SetVisibleChildName("welcome")
-            self.base().SetTitle(i18n.TrIn("singularity-edit", "Edit"))
+            self.base().SetTitle("Edit")
         }
     }
 
@@ -1409,9 +1409,9 @@ struct EditWindow implements cells.Handle<EditWindow> {
             self.SaveSession()
             return false
         }
-        const dlg = sinty.NewConfirmDialog(self.base().Window, "Save Changes?", "dialog-warning-symbolic", "Some documents have never been saved. Save them first, or discard all changes." if hasUnsavedNew else "You have unsaved changes in one or more tabs.", "Discard All", sinty.ConfirmActionStyle.Destructive)
+        const dlg = sinty.NewConfirmDialog(self.base().Window, i18n.TrIn("singularity-edit", "Save Changes?"), "dialog-warning-symbolic", i18n.TrIn("singularity-edit", "Some documents have never been saved. Save them first, or discard all changes.") if hasUnsavedNew else i18n.TrIn("singularity-edit", "You have unsaved changes in one or more tabs."), i18n.TrIn("singularity-edit", "Discard All"), sinty.ConfirmActionStyle.Destructive)
         if !hasUnsavedNew {
-            dlg.SetSecondary("Save All", sinty.ConfirmActionStyle.Suggested)
+            dlg.SetSecondary(i18n.TrIn("singularity-edit", "Save All"), sinty.ConfirmActionStyle.Suggested)
         }
         var shown = 0
         var i = 0
@@ -1614,22 +1614,22 @@ struct EditWindow implements cells.Handle<EditWindow> {
     fn BuildPaletteItems(self) cells.List<PaletteCommand> {
         const items = cells.Handles<PaletteCommand>()
         const owner = self.Clone()
-        items.Add(NewPaletteCommand("document-new-symbolic", "New File", .Some("Create a blank document"), .Some("Ctrl+N"), .Some("Command"), NewPaletteAction(fn() void capture($owner) {
+        items.Add(NewPaletteCommand("document-new-symbolic", i18n.TrIn("singularity-edit", "New File"), .Some(i18n.TrIn("singularity-edit", "Create a blank document")), .Some("Ctrl+N"), .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner) {
             owner.AddTab(platform.NoFile())
         })))
         const owner2 = self.Clone()
-        items.Add(NewPaletteCommand("document-open-symbolic", "Open File…", .Some("Choose a file from disk"), .Some("Ctrl+O"), .Some("Command"), NewPaletteAction(fn() void capture($owner2) {
+        items.Add(NewPaletteCommand("document-open-symbolic", i18n.TrIn("singularity-edit", "Open File…"), .Some(i18n.TrIn("singularity-edit", "Choose a file from disk")), .Some("Ctrl+O"), .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner2) {
             owner2.OpenFileDialog(platform.NoFile())
         })))
         const owner3 = self.Clone()
-        items.Add(NewPaletteCommand("folder-open-symbolic", i18n.TrIn("singularity-edit", "Open Folder…"), .Some(i18n.TrIn("singularity-edit", "Open a project folder in the sidebar")), .Some("Ctrl+Shift+O"), .Some("Command"), NewPaletteAction(fn() void capture($owner3) {
+        items.Add(NewPaletteCommand("folder-open-symbolic", i18n.TrIn("singularity-edit", "Open Folder…"), .Some(i18n.TrIn("singularity-edit", "Open a project folder in the sidebar")), .Some("Ctrl+Shift+O"), .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner3) {
             owner3.OpenFolderDialog(platform.NoFile())
         })))
         const starter = self.Clone()
-        items.Add(NewPaletteCommand("window-new-symbolic", i18n.TrIn("singularity-edit", "New App…"), .Some(i18n.TrIn("singularity-edit", "Create the project of an application")), .None, .Some("Command"), NewPaletteAction(fn() void capture($starter) { ShowNewApp(starter) })))
+        items.Add(NewPaletteCommand("window-new-symbolic", i18n.TrIn("singularity-edit", "New App…"), .Some(i18n.TrIn("singularity-edit", "Create the project of an application")), .None, .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($starter) { ShowNewApp(starter) })))
         if !self.ProjectFolder().IsNull() {
             const owner4 = self.Clone()
-            items.Add(NewPaletteCommand("window-close-symbolic", i18n.TrIn("singularity-edit", "Close Folder"), self.ProjectFolder().GetBasename(), .None, .Some("Command"), NewPaletteAction(fn() void capture($owner4) {
+            items.Add(NewPaletteCommand("window-close-symbolic", i18n.TrIn("singularity-edit", "Close Folder"), self.ProjectFolder().GetBasename(), .None, .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner4) {
                 owner4.CloseFolder()
             })))
         }
@@ -1646,67 +1646,67 @@ struct EditWindow implements cells.Handle<EditWindow> {
             }
         }
         const owner4 = self.Clone()
-        items.Add(NewPaletteCommand("document-save-symbolic", "Save", .None, .Some("Ctrl+S"), .Some("Command"), NewPaletteAction(fn() void capture($owner4) {
+        items.Add(NewPaletteCommand("document-save-symbolic", i18n.TrIn("singularity-edit", "Save"), .None, .Some("Ctrl+S"), .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner4) {
             owner4.SaveCurrent()
         })))
         const owner5 = self.Clone()
-        items.Add(NewPaletteCommand("document-save-as-symbolic", "Save As…", .None, .Some("Ctrl+Shift+S"), .Some("Command"), NewPaletteAction(fn() void capture($owner5) {
+        items.Add(NewPaletteCommand("document-save-as-symbolic", i18n.TrIn("singularity-edit", "Save As…"), .None, .Some("Ctrl+Shift+S"), .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner5) {
             owner5.SaveCurrentAs()
         })))
         const owner6 = self.Clone()
-        items.Add(NewPaletteCommand("edit-undo-symbolic", "Revert", .Some("Reload from disk"), .None, .Some("Command"), NewPaletteAction(fn() void capture($owner6) {
+        items.Add(NewPaletteCommand("edit-undo-symbolic", i18n.TrIn("singularity-edit", "Revert"), .Some(i18n.TrIn("singularity-edit", "Reload from disk")), .None, .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner6) {
             owner6.RevertCurrent()
         })))
         const owner7 = self.Clone()
-        items.Add(NewPaletteCommand("window-close-symbolic", "Close Tab", .None, .Some("Ctrl+W"), .Some("Command"), NewPaletteAction(fn() void capture($owner7) {
+        items.Add(NewPaletteCommand("window-close-symbolic", i18n.TrIn("singularity-edit", "Close Tab"), .None, .Some("Ctrl+W"), .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner7) {
             owner7.CloseCurrentTab()
         })))
         const owner8 = self.Clone()
-        items.Add(NewPaletteCommand("window-close-symbolic", "Close All Tabs", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner8) {
+        items.Add(NewPaletteCommand("window-close-symbolic", i18n.TrIn("singularity-edit", "Close All Tabs"), .None, .None, .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner8) {
             owner8.CloseAllTabs()
         })))
         const owner9 = self.Clone()
-        items.Add(NewPaletteCommand("window-close-symbolic", "Close Other Tabs", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner9) {
+        items.Add(NewPaletteCommand("window-close-symbolic", i18n.TrIn("singularity-edit", "Close Other Tabs"), .None, .None, .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner9) {
             owner9.CloseOtherTabs()
         })))
         const owner10 = self.Clone()
-        items.Add(NewPaletteCommand("go-next-symbolic", "Close Tabs to the Right", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner10) {
+        items.Add(NewPaletteCommand("go-next-symbolic", i18n.TrIn("singularity-edit", "Close Tabs to the Right"), .None, .None, .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner10) {
             owner10.CloseTabsToRight()
         })))
         const owner11 = self.Clone()
-        items.Add(NewPaletteCommand("go-previous-symbolic", "Close Tabs to the Left", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner11) {
+        items.Add(NewPaletteCommand("go-previous-symbolic", i18n.TrIn("singularity-edit", "Close Tabs to the Left"), .None, .None, .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner11) {
             owner11.CloseTabsToLeft()
         })))
         const owner12 = self.Clone()
-        items.Add(NewPaletteCommand("view-list-symbolic", "Toggle Outline Panel", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner12) {
+        items.Add(NewPaletteCommand("view-list-symbolic", i18n.TrIn("singularity-edit", "Toggle Outline Panel"), .None, .None, .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner12) {
             owner12.ToggleOutlinePanel()
         })))
         const owner13 = self.Clone()
-        items.Add(NewPaletteCommand("view-sidebar-symbolic", "Toggle Sidebar", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner13) {
+        items.Add(NewPaletteCommand("view-sidebar-symbolic", i18n.TrIn("singularity-edit", "Toggle Sidebar"), .None, .None, .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner13) {
             owner13.ToggleSidebar()
         })))
         const owner14 = self.Clone()
-        items.Add(NewPaletteCommand("view-grid-symbolic", "Toggle Minimap", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner14) {
+        items.Add(NewPaletteCommand("view-grid-symbolic", i18n.TrIn("singularity-edit", "Toggle Minimap"), .None, .None, .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner14) {
             owner14.ToggleMinimap()
         })))
         const owner15 = self.Clone()
-        items.Add(NewPaletteCommand("view-fullscreen-symbolic", "Toggle Fullscreen", .None, .Some("F11"), .Some("Command"), NewPaletteAction(fn() void capture($owner15) {
+        items.Add(NewPaletteCommand("view-fullscreen-symbolic", i18n.TrIn("singularity-edit", "Toggle Fullscreen"), .None, .Some("F11"), .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner15) {
             owner15.base().ToggleFullscreen()
         })))
         const owner16 = self.Clone()
-        items.Add(NewPaletteCommand("edit-find-symbolic", "Find", .None, .Some("Ctrl+F"), .Some("Command"), NewPaletteAction(fn() void capture($owner16) {
+        items.Add(NewPaletteCommand("edit-find-symbolic", i18n.TrIn("singularity-edit", "Find"), .None, .Some("Ctrl+F"), .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner16) {
             owner16.ShowFind(false)
         })))
         const owner17 = self.Clone()
-        items.Add(NewPaletteCommand("edit-find-replace-symbolic", "Find and Replace", .None, .Some("Ctrl+H"), .Some("Command"), NewPaletteAction(fn() void capture($owner17) {
+        items.Add(NewPaletteCommand("edit-find-replace-symbolic", i18n.TrIn("singularity-edit", "Find and Replace"), .None, .Some("Ctrl+H"), .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner17) {
             owner17.ShowFind(true)
         })))
         const owner18 = self.Clone()
-        items.Add(NewPaletteCommand("go-jump-symbolic", "Go to Line…", .None, .Some("Ctrl+G"), .Some("Command"), NewPaletteAction(fn() void capture($owner18) {
+        items.Add(NewPaletteCommand("go-jump-symbolic", i18n.TrIn("singularity-edit", "Go to Line…"), .None, .Some("Ctrl+G"), .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner18) {
             owner18.ShowGotoLine()
         })))
         const owner19 = self.Clone()
-        items.Add(NewPaletteCommand("preferences-system-symbolic", "Preferences", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner19) {
+        items.Add(NewPaletteCommand("preferences-system-symbolic", i18n.TrIn("singularity-edit", "Preferences"), .None, .None, .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner19) {
             owner19.ShowPreferences()
         })))
         for item in self.Workbench().GetCommands().Items() {
@@ -1775,17 +1775,17 @@ struct EditWindow implements cells.Handle<EditWindow> {
         const cur = self.GetCurrentTab()
         if !cur.IsNull() && cur.IsMarkdown() {
             const owner21 = self.Clone()
-            items.Add(NewPaletteCommand("text-x-generic-symbolic", "Toggle Markdown Preview", .None, .None, .Some("Command"), NewPaletteAction(fn() void capture($owner21) {
+            items.Add(NewPaletteCommand("text-x-generic-symbolic", i18n.TrIn("singularity-edit", "Toggle Markdown Preview"), .None, .None, .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($owner21) {
                 owner21.ToggleMdPreview()
             })))
         }
         if !cur.IsNull() && cur.HasOutline() {
             const cur2 = cur.Clone()
-            items.Add(NewPaletteCommand("view-list-symbolic", "Fold at Cursor", .None, .Some("Ctrl+-"), .Some("Command"), NewPaletteAction(fn() void capture($cur2) {
+            items.Add(NewPaletteCommand("view-list-symbolic", i18n.TrIn("singularity-edit", "Fold at Cursor"), .None, .Some("Ctrl+-"), .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($cur2) {
                 cur2.FoldAtCursorPublic()
             })))
             const cur3 = cur.Clone()
-            items.Add(NewPaletteCommand("view-list-symbolic", "Unfold All", .None, .Some("Ctrl+="), .Some("Command"), NewPaletteAction(fn() void capture($cur3) {
+            items.Add(NewPaletteCommand("view-list-symbolic", i18n.TrIn("singularity-edit", "Unfold All"), .None, .Some("Ctrl+="), .Some(i18n.TrIn("singularity-edit", "Command")), NewPaletteAction(fn() void capture($cur3) {
                 cur3.UnfoldAllPublic()
             })))
         }
@@ -1797,7 +1797,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
             const subtitle = p.File().GetPath() if !p.File().IsNull() else .None
             const idx = i
             const owner21 = self.Clone()
-            items.Add(NewPaletteCommand("text-x-generic-symbolic", title, subtitle, .None, .Some("Tab"), NewPaletteAction(fn() void capture($owner21, idx) {
+            items.Add(NewPaletteCommand("text-x-generic-symbolic", title, subtitle, .None, .Some(i18n.TrIn("singularity-edit", "Tab")), NewPaletteAction(fn() void capture($owner21, idx) {
                 owner21.TabContainer().Notebook.SetCurrentPage(idx)
             })))
         }
@@ -1806,7 +1806,7 @@ struct EditWindow implements cells.Handle<EditWindow> {
 
     fn UpdateTitle(self) void {
         const tab = self.GetCurrentTab()
-        const app = cells.Or(self.ProjectFolder().GetBasename(), i18n.TrIn("singularity-edit", "Edit")) if !self.ProjectFolder().IsNull() else i18n.TrIn("singularity-edit", "Edit")
+        const app = cells.Or(self.ProjectFolder().GetBasename(), "Edit") if !self.ProjectFolder().IsNull() else "Edit"
         self.base().SetTitle(tab.Title() + " - " + app if !tab.IsNull() else strings.Copy(app))
     }
 
@@ -1998,7 +1998,7 @@ fn editWindowFields() editWindowData {
 }
 
 fn freshEditWindow(app EditApp) EditWindow {
-    const base = app.Host().NewWindow(i18n.TrIn("singularity-edit", "Edit"), 1100, 700)
+    const base = app.Host().NewWindow("Edit", 1100, 700)
     EditWindow { native = .Some(base) cell = cells.NewCell(editWindowFields()) }
 }
 

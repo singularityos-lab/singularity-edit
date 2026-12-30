@@ -797,7 +797,7 @@ struct EditorTab implements cells.Handle<EditorTab> {
     fn SaveAs(self) void {
         const win = values.Must(self.base().GetRoot()).AsWindow()
         const owner = self.Clone()
-        AskSave(win, "Save As", "Save", self.File(), self.proposedName(), NewFileChosen(fn(chosen platform.File) void capture($owner) {
+        AskSave(win, i18n.TrIn("singularity-edit", "Save As"), i18n.TrIn("singularity-edit", "Save"), self.File(), self.proposedName(), NewFileChosen(fn(chosen platform.File) void capture($owner) {
             owner.SetFile(chosen.Clone())
             owner.DetectLanguage()
             owner.WriteToDisk()

@@ -163,6 +163,12 @@ msgstr "Impossibile avviare %s"
 msgid "Case sensitive"
 msgstr "Distingui maiuscole e minuscole"
 
+msgid "Choose a file from disk"
+msgstr "Scegli un file dal disco"
+
+msgid "Choose a file from disk to edit."
+msgstr "Scegli dal disco un file da modificare."
+
 msgid "Close"
 msgstr "Chiudi"
 
@@ -178,11 +184,20 @@ msgstr "Chiudi le altre schede"
 msgid "Close Tab"
 msgstr "Chiudi scheda"
 
+msgid "Close Tabs to the Left"
+msgstr "Chiudi schede a sinistra"
+
+msgid "Close Tabs to the Right"
+msgstr "Chiudi schede a destra"
+
 msgid "Close Window"
 msgstr "Chiudi finestra"
 
 msgid "Close panel"
 msgstr "Chiudi pannello"
+
+msgid "Command"
+msgstr "Comando"
 
 msgid "Command Palette"
 msgstr "Tavolozza dei comandi"
@@ -216,6 +231,12 @@ msgstr "Copia"
 msgid "Create"
 msgstr "Crea"
 
+msgid "Create a blank document"
+msgstr "Crea un documento vuoto"
+
+msgid "Create a blank document."
+msgstr "Crea un documento vuoto."
+
 msgid "Create the project of an application"
 msgstr "Crea il progetto di un'applicazione"
 
@@ -240,6 +261,9 @@ msgstr "Dettagli"
 
 msgid "Developer Files"
 msgstr "File di sviluppo"
+
+msgid "Discard All"
+msgstr "Scarta tutto"
 
 #, c-format
 msgid "Download failed (%u)"
@@ -290,6 +314,9 @@ msgstr "Completa l'accesso nel terminale, poi scegli Riprova"
 
 msgid "Finished"
 msgstr "Finito"
+
+msgid "Fold at Cursor"
+msgstr "Comprimi al cursore"
 
 msgid "Follow"
 msgstr "Segui"
@@ -426,6 +453,9 @@ msgstr "Richiede Node.js (npx)"
 msgid "Needs uv (uvx)"
 msgstr "Richiede uv (uvx)"
 
+msgid "New (Ctrl+N)"
+msgstr "Nuovo (Ctrl+N)"
+
 msgid "New App"
 msgstr "Nuova app"
 
@@ -507,6 +537,15 @@ msgstr "Account online"
 msgid "Open"
 msgstr "Apri"
 
+msgid "Open (Ctrl+O)"
+msgstr "Apri (Ctrl+O)"
+
+msgid "Open File"
+msgstr "Apri file"
+
+msgid "Open File…"
+msgstr "Apri file…"
+
 msgid "Open Folder"
 msgstr "Apri cartella"
 
@@ -577,6 +616,9 @@ msgstr "La modalità Piano non esegue comandi"
 msgid "Plan only: do not modify files or run commands.\n\n"
 msgstr "Plan only: do not modify files or run commands.\n\n"
 
+msgid "Preferences"
+msgstr "Preferenze"
+
 msgid "Preview"
 msgstr "Anteprima"
 
@@ -622,6 +664,9 @@ msgstr "Espressione regolare"
 
 msgid "Regular expression"
 msgstr "Espressione regolare"
+
+msgid "Reload from disk"
+msgstr "Ricarica dal disco"
 
 msgid "Rename Symbol"
 msgstr "Rinomina simbolo"
@@ -678,8 +723,20 @@ msgstr "Funziona nella shell di sviluppo con l'account collegato lì. Accedi, o 
 msgid "Save"
 msgstr "Salva"
 
+msgid "Save (Ctrl+S)"
+msgstr "Salva (Ctrl+S)"
+
+msgid "Save All"
+msgstr "Salva tutto"
+
+msgid "Save As"
+msgstr "Salva con nome"
+
 msgid "Save As…"
 msgstr "Salva come…"
+
+msgid "Save Changes?"
+msgstr "Salvare le modifiche?"
 
 msgid "Save and Try Again"
 msgstr "Salva e riprova"
@@ -746,6 +803,9 @@ msgstr "Accedi, o aggiungi una chiave API conservata nel portachiavi."
 msgid "Signing in to %s"
 msgstr "Accesso a %s"
 
+msgid "Some documents have never been saved. Save them first, or discard all changes."
+msgstr "Alcuni documenti non sono mai stati salvati. Salvali prima, oppure scarta tutte le modifiche."
+
 msgid "Source Control"
 msgstr "Controllo versione"
 
@@ -794,6 +854,9 @@ msgstr "Ferma attività"
 
 msgid "Stopped"
 msgstr "Fermata"
+
+msgid "Tab"
+msgstr "Scheda"
 
 msgid "Task failed"
 msgstr "Attività non riuscita"
@@ -845,6 +908,24 @@ msgstr "Attiva/disattiva punto di interruzione"
 msgid "Toggle Comment"
 msgstr "Attiva/disattiva commento"
 
+msgid "Toggle Fullscreen"
+msgstr "Attiva o disattiva schermo intero"
+
+msgid "Toggle Markdown Preview"
+msgstr "Mostra o nascondi anteprima Markdown"
+
+msgid "Toggle Minimap"
+msgstr "Mostra o nascondi minimappa"
+
+msgid "Toggle Outline Panel"
+msgstr "Mostra o nascondi struttura"
+
+msgid "Toggle Sidebar"
+msgstr "Mostra o nascondi la barra laterale"
+
+msgid "Toggle Sidebar (Ctrl+B)"
+msgstr "Mostra o nascondi barra laterale (Ctrl+B)"
+
 msgid "Toggle outline panel"
 msgstr "Mostra o nascondi la struttura"
 
@@ -862,6 +943,9 @@ msgstr "Annulla tutto"
 
 msgid "Undo this file"
 msgstr "Annulla questo file"
+
+msgid "Unfold All"
+msgstr "Espandi tutto"
 
 msgid "Untitled"
 msgstr "Senza titolo"
@@ -902,6 +986,9 @@ msgstr "Ricomincia dall'inizio"
 #, c-format
 msgid "You are editing %s with %s"
 msgstr "Stai modificando %s con %s"
+
+msgid "You have unsaved changes in one or more tabs."
+msgstr "Hai modifiche non salvate in una o più schede."
 
 msgid "Zoom In"
 msgstr "Ingrandisci"

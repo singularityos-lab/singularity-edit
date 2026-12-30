@@ -19,5 +19,5 @@ fn main(args [String]) i32 {
         Some(status): { return status }
         None: {}
     }
-    sinty.RunApp<editState>("dev.sinty.edit", "singularity-edit", i18n.TrIn("singularity-edit", "Edit"), true, args, newEditState)
+    sinty.RunApp<editState>("dev.sinty.edit", "singularity-edit", "Edit", true, args, newEditState)
 }

@@ -163,6 +163,12 @@ msgstr "No se puede iniciar %s"
 msgid "Case sensitive"
 msgstr "Distinguir mayúsculas y minúsculas"
 
+msgid "Choose a file from disk"
+msgstr "Elige un archivo del disco"
+
+msgid "Choose a file from disk to edit."
+msgstr "Elige del disco un archivo para editar."
+
 msgid "Close"
 msgstr "Cerrar"
 
@@ -178,11 +184,20 @@ msgstr "Cerrar las demás pestañas"
 msgid "Close Tab"
 msgstr "Cerrar pestaña"
 
+msgid "Close Tabs to the Left"
+msgstr "Cerrar pestañas a la izquierda"
+
+msgid "Close Tabs to the Right"
+msgstr "Cerrar pestañas a la derecha"
+
 msgid "Close Window"
 msgstr "Cerrar ventana"
 
 msgid "Close panel"
 msgstr "Cerrar panel"
+
+msgid "Command"
+msgstr "Orden"
 
 msgid "Command Palette"
 msgstr "Paleta de comandos"
@@ -216,6 +231,12 @@ msgstr "Copiar"
 msgid "Create"
 msgstr "Crear"
 
+msgid "Create a blank document"
+msgstr "Crea un documento vacío"
+
+msgid "Create a blank document."
+msgstr "Crea un documento vacío."
+
 msgid "Create the project of an application"
 msgstr "Crea el proyecto de una aplicación"
 
@@ -240,6 +261,9 @@ msgstr "Detalles"
 
 msgid "Developer Files"
 msgstr "Archivos de desarrollo"
+
+msgid "Discard All"
+msgstr "Descartar todo"
 
 #, c-format
 msgid "Download failed (%u)"
@@ -290,6 +314,9 @@ msgstr "Termina de iniciar sesión en el terminal y elige Reintentar"
 
 msgid "Finished"
 msgstr "Terminado"
+
+msgid "Fold at Cursor"
+msgstr "Plegar en el cursor"
 
 msgid "Follow"
 msgstr "Seguir"
@@ -426,6 +453,9 @@ msgstr "Necesita Node.js (npx)"
 msgid "Needs uv (uvx)"
 msgstr "Necesita uv (uvx)"
 
+msgid "New (Ctrl+N)"
+msgstr "Nuevo (Ctrl+N)"
+
 msgid "New App"
 msgstr "Aplicación nueva"
 
@@ -507,6 +537,15 @@ msgstr "Cuenta en línea"
 msgid "Open"
 msgstr "Abrir"
 
+msgid "Open (Ctrl+O)"
+msgstr "Abrir (Ctrl+O)"
+
+msgid "Open File"
+msgstr "Abrir archivo"
+
+msgid "Open File…"
+msgstr "Abrir archivo…"
+
 msgid "Open Folder"
 msgstr "Abrir carpeta"
 
@@ -577,6 +616,9 @@ msgstr "El modo Plan no ejecuta comandos"
 msgid "Plan only: do not modify files or run commands.\n\n"
 msgstr "Plan only: do not modify files or run commands.\n\n"
 
+msgid "Preferences"
+msgstr "Preferencias"
+
 msgid "Preview"
 msgstr "Vista previa"
 
@@ -622,6 +664,9 @@ msgstr "Expresión regular"
 
 msgid "Regular expression"
 msgstr "Expresión regular"
+
+msgid "Reload from disk"
+msgstr "Vuelve a cargar del disco"
 
 msgid "Rename Symbol"
 msgstr "Cambiar nombre del símbolo"
@@ -678,8 +723,20 @@ msgstr "Se ejecuta en la shell de desarrollo con la cuenta iniciada allí. Inici
 msgid "Save"
 msgstr "Guardar"
 
+msgid "Save (Ctrl+S)"
+msgstr "Guardar (Ctrl+S)"
+
+msgid "Save All"
+msgstr "Guardar todo"
+
+msgid "Save As"
+msgstr "Guardar como"
+
 msgid "Save As…"
 msgstr "Guardar como…"
+
+msgid "Save Changes?"
+msgstr "¿Guardar los cambios?"
 
 msgid "Save and Try Again"
 msgstr "Guardar y reintentar"
@@ -746,6 +803,9 @@ msgstr "Inicia sesión, o añade una clave API guardada en tu depósito de clave
 msgid "Signing in to %s"
 msgstr "Iniciando sesión en %s"
 
+msgid "Some documents have never been saved. Save them first, or discard all changes."
+msgstr "Algunos documentos nunca se han guardado. Guárdalos antes o descarta todos los cambios."
+
 msgid "Source Control"
 msgstr "Control de versiones"
 
@@ -794,6 +854,9 @@ msgstr "Detener tarea"
 
 msgid "Stopped"
 msgstr "Detenida"
+
+msgid "Tab"
+msgstr "Pestaña"
 
 msgid "Task failed"
 msgstr "Falló la tarea"
@@ -845,6 +908,24 @@ msgstr "Alternar punto de interrupción"
 msgid "Toggle Comment"
 msgstr "Alternar comentario"
 
+msgid "Toggle Fullscreen"
+msgstr "Activar o desactivar pantalla completa"
+
+msgid "Toggle Markdown Preview"
+msgstr "Mostrar u ocultar la vista previa de Markdown"
+
+msgid "Toggle Minimap"
+msgstr "Mostrar u ocultar el minimapa"
+
+msgid "Toggle Outline Panel"
+msgstr "Mostrar u ocultar el esquema"
+
+msgid "Toggle Sidebar"
+msgstr "Mostrar u ocultar la barra lateral"
+
+msgid "Toggle Sidebar (Ctrl+B)"
+msgstr "Mostrar u ocultar la barra lateral (Ctrl+B)"
+
 msgid "Toggle outline panel"
 msgstr "Mostrar u ocultar el esquema"
 
@@ -862,6 +943,9 @@ msgstr "Deshacer todo"
 
 msgid "Undo this file"
 msgstr "Deshacer este archivo"
+
+msgid "Unfold All"
+msgstr "Desplegar todo"
 
 msgid "Untitled"
 msgstr "Sin título"
@@ -902,6 +986,9 @@ msgstr "Volver al principio"
 #, c-format
 msgid "You are editing %s with %s"
 msgstr "Estás editando %s con %s"
+
+msgid "You have unsaved changes in one or more tabs."
+msgstr "Tienes cambios sin guardar en una o más pestañas."
 
 msgid "Zoom In"
 msgstr "Acercar"
