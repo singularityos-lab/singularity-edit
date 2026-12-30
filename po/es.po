@@ -1,0 +1,913 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: singularity-edit\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#, c-format
+msgid "%d changed file"
+msgid_plural "%d changed files"
+msgstr[0] "%d archivo cambiado"
+msgstr[1] "%d archivos cambiados"
+
+#, c-format
+msgid "%d file"
+msgid_plural "%d files"
+msgstr[0] "%d archivo"
+msgstr[1] "%d archivos"
+
+#, c-format
+msgid "%d matches"
+msgstr "%d coincidencias"
+
+#, c-format
+msgid "%d result"
+msgid_plural "%d results"
+msgstr[0] "%d resultado"
+msgstr[1] "%d resultados"
+
+#, c-format
+msgid "%d words"
+msgstr "%d palabras"
+
+#, c-format
+msgid "%s failed"
+msgstr "%s falló"
+
+#, c-format
+msgid "%s finished"
+msgstr "%s terminó"
+
+#, c-format
+msgid "%s is not installed"
+msgstr "%s no está instalado"
+
+#, c-format
+msgid "%s runs from the developer shell: open your project from Developer Files to use it"
+msgstr "%s se ejecuta desde la shell de desarrollo: abre tu proyecto desde Archivos de desarrollo para usarlo"
+
+#, c-format
+msgid "%s sent you %s"
+msgstr "%s te envió %s"
+
+#, c-format
+msgid "%u file changed"
+msgid_plural "%u files changed"
+msgstr[0] "%u archivo cambiado"
+msgstr[1] "%u archivos cambiados"
+
+#, c-format
+msgid "%u replaced"
+msgstr "%u reemplazados"
+
+#, c-format
+msgid "(%d more...)"
+msgstr "(%d más...)"
+
+#, c-format
+msgid "<b>%s</b> wants to: %s"
+msgstr "<b>%s</b> quiere: %s"
+
+#, c-format
+msgid "<b>Sign in to %s</b>"
+msgstr "<b>Iniciar sesión en %s</b>"
+
+#, c-format
+msgid "<small><b>OUTLINE</b> · %s</small>"
+msgstr "<small><b>ESQUEMA</b> · %s</small>"
+
+msgid "<small><b>OUTLINE</b></small>"
+msgstr "<small><b>ESQUEMA</b></small>"
+
+msgid "A folder with this name is already there."
+msgstr "Ya hay una carpeta con este nombre."
+
+msgid "API key"
+msgstr "Clave API"
+
+msgid "Aa"
+msgstr "Aa"
+
+msgid "Agent"
+msgstr "Agente"
+
+msgid "Agent: Open Panel"
+msgstr "Agente: abrir panel"
+
+msgid "Answered"
+msgstr "Respondido"
+
+msgid "Ask First"
+msgstr "Preguntar antes"
+
+msgid "Asks before every change"
+msgstr "Pregunta antes de cada cambio"
+
+msgid "Auto Edit"
+msgstr "Edición automática"
+
+msgid "Autopilot"
+msgstr "Piloto automático"
+
+msgid "Autopilot can only read inside the project"
+msgstr "Piloto automático solo puede leer dentro del proyecto"
+
+msgid "Autopilot can only write inside the project"
+msgstr "Piloto automático solo puede escribir dentro del proyecto"
+
+msgid "Autopilot reached its time limit"
+msgstr "Piloto automático alcanzó su límite de tiempo"
+
+msgid "Autopilot stopped"
+msgstr "Piloto automático detenido"
+
+#, c-format
+msgid "Autopilot works until done: project folder only, network only to the agent service, %d minute limit, restore point first, changes to review at the end."
+msgstr "Piloto automático trabaja hasta terminar: solo la carpeta del proyecto, red solo hacia el servicio del agente, límite de %d minutos, antes un punto de restauración, al final cambios por revisar."
+
+msgid "Build failed"
+msgstr "Falló la compilación"
+
+msgid "Build the project first."
+msgstr "Compila primero el proyecto."
+
+msgid "Building"
+msgstr "Compilando"
+
+msgid "CR"
+msgstr "CR"
+
+msgid "CRLF"
+msgstr "CRLF"
+
+msgid "Call Stack"
+msgstr "Pila de llamadas"
+
+msgid "Can't unpack the agent"
+msgstr "No se puede descomprimir el agente"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+#, c-format
+msgid "Cannot save the key: %s"
+msgstr "No se puede guardar la clave: %s"
+
+#, c-format
+msgid "Cannot start %s"
+msgstr "No se puede iniciar %s"
+
+msgid "Case sensitive"
+msgstr "Distinguir mayúsculas y minúsculas"
+
+msgid "Close"
+msgstr "Cerrar"
+
+msgid "Close All Tabs"
+msgstr "Cerrar todas las pestañas"
+
+msgid "Close Folder"
+msgstr "Cerrar carpeta"
+
+msgid "Close Other Tabs"
+msgstr "Cerrar las demás pestañas"
+
+msgid "Close Tab"
+msgstr "Cerrar pestaña"
+
+msgid "Close Window"
+msgstr "Cerrar ventana"
+
+msgid "Close panel"
+msgstr "Cerrar panel"
+
+msgid "Command Palette"
+msgstr "Paleta de comandos"
+
+msgid "Commit All"
+msgstr "Commit de todo"
+
+msgid "Commit message"
+msgstr "Mensaje del commit"
+
+#, c-format
+msgid "Committed to %s"
+msgstr "Commit hecho en %s"
+
+#, c-format
+msgid "Connecting to %s"
+msgstr "Conectando a %s"
+
+msgid "Console"
+msgstr "Consola"
+
+msgid "Continue"
+msgstr "Continuar"
+
+msgid "Continue or Pause (F5)"
+msgstr "Continuar o pausar (F5)"
+
+msgid "Copy"
+msgstr "Copiar"
+
+msgid "Create"
+msgstr "Crear"
+
+msgid "Create the project of an application"
+msgstr "Crea el proyecto de una aplicación"
+
+#, c-format
+msgid "Creating a restore point and starting %s in Autopilot"
+msgstr "Creando un punto de restauración e iniciando %s en Piloto automático"
+
+msgid "Cut"
+msgstr "Cortar"
+
+msgid "Debug"
+msgstr "Depuración"
+
+msgid "Debugger exited"
+msgstr "El depurador terminó"
+
+msgid "Delete Line"
+msgstr "Eliminar línea"
+
+msgid "Details"
+msgstr "Detalles"
+
+msgid "Developer Files"
+msgstr "Archivos de desarrollo"
+
+#, c-format
+msgid "Download failed (%u)"
+msgstr "Falló la descarga (%u)"
+
+msgid "Duplicate Line"
+msgstr "Duplicar línea"
+
+msgid "Edit"
+msgstr "Editar"
+
+msgid "Edit Together"
+msgstr "Editar juntos"
+
+msgid "Edit a project from the developer shell with its own tools."
+msgstr "Edita un proyecto de la shell de desarrollo con sus propias herramientas."
+
+#, c-format
+msgid "Edit key for %s"
+msgstr "Clave de Edit para %s"
+
+msgid "Edits project files, asks before commands"
+msgstr "Edita los archivos del proyecto, pregunta antes de los comandos"
+
+msgid "Enter a variable name made of letters, digits and underscores, and the key"
+msgstr "Introduce un nombre de variable con letras, dígitos y guiones bajos, y la clave"
+
+msgid "Evaluate in the paused program"
+msgstr "Evaluar en el programa en pausa"
+
+msgid "File"
+msgstr "Archivo"
+
+msgid "Files"
+msgstr "Archivos"
+
+msgid "Find"
+msgstr "Buscar"
+
+msgid "Find and Replace"
+msgstr "Buscar y reemplazar"
+
+msgid "Find…"
+msgstr "Buscar…"
+
+msgid "Finish signing in in the terminal, then choose Try Again"
+msgstr "Termina de iniciar sesión en el terminal y elige Reintentar"
+
+msgid "Finished"
+msgstr "Terminado"
+
+msgid "Follow"
+msgstr "Seguir"
+
+msgid "Follow the agent in the editor"
+msgstr "Seguir al agente en el editor"
+
+msgid "Following"
+msgstr "Siguiendo"
+
+msgid "Forget Saved Key"
+msgstr "Olvidar clave guardada"
+
+msgid "Format Document"
+msgstr "Formatear documento"
+
+msgid "Fullscreen"
+msgstr "Pantalla completa"
+
+msgid "Get Git"
+msgstr "Obtener Git"
+
+msgid "Git"
+msgstr "Git"
+
+msgid "Git: Commit All Changes"
+msgstr "Git: commit de todos los cambios"
+
+msgid "Git: Open Repository in Git"
+msgstr "Git: abrir el repositorio en Git"
+
+msgid "Go"
+msgstr "Ir"
+
+msgid "Go to Definition"
+msgstr "Ir a la definición"
+
+msgid "Go to Line…"
+msgstr "Ir a la línea…"
+
+msgid "Go to line:"
+msgstr "Ir a la línea:"
+
+msgid "Hide Panel"
+msgstr "Ocultar panel"
+
+msgid "INS"
+msgstr "INS"
+
+msgid "Identifier"
+msgstr "Identificador"
+
+msgid "Install Leafs to open a terminal"
+msgstr "Instala Leafs para abrir un terminal"
+
+msgid "Install Leafs to open the Dev Shell"
+msgstr "Instala Leafs para abrir la shell de desarrollo"
+
+msgid "Install Leafs to sign in from a terminal"
+msgstr "Instala Leafs para iniciar sesión desde un terminal"
+
+msgid "Install Sinty Git to manage this repository"
+msgstr "Instala Sinty Git para gestionar este repositorio"
+
+msgid "Install lldb or gdb to debug this program"
+msgstr "Instala lldb o gdb para depurar este programa"
+
+msgid "Install the Git app to commit, browse history and resolve conflicts."
+msgstr "Instala la aplicación Git para hacer commits, explorar el historial y resolver conflictos."
+
+#, c-format
+msgid "Invitation sent to %s"
+msgstr "Invitación enviada a %s"
+
+msgid "Invite"
+msgstr "Invitar"
+
+msgid "Keep"
+msgstr "Conservar"
+
+msgid "Keep All"
+msgstr "Conservar todo"
+
+msgid "Key removed"
+msgstr "Clave eliminada"
+
+msgid "Key saved to the keyring"
+msgstr "Clave guardada en el depósito de claves"
+
+#, c-format
+msgid "L%d"
+msgstr "L%d"
+
+msgid "LF"
+msgstr "LF"
+
+msgid "Language"
+msgstr "Idioma"
+
+msgid "Leave"
+msgstr "Salir"
+
+#, c-format
+msgid "Ln %d, Col %d"
+msgstr "Lín %d, Col %d"
+
+msgid "Local models through Ollama, run by OpenCode"
+msgstr "Modelos locales con Ollama, ejecutados por OpenCode"
+
+msgid "Match Case"
+msgstr "Mayúsculas/minúsculas"
+
+msgid "Minimap"
+msgstr "Minimapa"
+
+msgid "Mode"
+msgstr "Modo"
+
+msgid "More agents from the ACP registry"
+msgstr "Más agentes del registro ACP"
+
+msgid "Move Line Down"
+msgstr "Bajar línea"
+
+msgid "Move Line Up"
+msgstr "Subir línea"
+
+msgid "Name"
+msgstr "Nombre"
+
+msgid "Needs Node.js (npx)"
+msgstr "Necesita Node.js (npx)"
+
+msgid "Needs uv (uvx)"
+msgstr "Necesita uv (uvx)"
+
+msgid "New App"
+msgstr "Aplicación nueva"
+
+msgid "New App…"
+msgstr "Aplicación nueva…"
+
+msgid "New Chat"
+msgstr "Chat nuevo"
+
+msgid "New File"
+msgstr "Archivo nuevo"
+
+msgid "New Shell"
+msgstr "Shell nueva"
+
+msgid "Next Tab"
+msgstr "Pestaña siguiente"
+
+msgid "Next match"
+msgstr "Coincidencia siguiente"
+
+msgid "No agent available"
+msgstr "Ningún agente disponible"
+
+msgid "No build task found for this project"
+msgstr "No se encontró ninguna tarea de compilación para este proyecto"
+
+msgid "No changes"
+msgstr "Sin cambios"
+
+msgid "No debugger is available for this language"
+msgstr "No hay depurador disponible para este lenguaje"
+
+msgid "No file open"
+msgstr "Ningún archivo abierto"
+
+msgid "No problems in open files"
+msgstr "No hay problemas en los archivos abiertos"
+
+msgid "No quick fixes here"
+msgstr "No hay correcciones rápidas aquí"
+
+msgid "No results"
+msgstr "Sin resultados"
+
+msgid "No symbols in this file"
+msgstr "No hay símbolos en este archivo"
+
+msgid "No task is running"
+msgstr "No hay tareas en curso"
+
+msgid "Not available for this computer"
+msgstr "No disponible para este equipo"
+
+#, c-format
+msgid "Not saved to %s: %s"
+msgstr "No se guardó en %s: %s"
+
+msgid "Nothing to rename here"
+msgstr "No hay nada que renombrar aquí"
+
+msgid "OVR"
+msgstr "SOB"
+
+#, c-format
+msgid "Ollama at %s answered %u"
+msgstr "Ollama en %s respondió %u"
+
+msgid "Ollama has no models. Run ollama pull, for example ollama pull qwen2.5-coder"
+msgstr "Ollama no tiene modelos. Ejecuta ollama pull, por ejemplo ollama pull qwen2.5-coder"
+
+#, c-format
+msgid "Ollama is not running at %s. Start it with ollama serve, or change the address in Settings, Edit"
+msgstr "Ollama no está en ejecución en %s. Inícialo con ollama serve, o cambia la dirección en Configuración, Edit"
+
+msgid "Online Account"
+msgstr "Cuenta en línea"
+
+msgid "Open"
+msgstr "Abrir"
+
+msgid "Open Folder"
+msgstr "Abrir carpeta"
+
+msgid "Open Folder…"
+msgstr "Abrir carpeta…"
+
+msgid "Open a new empty document"
+msgstr "Abre un documento vacío nuevo"
+
+msgid "Open a project folder in the sidebar"
+msgstr "Abre la carpeta de un proyecto en la barra lateral"
+
+msgid "Open from Online Account…"
+msgstr "Abrir desde una cuenta en línea…"
+
+msgid "Open in Git"
+msgstr "Abrir en Git"
+
+msgid "Open in Leafs"
+msgstr "Abrir en Leafs"
+
+msgid "Open…"
+msgstr "Abrir…"
+
+msgid "Outline"
+msgstr "Esquema"
+
+msgid "Outside the developer shell: language servers, tasks and agents use system tools. Open the project from Developer Files to use the tools in dsh."
+msgstr "Fuera de la shell de desarrollo: los servidores de lenguaje, las tareas y los agentes usan las herramientas del sistema. Abre el proyecto desde Archivos de desarrollo para usar las herramientas de dsh."
+
+msgid "Package as SXI"
+msgstr "Empaquetar como SXI"
+
+msgid "Paste"
+msgstr "Pegar"
+
+msgid "Paste the key or token"
+msgstr "Pega la clave o el token"
+
+msgid "Pause"
+msgstr "Pausar"
+
+msgid "Paused"
+msgstr "En pausa"
+
+#, c-format
+msgid "Paused (%s)"
+msgstr "En pausa (%s)"
+
+msgid "Paused on breakpoint"
+msgstr "En pausa en un punto de interrupción"
+
+msgid "People"
+msgstr "Personas"
+
+msgid "Plain Text"
+msgstr "Texto sin formato"
+
+msgid "Plan"
+msgstr "Plan"
+
+msgid "Plan mode does not change files"
+msgstr "El modo Plan no cambia archivos"
+
+msgid "Plan mode does not run commands"
+msgstr "El modo Plan no ejecuta comandos"
+
+msgid "Plan only: do not modify files or run commands.\n\n"
+msgstr "Plan only: do not modify files or run commands.\n\n"
+
+msgid "Preview"
+msgstr "Vista previa"
+
+msgid "Preview: Show or Hide"
+msgstr "Vista previa: mostrar u ocultar"
+
+msgid "Previous Tab"
+msgstr "Pestaña anterior"
+
+msgid "Previous match"
+msgstr "Coincidencia anterior"
+
+msgid "Problems"
+msgstr "Problemas"
+
+#, c-format
+msgid "Program exited with code %d\n"
+msgstr "El programa terminó con el código %d\n"
+
+msgid "Project restored to the point before Autopilot"
+msgstr "Proyecto restaurado al punto anterior a Piloto automático"
+
+msgid "Quick Fix"
+msgstr "Corrección rápida"
+
+msgid "Quit"
+msgstr "Salir"
+
+msgid "Reads and proposes, changes nothing"
+msgstr "Lee y propone, no cambia nada"
+
+msgid "Ready"
+msgstr "Listo"
+
+msgid "Recent Folder"
+msgstr "Carpeta reciente"
+
+msgid "Redo"
+msgstr "Rehacer"
+
+msgid "Regular Expression"
+msgstr "Expresión regular"
+
+msgid "Regular expression"
+msgstr "Expresión regular"
+
+msgid "Rename Symbol"
+msgstr "Cambiar nombre del símbolo"
+
+msgid "Renaming is not available for this file"
+msgstr "No se puede cambiar nombres en este archivo"
+
+msgid "Replace"
+msgstr "Reemplazar"
+
+msgid "Replace All"
+msgstr "Reemplazar todo"
+
+msgid "Replace with"
+msgstr "Reemplazar por"
+
+#, c-format
+msgid "Replaced in %d file"
+msgid_plural "Replaced in %d files"
+msgstr[0] "Reemplazado en %d archivo"
+msgstr[1] "Reemplazado en %d archivos"
+
+msgid "Replace…"
+msgstr "Reemplazar…"
+
+msgid "Reset Zoom"
+msgstr "Restablecer zoom"
+
+msgid "Restart"
+msgstr "Reiniciar"
+
+msgid "Restart (Ctrl+Shift+F5)"
+msgstr "Reiniciar (Ctrl+Mayús+F5)"
+
+msgid "Restore the project to before Autopilot"
+msgstr "Restaurar el proyecto a como estaba antes de Piloto automático"
+
+msgid "Revert"
+msgstr "Revertir"
+
+msgid "Revert Change"
+msgstr "Revertir cambio"
+
+#, c-format
+msgid "Run Task: %s"
+msgstr "Ejecutar tarea: %s"
+
+msgid "Running"
+msgstr "En curso"
+
+msgid "Runs in the developer shell with the account signed in there. Sign in, or add an API key stored in your keyring."
+msgstr "Se ejecuta en la shell de desarrollo con la cuenta iniciada allí. Inicia sesión, o añade una clave API guardada en tu depósito de claves."
+
+msgid "Save"
+msgstr "Guardar"
+
+msgid "Save As…"
+msgstr "Guardar como…"
+
+msgid "Save and Try Again"
+msgstr "Guardar y reintentar"
+
+#, c-format
+msgid "Save changes to \"%s\"?"
+msgstr "¿Guardar los cambios en \"%s\"?"
+
+msgid "Save the file before debugging"
+msgstr "Guarda el archivo antes de depurar"
+
+msgid "Save to Online Account…"
+msgstr "Guardar en una cuenta en línea…"
+
+#, c-format
+msgid "Saved to %s"
+msgstr "Guardado en %s"
+
+msgid "Search"
+msgstr "Buscar"
+
+msgid "Search in Project"
+msgstr "Buscar en el proyecto"
+
+msgid "Search in project"
+msgstr "Buscar en el proyecto"
+
+msgid "Select All"
+msgstr "Seleccionar todo"
+
+msgid "Send"
+msgstr "Enviar"
+
+msgid "Session closed"
+msgstr "Sesión cerrada"
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "Share"
+msgstr "Compartir"
+
+msgid "Share…"
+msgstr "Compartir…"
+
+msgid "Show Problems"
+msgstr "Mostrar problemas"
+
+msgid "Sidebar"
+msgstr "Barra lateral"
+
+#, c-format
+msgid "Sign In and API Key for %s"
+msgstr "Inicio de sesión y clave API para %s"
+
+#, c-format
+msgid "Sign in to %s to continue"
+msgstr "Inicia sesión en %s para continuar"
+
+msgid "Sign in, or add an API key stored in your keyring."
+msgstr "Inicia sesión, o añade una clave API guardada en tu depósito de claves."
+
+#, c-format
+msgid "Signing in to %s"
+msgstr "Iniciando sesión en %s"
+
+msgid "Source Control"
+msgstr "Control de versiones"
+
+msgid "Start Debugging"
+msgstr "Iniciar depuración"
+
+msgid "Start an application for this desktop, ready to build and package."
+msgstr "Empieza una aplicación para este escritorio, lista para compilar y empaquetar."
+
+#, c-format
+msgid "Starting %s"
+msgstr "Iniciando %s"
+
+msgid "Step Into"
+msgstr "Entrar en la función"
+
+msgid "Step Into (F11)"
+msgstr "Entrar en la función (F11)"
+
+msgid "Step Out"
+msgstr "Salir de la función"
+
+msgid "Step Out (Shift+F11)"
+msgstr "Salir de la función (Mayús+F11)"
+
+msgid "Step Over"
+msgstr "Paso por encima"
+
+msgid "Step Over (F10)"
+msgstr "Paso por encima (F10)"
+
+msgid "Stop"
+msgstr "Detener"
+
+msgid "Stop (Shift+F5)"
+msgstr "Detener (Mayús+F5)"
+
+msgid "Stop Debugging"
+msgstr "Detener depuración"
+
+msgid "Stop Sharing"
+msgstr "Dejar de compartir"
+
+msgid "Stop Task"
+msgstr "Detener tarea"
+
+msgid "Stopped"
+msgstr "Detenida"
+
+msgid "Task failed"
+msgstr "Falló la tarea"
+
+msgid "Task finished"
+msgstr "Tarea terminada"
+
+msgid "Tasks"
+msgstr "Tareas"
+
+msgid "Terminal"
+msgstr "Terminal"
+
+msgid "Terminal: Open Project in Dev Shell"
+msgstr "Terminal: abrir el proyecto en la shell de desarrollo"
+
+msgid "Terminal: Open Project in Leafs"
+msgstr "Terminal: abrir el proyecto en Leafs"
+
+msgid "Terminal: Show or Hide"
+msgstr "Terminal: mostrar u ocultar"
+
+#, c-format
+msgid "The Ollama address %s is not valid: change it in Settings, Edit"
+msgstr "La dirección de Ollama %s no es válida: cámbiala en Configuración, Edit"
+
+msgid "The agent stopped"
+msgstr "El agente se detuvo"
+
+msgid "The assistant of this computer, with the provider chosen in Settings"
+msgstr "El asistente de este equipo, con el proveedor elegido en Configuración"
+
+msgid "The downloaded agent does not match its checksum"
+msgstr "El agente descargado no coincide con su suma de comprobación"
+
+msgid "The project could not be written here."
+msgstr "No se pudo escribir el proyecto aquí."
+
+#, c-format
+msgid "The project goes in %s."
+msgstr "El proyecto va en %s."
+
+msgid "The tool that makes SXI packages is not installed."
+msgstr "La herramienta que crea los paquetes SXI no está instalada."
+
+msgid "Toggle Breakpoint"
+msgstr "Alternar punto de interrupción"
+
+msgid "Toggle Comment"
+msgstr "Alternar comentario"
+
+msgid "Toggle outline panel"
+msgstr "Mostrar u ocultar el esquema"
+
+msgid "Try Again"
+msgstr "Reintentar"
+
+msgid "Turn on Nearby to edit together"
+msgstr "Activa Nearby para editar juntos"
+
+msgid "Undo"
+msgstr "Deshacer"
+
+msgid "Undo All"
+msgstr "Deshacer todo"
+
+msgid "Undo this file"
+msgstr "Deshacer este archivo"
+
+msgid "Untitled"
+msgstr "Sin título"
+
+msgid "Use at least one letter in the name."
+msgstr "Usa al menos una letra en el nombre."
+
+msgid "Use three parts in lower case, such as com.example.app."
+msgstr "Usa tres partes en minúsculas, como com.ejemplo.app."
+
+msgid "Variable name, for example ANTHROPIC_API_KEY"
+msgstr "Nombre de la variable, por ejemplo ANTHROPIC_API_KEY"
+
+msgid "Variables"
+msgstr "Variables"
+
+msgid "View"
+msgstr "Ver"
+
+msgid "Watch an expression"
+msgstr "Observar una expresión"
+
+msgid "Whole word"
+msgstr "Palabra completa"
+
+msgid "Work on a project with its files in the sidebar."
+msgstr "Trabaja en un proyecto con sus archivos en la barra lateral."
+
+msgid "Working"
+msgstr "Trabajando"
+
+msgid "Works until done inside the project, with a restore point"
+msgstr "Trabaja hasta terminar dentro del proyecto, con un punto de restauración"
+
+msgid "Wrap around"
+msgstr "Volver al principio"
+
+#, c-format
+msgid "You are editing %s with %s"
+msgstr "Estás editando %s con %s"
+
+msgid "Zoom In"
+msgstr "Acercar"
+
+msgid "Zoom Out"
+msgstr "Alejar"
+
+msgid "sxi.json needs an identifier, a version and a sequence."
+msgstr "sxi.json necesita un identificador, una versión y una secuencia."

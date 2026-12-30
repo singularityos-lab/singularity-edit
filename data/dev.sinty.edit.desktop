@@ -1,6 +1,8 @@
 [Desktop Entry]
 Name=Edit
 Comment=Text Editor
+Comment[es]=Editor de texto
+Comment[it]=Editor di testo
 Exec=singularity-edit %f
 Icon=dev.sinty.edit
 Terminal=false
@@ -15,4 +17,6 @@ X-Singularity-Dock-Recent=true
 
 [Desktop Action new-document]
 Name=New Document
+Name[es]=Documento nuevo
+Name[it]=Nuovo documento
 Exec=singularity-edit --new-document
